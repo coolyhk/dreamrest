@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BistroSimulation } from '../BistroSimulation';
 import { CUSTOMER_ARCHETYPES, SCENARIOS } from '../catalogs';
-import { calcDecorMetrics, calcDishTasteScore, calcEntryProbability, calcFairPrice } from '../formulas';
+import {
+  calcDecorMetrics,
+  calcDishTasteScore,
+  calcEntryProbability,
+  calcFairPrice,
+  calcKitchenCapabilities,
+} from '../formulas';
 import { buildBlockedGrid, canPlaceFurniture, findPath, GRID_H, GRID_W, validateLayoutReachability } from '../gridMath';
 
 describe('Dream Bistro Simulation Core', () => {
@@ -142,5 +148,60 @@ describe('Dream Bistro Simulation Core', () => {
     expect(added.tileX).toBe(openTiles[1].tx);
     expect(added.tileZ).toBe(openTiles[1].tz);
     expect(added.rotation).toBe(1);
+  });
+
+  it('supports Two Point-style plot expansion, negative-z north wing placement, and cross-wing pathfinding', () => {
+    const sim = new BistroSimulation('newyork', 'Paradise', 'standard', false);
+    // Cannot place in East Wing or North Wing before buying
+    expect(sim.placeFurniture('table_2', 15, 4, 0).ok).toBe(false);
+    expect(sim.placeFurniture('kitchen_oven', 4, -3, 0).ok).toBe(false);
+    // Cannot buy Northeast Wing before adjacent wing is unlocked
+    expect(sim.unlockPlot('northeast_wing').ok).toBe(false);
+
+    // Unlock East Wing and North Wing
+    expect(sim.unlockPlot('east_wing').ok).toBe(true);
+    expect(sim.unlockPlot('north_wing').ok).toBe(true);
+    expect(sim.unlockedPlots).toContain('east_wing');
+    expect(sim.unlockedPlots).toContain('north_wing');
+
+    // Now Northeast Wing can also be unlocked!
+    expect(sim.unlockPlot('northeast_wing').ok).toBe(true);
+
+    // Placing furniture in East Wing (tx=16, tz=5) and North Wing (tx=4, tz=-4) succeeds & is reachable from entrance
+    expect(sim.placeFurniture('table_4', 16, 5, 0).ok).toBe(true);
+    expect(sim.placeFurniture('kitchen_oven', 4, -4, 0).ok).toBe(true);
+    const blocked = buildBlockedGrid(sim.furniture, undefined, sim.unlockedPlots);
+    expect(findPath(blocked, { tx: 4, tz: 11 }, { tx: 15, tz: 5 }).length).toBeGreaterThan(0);
+    expect(findPath(blocked, { tx: 4, tz: 11 }, { tx: 4, tz: -2 }).length).toBeGreaterThan(0);
+    expect(validateLayoutReachability(sim.furniture, sim.unlockedPlots).ok).toBe(true);
+  });
+
+  it('applies deepened kitchen & bar equipment mechanics (oven, fridge preservation, sink, prep table, dishwasher, wine bar)', () => {
+    const sim = new BistroSimulation('newyork', 'Paradise', 'sandbox', false);
+    sim.unlockPlot('north_wing');
+    const beforeCaps = calcKitchenCapabilities(sim.furniture);
+
+    expect(sim.placeFurniture('kitchen_oven', 2, -4, 0).ok).toBe(true);
+    expect(sim.placeFurniture('kitchen_fridge', 5, -4, 0).ok).toBe(true);
+    expect(sim.placeFurniture('kitchen_sink', 7, -4, 0).ok).toBe(true);
+    expect(sim.placeFurniture('kitchen_prep_table', 10, -4, 0).ok).toBe(true);
+    expect(sim.placeFurniture('kitchen_dishwasher', 12, -4, 0).ok).toBe(true);
+    expect(sim.placeFurniture('wine_bar', 2, -2, 0).ok).toBe(true);
+
+    const afterCaps = calcKitchenCapabilities(sim.furniture);
+    expect(afterCaps.burnerSlots).toBe(beforeCaps.burnerSlots + 1);
+    expect(afterCaps.ovenTasteBonus).toBeGreaterThanOrEqual(10);
+    expect(afterCaps.spoilageReduction).toBeGreaterThanOrEqual(0.7); // starter fridge + 2nd fridge = 70%
+    expect(afterCaps.busSpeedMult).toBeGreaterThanOrEqual(1.7);
+    expect(afterCaps.cookSpeedMult).toBeGreaterThanOrEqual(1.15);
+    expect(afterCaps.drinkOrderBonus).toBeGreaterThanOrEqual(0.18);
+    expect(afterCaps.tipMult).toBeGreaterThanOrEqual(1.15);
+
+    // End-of-day fridge preservation retains perishable stock cleanly into tomorrow
+    const omurice = sim.dishes.find((d) => d.id === 'omurice')!;
+    omurice.remainingStock = 20;
+    sim.endDay();
+    expect(omurice.remainingStock).toBeGreaterThan(0);
+    expect(omurice.remainingStock).toBe(Math.round(20 * afterCaps.spoilageReduction));
   });
 });

@@ -1,12 +1,23 @@
 import React from 'react';
-import { Check, Move, PlusSquare, RotateCw, Trash2, X } from 'lucide-react';
+import { Check, Compass, Expand, Lock, Move, PlusSquare, RotateCw, Trash2, X } from 'lucide-react';
 import { audioEngine } from '../../audio/AudioEngine';
 import { FURNITURE_BY_TYPE, FURNITURE_CATALOG } from '../../sim/catalogs';
-import { canPlaceFurniture } from '../../sim/gridMath';
-import type { FloorStyle, TableclothStyle, WallStyle } from '../../sim/types';
+import { PLOT_CATALOG, canPlaceFurniture, canUnlockPlot, getOwnedWorldBounds } from '../../sim/gridMath';
+import type { FloorStyle, PlotId, TableclothStyle, WallStyle } from '../../sim/types';
 import { simInstance, useGameStore, type BuildCategory } from '../../store/gameStore';
 
-export const BuildModeOverlay: React.FC = () => {
+const FACING_LABELS: Record<0 | 1 | 2 | 3, string> = {
+  0: '正面朝南 ↓',
+  1: '正面朝東 →',
+  2: '正面朝北 ↑',
+  3: '正面朝西 ←',
+};
+
+interface BuildModeOverlayProps {
+  onFocusPlot?: (plotId: PlotId) => void;
+}
+
+export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot }) => {
   const cat = useGameStore((st) => st.buildCategory);
   const setCat = useGameStore((st) => st.setBuildCategory);
   const tool = useGameStore((st) => st.buildTool);
@@ -16,23 +27,28 @@ export const BuildModeOverlay: React.FC = () => {
   const buildRotation = useGameStore((st) => st.buildRotation);
   const movingFurnitureId = useGameStore((st) => st.movingFurnitureId);
   const buildPreviewTile = useGameStore((st) => st.buildPreviewTile);
+  const highlightedPlotId = useGameStore((st) => st.highlightedPlotId);
   const rotate = useGameStore((st) => st.rotateBuildItem);
   const confirmPlacement = useGameStore((st) => st.confirmBuildPlacement);
   const cancelMovingOrPreview = useGameStore((st) => st.cancelMovingOrPreview);
   const sellSelectedMovingFurniture = useGameStore((st) => st.sellSelectedMovingFurniture);
+  const unlockPlot = useGameStore((st) => st.unlockPlot);
   const toggleBuildMode = useGameStore((st) => st.toggleBuildMode);
   const surfaces = useGameStore((st) => st.snapshot.surfaces);
   const starRating = useGameStore((st) => st.snapshot.starRating);
   const funds = useGameStore((st) => st.snapshot.cash);
+  const gameMode = useGameStore((st) => st.snapshot.gameMode);
+  const unlockedPlots = useGameStore((st) => st.snapshot.unlockedPlots);
   const syncSnapshot = useGameStore((st) => st.syncSnapshot);
   const showToast = useGameStore((st) => st.showToast);
 
   const tabs: Array<{ id: BuildCategory; label: string }> = [
     { id: 'tables', label: '餐桌椅' },
-    { id: 'kitchen', label: '廚房' },
-    { id: 'service', label: '收銀保全' },
+    { id: 'kitchen', label: '廚房設備' },
+    { id: 'service', label: '收銀吧台' },
     { id: 'decor', label: '擺飾燈光' },
     { id: 'surfaces', label: '地板牆面' },
+    { id: 'expand', label: '擴建地塊' },
   ];
 
   const items = FURNITURE_CATALOG.filter((f) => f.category === cat);
@@ -43,6 +59,7 @@ export const BuildModeOverlay: React.FC = () => {
 
   const showConfirmBar =
     cat !== 'surfaces' &&
+    cat !== 'expand' &&
     buildPreviewTile !== null &&
     ((tool === 'place' && !!activeDef) || (tool === 'move' && !!movingItem && !!activeDef));
 
@@ -56,12 +73,14 @@ export const BuildModeOverlay: React.FC = () => {
           buildPreviewTile.tx,
           buildPreviewTile.tz,
           buildRotation,
-          movingFurnitureId ?? undefined
+          movingFurnitureId ?? undefined,
+          unlockedPlots
         )
       : { valid: false, reason: '' };
 
-  const canAfford = tool === 'move' || !activeDef || funds >= activeDef.cost;
+  const canAfford = tool === 'move' || !activeDef || gameMode === 'sandbox' || funds >= activeDef.cost;
   const canConfirm = placementCheck.valid && canAfford;
+  const ownedArea = getOwnedWorldBounds(unlockedPlots).totalTiles;
 
   const applyFloor = (floorStyle: FloorStyle) => {
     audioEngine.playSfx('build_place');
@@ -92,6 +111,9 @@ export const BuildModeOverlay: React.FC = () => {
           <div className="build-confirm-info">
             <span className="build-confirm-title">
               {tool === 'move' ? `移動：${activeDef.name}` : `預覽：${activeDef.name}`}
+            </span>
+            <span className="build-facing-pill" title="場上金色箭嘴指向物件正面">
+              <Compass size={11} /> {FACING_LABELS[buildRotation]}
             </span>
             <span className={`build-validity-pill ${canConfirm ? 'ok' : 'err'}`}>
               {!canAfford
@@ -129,13 +151,19 @@ export const BuildModeOverlay: React.FC = () => {
         </div>
       )}
 
-      {!showConfirmBar && cat !== 'surfaces' && (
+      {!showConfirmBar && cat === 'expand' && (
+        <div className="bistro-hud-panel build-hint-pill">
+          🏗 雙點式園區擴建（目前面積 {ownedArea} / 360 格）：選擇相鄰地塊立即打通牆面擴大規模！
+        </div>
+      )}
+
+      {!showConfirmBar && cat !== 'surfaces' && cat !== 'expand' && (
         <div className="bistro-hud-panel build-hint-pill">
           {tool === 'move'
-            ? '👆 點選場上任意傢俬即可搬動位置（單指拖曳移動地圖、雙指縮放）'
+            ? '👆 點選場上任意傢俬即可搬動，金色箭嘴代表正面方向（單指拖曳、雙指縮放）'
             : tool === 'delete'
-              ? '🗑 點選場上任意傢俬即可售出並回收 60% 資金'
-              : '👆 點選下方傢俬後，點擊地板挑選位置再按確認'}
+              ? '🗑 點選場上任意傢俬即可售出並回收資金'
+              : '👆 點選下方傢俬後，點擊地板挑選位置，金色箭嘴為物件正面'}
         </div>
       )}
 
@@ -149,6 +177,7 @@ export const BuildModeOverlay: React.FC = () => {
                 className={`btn-walnut ${cat === t.id ? 'active' : ''}`}
                 onClick={() => setCat(t.id)}
               >
+                {t.id === 'expand' && <Expand size={12} />}
                 {t.label}
               </button>
             ))}
@@ -156,7 +185,7 @@ export const BuildModeOverlay: React.FC = () => {
 
           <div className="build-tools-row">
             <button
-              className={`btn-walnut ${tool === 'place' ? 'active' : ''}`}
+              className={`btn-walnut ${tool === 'place' && cat !== 'expand' ? 'active' : ''}`}
               onClick={() => setTool('place')}
               title="購買並放置新傢俬"
             >
@@ -182,7 +211,58 @@ export const BuildModeOverlay: React.FC = () => {
           </div>
         </div>
 
-        {cat === 'surfaces' ? (
+        {cat === 'expand' ? (
+          <div className="build-items-strip folio-scroll">
+            {PLOT_CATALOG.map((plot) => {
+              const owned = unlockedPlots.includes(plot.id);
+              const check = canUnlockPlot(plot.id, unlockedPlots);
+              const affordable = gameMode === 'sandbox' || funds >= plot.cost;
+              const isHighlighted = highlightedPlotId === plot.id;
+              return (
+                <div
+                  key={plot.id}
+                  className={`build-card build-plot-card ${owned ? 'owned' : ''} ${isHighlighted ? 'selected' : ''}`}
+                  onClick={() => onFocusPlot?.(plot.id)}
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                    <span className="build-card-name">{plot.name}</span>
+                    {owned && <span className="build-plot-badge owned">已擁有</span>}
+                    {!owned && !check.ok && (
+                      <span className="build-plot-badge locked">
+                        <Lock size={10} /> 鎖定
+                      </span>
+                    )}
+                  </div>
+                  <span className="build-card-meta">{plot.subtitle}</span>
+                  <span className="build-plot-desc">{plot.description}</span>
+                  {owned ? (
+                    <span className="build-card-price" style={{ color: '#7ae3a2' }}>
+                      ✓ 已併入營業版圖
+                    </span>
+                  ) : (
+                    <button
+                      className="btn-brass build-plot-buy-btn"
+                      disabled={!check.ok || !affordable}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const ok = unlockPlot(plot.id);
+                        if (ok) onFocusPlot?.(plot.id);
+                      }}
+                    >
+                      {!check.ok
+                        ? check.reason
+                        : !affordable
+                          ? `資金不足 ($${plot.cost.toLocaleString()})`
+                          : `立即擴建 $${plot.cost.toLocaleString()}`}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : cat === 'surfaces' ? (
           <div className="build-surfaces-row">
             <div className="build-surface-group">
               <span className="build-surface-lbl">地板</span>
@@ -232,10 +312,17 @@ export const BuildModeOverlay: React.FC = () => {
                   disabled={locked}
                   style={{ opacity: locked ? 0.5 : 1 }}
                   onClick={() => setSelectedType(item.type)}
+                  title={item.description}
                 >
                   <span className="build-card-name">{item.name}</span>
                   <span className="build-card-meta">
-                    {item.width}×{item.depth} {item.seats > 0 ? `· ${item.seats}席` : item.burnerSlots > 0 ? `· +${item.burnerSlots}爐` : `· 氣+${item.atmosphere}`}
+                    {item.width}×{item.depth} ·{' '}
+                    {item.functionTag ??
+                      (item.seats > 0
+                        ? `${item.seats}席`
+                        : item.burnerSlots > 0
+                          ? `+${item.burnerSlots}爐`
+                          : `氣+${item.atmosphere}`)}
                   </span>
                   <span className="build-card-price">
                     {locked ? `需 ${item.unlockStar}★` : `$${item.cost.toLocaleString()}`}

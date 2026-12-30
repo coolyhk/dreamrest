@@ -151,6 +151,20 @@ export const EntityInspectorCard: React.FC = () => {
   const f = snapshot.furniture.find((item) => item.id === sel.id);
   if (!f) return null;
   const def = FURNITURE_BY_TYPE[f.type];
+  const k = snapshot.kitchen;
+
+  const effectLines: string[] = [];
+  if (f.type === 'kitchen_stove') effectLines.push(`🔥 提供 +${f.burnerSlots} 烹飪爐口（全店共 ${k.burnerSlots} 爐口）`);
+  else if (f.type === 'kitchen_oven') effectLines.push(`🔥 烤焗爐口 +1 · 排餐/甜點美味 +${k.ovenTasteBonus} · 烤焗速度 +${Math.round((k.ovenSpeedMult - 1) * 100)}%`);
+  else if (f.type === 'kitchen_fridge') effectLines.push(`❄️ 打烊保鮮減損 -${Math.round(k.spoilageReduction * 100)}% · 食材新鮮美味 +${k.freshnessTasteBonus}`);
+  else if (f.type === 'kitchen_sink') effectLines.push(`🧼 餐桌清潔加速 +${Math.round((k.busSpeedMult - 1) * 100)}% · 髒污累積 -${Math.round(k.dirtReduction * 100)}% · 衛生 +10`);
+  else if (f.type === 'kitchen_dishwasher') effectLines.push(`✨ 高溫殺菌洗碗：清潔速度 +${Math.round((k.busSpeedMult - 1) * 100)}% · 髒污 -${Math.round(k.dirtReduction * 100)}%`);
+  else if (f.type === 'kitchen_prep_table') effectLines.push(`🔪 全體主廚出餐加速 +${Math.round((k.cookSpeedMult - 1) * 100)}% · 體力消耗 -${Math.round((1 - k.staminaSaveMult) * 100)}%`);
+  else if (f.type === 'wine_bar') effectLines.push(`🍷 酒水點單率 +${Math.round(k.drinkOrderBonus * 100)}% · 小費 +${Math.round((k.tipMult - 1) * 100)}% · 耐心消耗 -${Math.round((1 - k.patienceSaveMult) * 100)}%`);
+  else if (f.type === 'kitchen_pass') effectLines.push(`🛎 出餐保溫樞紐（全店 ${k.passCount} 座${k.passHoldBonusMins > 0 ? ` · 保溫延長 +${k.passHoldBonusMins} 分` : ''}）`);
+  else if (f.type === 'register') effectLines.push(`💳 結帳收銀機（全店 ${k.registerCount} 台 · 結帳速度 ${Math.round(k.checkoutSpeedMult * 100)}%）`);
+  else if (f.type === 'table_luxury') effectLines.push(`👑 貴賓包廂座：座客小費 +20% · 候餐耐心消耗 -15%`);
+
   return (
     <div className="bistro-hud-panel inspector-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -164,6 +178,13 @@ export const EntityInspectorCard: React.FC = () => {
           <X size={13} />
         </button>
       </div>
+      {effectLines.length > 0 && (
+        <div style={{ fontSize: 11, color: '#7ae3a2', background: 'rgba(66,184,110,0.12)', border: '1px solid rgba(104,208,143,0.3)', borderRadius: 6, padding: '5px 7px', marginBottom: 7, lineHeight: 1.4 }}>
+          {effectLines.map((line) => (
+            <div key={line}>{line}</div>
+          ))}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 10, fontSize: 11, color: '#f5ece0', marginBottom: 8 }}>
         <span>高級 +{f.luxury}</span>
         <span>流行 +{f.trendiness}</span>

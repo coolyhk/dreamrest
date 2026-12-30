@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Minimize2 } from 'lucide-react';
 import { audioEngine } from './audio/AudioEngine';
 import { BistroEngine, type ProjectedBubbleData, type WorldPopupEvent } from './engine/BistroEngine';
+import { GRID_H, GRID_W, PLOT_BY_ID } from './sim/gridMath';
+import type { PlotId } from './sim/types';
 import { simInstance, useGameStore } from './store/gameStore';
 import { BuildModeOverlay } from './ui/build/BuildModeOverlay';
 import { BottomActionDock } from './ui/hud/BottomActionDock';
@@ -187,6 +189,15 @@ export const App: React.FC = () => {
       },
       onSelectEntity: (sel) => {
         useGameStore.getState().setSelectedEntity(sel);
+      },
+      onSelectLockedPlot: (plotId) => {
+        const def = PLOT_BY_ID[plotId];
+        if (def) {
+          const cx = (def.x0 + def.x1) * 0.5 - GRID_W / 2;
+          const cz = (def.z0 + def.z1) * 0.5 - GRID_H / 2;
+          engine.focusOn(cx, cz);
+        }
+        useGameStore.getState().openPlotExpansion(plotId);
       },
       onBuildPreviewTile: (tx, tz, isDoubleTapSameTile) => {
         const st = useGameStore.getState();
@@ -432,6 +443,11 @@ export const App: React.FC = () => {
   const rotateCam = (d: 1 | -1) => engineRef.current?.rotateCamera(d);
   const resetCam = () => engineRef.current?.resetCamera();
   const focusTarget = (x: number, z: number) => engineRef.current?.focusOn(x, z);
+  const focusPlot = (plotId: PlotId) => {
+    const def = PLOT_BY_ID[plotId];
+    if (!def) return;
+    engineRef.current?.focusOn((def.x0 + def.x1) * 0.5 - GRID_W / 2, (def.z0 + def.z1) * 0.5 - GRID_H / 2);
+  };
   const isFullscreenActive = isNativeFullscreen || isFullscreenUi;
 
   return (
@@ -471,7 +487,7 @@ export const App: React.FC = () => {
 
           {!isFullscreenUi && (
             <div className="hud-bottom-wrap">
-              {isBuildMode ? <BuildModeOverlay /> : <BottomActionDock />}
+              {isBuildMode ? <BuildModeOverlay onFocusPlot={focusPlot} /> : <BottomActionDock />}
             </div>
           )}
         </div>

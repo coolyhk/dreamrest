@@ -277,6 +277,21 @@ export interface KitchenOrder {
   tasteScore: number;
 }
 
+export type PlotId = 'main' | 'east_wing' | 'north_wing' | 'northeast_wing';
+
+export interface PlotDef {
+  id: PlotId;
+  name: string;
+  subtitle: string;
+  description: string;
+  x0: number;
+  x1: number; // exclusive
+  z0: number;
+  z1: number; // exclusive
+  cost: number;
+  requiresAny?: PlotId[];
+}
+
 export type FurnitureType =
   | 'table_2'
   | 'table_4'
@@ -284,7 +299,13 @@ export type FurnitureType =
   | 'table_luxury'
   | 'register'
   | 'kitchen_stove'
+  | 'kitchen_oven'
+  | 'kitchen_fridge'
+  | 'kitchen_sink'
+  | 'kitchen_prep_table'
+  | 'kitchen_dishwasher'
   | 'kitchen_pass'
+  | 'wine_bar'
   | 'restroom'
   | 'plant_boxwood'
   | 'lamp_floor'
@@ -314,6 +335,7 @@ export interface FurnitureCatalogEntry {
   auraRadius: number;
   burnerSlots: number;
   description: string;
+  functionTag?: string;
   unlockStar: number;
   essential?: boolean;
 }
@@ -336,6 +358,32 @@ export interface PlacedFurniture {
   auraRadius: number;
   burnerSlots: number;
   cost: number;
+}
+
+export interface KitchenCapabilities {
+  burnerSlots: number;
+  ovenCount: number;
+  ovenTasteBonus: number;
+  ovenSpeedMult: number;
+  fridgeCount: number;
+  spoilageReduction: number; // 0..0.85
+  freshnessTasteBonus: number;
+  sinkCount: number;
+  dishwasherCount: number;
+  busSpeedMult: number;
+  dirtReduction: number; // 0..0.65
+  hygieneBonus: number;
+  prepTableCount: number;
+  cookSpeedMult: number;
+  staminaSaveMult: number;
+  barCount: number;
+  drinkOrderBonus: number;
+  tipMult: number;
+  patienceSaveMult: number;
+  passCount: number;
+  passHoldBonusMins: number;
+  registerCount: number;
+  checkoutSpeedMult: number;
 }
 
 export interface SurfaceTheme {
@@ -519,6 +567,8 @@ export interface HudSnapshot {
   floorDirt: number;
   restroomDirt: number;
   decor: DecorMetrics;
+  kitchen: KitchenCapabilities;
+  unlockedPlots: PlotId[];
   surfaces: SurfaceTheme;
   operations: OperationsConfig;
   dishes: DishState[];
@@ -575,6 +625,7 @@ export interface SerializedGameState {
   evalHistory: number[];
   floorDirt: number;
   restroomDirt: number;
+  unlockedPlots?: PlotId[];
   surfaces: SurfaceTheme;
   operations: OperationsConfig;
   dishes: DishState[];

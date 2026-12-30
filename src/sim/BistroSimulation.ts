@@ -16,22 +16,27 @@ import {
   calcEntryProbability,
   calcFairDailyWage,
   calcFairPrice,
+  calcKitchenCapabilities,
   calcMagazineRank,
   calcUnitIngredientCost,
   clamp,
   getNextStarRequirements,
 } from './formulas';
 import {
+  DEFAULT_UNLOCKED_PLOTS,
   DOOR_ENTRY_WORLD,
   DOOR_TILES,
   GRID_H,
   GRID_W,
+  PLOT_BY_ID,
   QUEUE_TILES,
   STREET_MAX_X,
   STREET_MIN_X,
   STREET_Z,
+  type BlockedGrid,
   buildBlockedGrid,
   canPlaceFurniture,
+  canUnlockPlot,
   findAdjacentWalkableTile,
   findPath,
   getFurnitureWorldCenter,
@@ -58,6 +63,7 @@ import type {
   OperationsConfig,
   OrderedItem,
   PlacedFurniture,
+  PlotId,
   ScenarioId,
   SerializedGameState,
   SimEvent,
@@ -102,6 +108,7 @@ export class BistroSimulation {
 
   floorDirt = 8;
   restroomDirt = 12;
+  unlockedPlots: PlotId[] = [...DEFAULT_UNLOCKED_PLOTS];
 
   surfaces: SurfaceTheme = {
     floorStyle: 'terrazzo',
@@ -201,6 +208,7 @@ export class BistroSimulation {
     this.evalHistory = [212, 220, 218];
     this.floorDirt = 4;
     this.restroomDirt = 6;
+    this.unlockedPlots = [...DEFAULT_UNLOCKED_PLOTS];
     this.marketPriceIndex = 1.0;
     this.activeEventBanner = null;
     this.activeEventDaysLeft = 0;
@@ -293,6 +301,7 @@ export class BistroSimulation {
     this.addStarterFurniture('kitchen_pass', 9, 8, 0);
     this.addStarterFurniture('kitchen_stove', 11, 8, 0);
     this.addStarterFurniture('kitchen_stove', 11, 10, 0);
+    this.addStarterFurniture('kitchen_fridge', 13, 7, 0);
     this.addStarterFurniture('restroom', 12, 0, 0);
 
     // Classic spacious dining tables (24 seats)
@@ -555,20 +564,22 @@ export class BistroSimulation {
       }
     }
 
-    const blocked = buildBlockedGrid(this.furniture);
+    const blocked = buildBlockedGrid(this.furniture, undefined, this.unlockedPlots);
     const congestion = this.computeCongestionMap();
+    const kitchen = calcKitchenCapabilities(this.furniture);
 
     this.tickCustomers(dtSimSec, dSimMin, blocked, congestion);
     this.tickChefs(dSimMin);
     this.tickWaiters(dtSimSec, dSimMin, blocked, congestion);
     this.tickKitchenPass(dSimMin);
 
-    // Light ambient dust & stamina drain
+    // Light ambient dust & stamina drain (Prep Tables reduce chef fatigue!)
     const staffDrainRate = (this.operations.closeHour - this.operations.openHour > 11 ? 1.35 : 1.0) * (dSimMin / 60);
     for (const s of this.staff) {
       if (!s.hired) continue;
       const busy = s.state !== 'IDLE';
-      const drain = (7.2 - 3.2 * (s.stats.endurance / 100)) * (busy ? 1.25 : 0.55) * staffDrainRate;
+      const roleSave = s.role === 'chef' ? kitchen.staminaSaveMult : 1.0;
+      const drain = (7.2 - 3.2 * (s.stats.endurance / 100)) * (busy ? 1.25 : 0.55) * staffDrainRate * roleSave;
       s.stamina = clamp(s.stamina - drain, 5, 100);
     }
 
@@ -720,7 +731,7 @@ export class BistroSimulation {
   private tickCustomers(
     dtSimSec: number,
     dSimMin: number,
-    blocked: boolean[][],
+    blocked: BlockedGrid,
     congestion: Map<string, number>
   ): void {
     const walkSpeed = 1.95 * dtSimSec;
@@ -972,8 +983,15 @@ export class BistroSimulation {
   }
 
   private drainPatience(party: CustomerParty, amount: number, warnText: string): void {
+    const kitchen = calcKitchenCapabilities(this.furniture);
+    const seatedTable = party.assignedTableId
+      ? this.furniture.find((f) => f.id === party.assignedTableId)
+      : undefined;
+    const luxSave = seatedTable?.type === 'table_luxury' ? 0.85 : 1.0;
+    const effectiveAmount = amount * kitchen.patienceSaveMult * luxSave;
+
     const prevRatio = party.patience / party.maxPatience;
-    party.patience = Math.max(0, party.patience - amount);
+    party.patience = Math.max(0, party.patience - effectiveAmount);
     const ratio = party.patience / party.maxPatience;
     party.minPatienceRatio = Math.min(party.minPatienceRatio, ratio);
 
@@ -1013,7 +1031,7 @@ export class BistroSimulation {
     this.evalHistory.push(penalty);
     this.todayEvals.push(penalty);
     this.fame = clamp(this.fame - (party.isVip ? 5 : 0.8), 0, 100);
-    const blocked = buildBlockedGrid(this.furniture);
+    const blocked = buildBlockedGrid(this.furniture, undefined, this.unlockedPlots);
     party.path = findPath(blocked, worldToTile(party.x, party.z), DOOR_TILES[0]);
     this.pendingEvents.push({ type: 'customer_angry', x: party.x, z: party.z });
     this.pushTicker('critical', `${party.isVip ? '美食評論家' : '客人'}生氣離開：「${reason}」`);
@@ -1021,27 +1039,37 @@ export class BistroSimulation {
 
   private sendPartyToRegister(
     party: CustomerParty,
-    blocked: boolean[][],
+    blocked: BlockedGrid,
     congestion: Map<string, number>
   ): void {
-    const reg = this.furniture.find((f) => f.type === 'register');
-    if (!reg) {
+    const regs = this.furniture.filter((f) => f.type === 'register');
+    if (regs.length === 0) {
       this.completePayment(party, blocked, congestion);
       return;
     }
-    const targetTile = findAdjacentWalkableTile(reg, blocked, worldToTile(party.x, party.z)) ?? DOOR_TILES[0];
-    party.path = findPath(blocked, worldToTile(party.x, party.z), targetTile, congestion);
+    // Pick nearest register when multiple registers exist
+    const pTile = worldToTile(party.x, party.z);
+    regs.sort(
+      (a, b) =>
+        Math.abs(a.tileX - pTile.tx) +
+        Math.abs(a.tileZ - pTile.tz) -
+        (Math.abs(b.tileX - pTile.tx) + Math.abs(b.tileZ - pTile.tz))
+    );
+    const reg = regs[0];
+    const targetTile = findAdjacentWalkableTile(reg, blocked, pTile) ?? DOOR_TILES[0];
+    party.path = findPath(blocked, pTile, targetTile, congestion);
     party.state = 'GO_TO_REGISTER';
     party.thoughtText = '準備去結帳。';
   }
 
   private completePayment(
     party: CustomerParty,
-    blocked: boolean[][],
+    blocked: BlockedGrid,
     _congestion: Map<string, number>
   ): void {
     const arch = CUSTOMER_ARCHETYPES[party.archetypeId];
     const decor = calcDecorMetrics(this.furniture, this.surfaces, this.operations, this.floorDirt, this.restroomDirt);
+    const kitchen = calcKitchenCapabilities(this.furniture);
     const scenario = this.getScenario();
 
     const avgTaste =
@@ -1075,7 +1103,8 @@ export class BistroSimulation {
     });
 
     const bill = Math.max(party.billTotal, party.size * 120);
-    const tip = evalScore >= 250 ? Math.round(bill * (0.04 + (evalScore - 250) / 1400)) : 0;
+    const baseTip = evalScore >= 245 ? Math.round(bill * (0.04 + (evalScore - 245) / 1350)) : 0;
+    const tip = Math.round(baseTip * kitchen.tipMult);
     const totalPaid = bill + tip;
 
     this.cash += totalPaid;
@@ -1086,7 +1115,8 @@ export class BistroSimulation {
     this.evalHistory.push(evalScore);
     if (this.evalHistory.length > 60) this.evalHistory.shift();
 
-    this.floorDirt = clamp(this.floorDirt + party.size * (this.weather === 'RAIN' ? 0.55 : 0.36), 0, 100);
+    const dirtMult = 1 - kitchen.dirtReduction;
+    this.floorDirt = clamp(this.floorDirt + party.size * (this.weather === 'RAIN' ? 0.55 : 0.36) * dirtMult, 0, 100);
     this.fame = clamp(this.fame + (evalScore >= 240 ? 0.35 : evalScore < 170 ? -0.35 : 0.08) * arch.ratingWeight, 0, 100);
 
     // VIP Critic review!
@@ -1201,8 +1231,11 @@ export class BistroSimulation {
         tasteScore: 60,
       });
 
-      // Paired Alcohol or Drink upsell
-      if (main.pairedAlcoholId && this.rng() < arch.alcoholProb) {
+      // Paired Alcohol or Drink upsell (Wine & Espresso Bar significantly boosts drink orders!)
+      const kitchenCaps = calcKitchenCapabilities(this.furniture);
+      const effAlcoholProb = clamp(arch.alcoholProb + kitchenCaps.drinkOrderBonus, 0, 0.95);
+      const effDrinkProb = clamp(arch.drinkProb + kitchenCaps.drinkOrderBonus, 0, 0.95);
+      if (main.pairedAlcoholId && this.rng() < effAlcoholProb) {
         const alc = this.dishes.find((d) => d.id === main!.pairedAlcoholId && d.enabled && d.remainingStock > 0);
         if (alc) {
           this.consumeDishStock(alc);
@@ -1218,7 +1251,7 @@ export class BistroSimulation {
             served: true,
           });
         }
-      } else if (this.rng() < arch.drinkProb) {
+      } else if (this.rng() < effDrinkProb) {
         const drk = pickDish(['DRINK', 'ALCOHOL']);
         if (drk) {
           this.consumeDishStock(drk);
@@ -1272,31 +1305,37 @@ export class BistroSimulation {
 
   private tickChefs(dSimMin: number): void {
     const chefs = this.staff.filter((s) => s.hired && s.role === 'chef');
-    const stoves = this.furniture.filter((f) => f.type === 'kitchen_stove');
-    const burnerSlots = stoves.reduce((a, b) => a + b.burnerSlots, 0);
+    const cookStations = this.furniture.filter((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven');
+    const kitchen = calcKitchenCapabilities(this.furniture);
+    const burnerSlots = kitchen.burnerSlots;
     if (chefs.length === 0 || burnerSlots === 0) return;
 
     const maxConcurrent = Math.min(burnerSlots, chefs.length * 2);
 
-    // Progress cooking orders
+    // Progress cooking orders (Prep Tables speed up all dishes; Ovens supercharge grill/dessert/dream!)
     for (const ord of this.kitchenOrders) {
       if (ord.status !== 'COOKING') continue;
       const chef = chefs.find((c) => c.id === ord.chefId) ?? chefs[0];
+      const dish = this.dishes.find((d) => d.id === ord.dishId);
+      const isOvenDish = dish ? dish.category === 'GRILL_FRIED' || dish.category === 'DESSERT' || dish.category === 'DREAM' : false;
       const fatigue = chef.stamina < 25 ? 0.68 : 1.0;
-      const speedMult = (0.78 + 0.65 * (chef.stats.mobility / 100)) * fatigue;
+      const ovenBoost = isOvenDish ? kitchen.ovenSpeedMult : 1.0;
+      const speedMult = (0.78 + 0.65 * (chef.stats.mobility / 100)) * fatigue * kitchen.cookSpeedMult * ovenBoost;
       ord.cookProgress += (dSimMin * speedMult) / Math.max(1.8, ord.cookDuration);
       if (ord.cookProgress >= 1) {
         ord.status = 'READY_ON_PASS';
         ord.cookProgress = 1;
-        const dish = this.dishes.find((d) => d.id === ord.dishId);
         const party = this.customers.find((p) => p.id === ord.partyId);
         if (dish && party) {
+          const equipTaste = kitchen.freshnessTasteBonus + (isOvenDish ? kitchen.ovenTasteBonus : 0);
           ord.tasteScore = calcDishTasteScore(
             dish,
             chef,
             CUSTOMER_ARCHETYPES[party.archetypeId],
             0,
-            () => this.rng()
+            () => this.rng(),
+            equipTaste,
+            kitchen.passHoldBonusMins
           );
           const item = party.orders.find((o) => o.orderId === ord.id);
           if (item) {
@@ -1328,9 +1367,9 @@ export class BistroSimulation {
       }
       chef.state = myOrders.length > 0 ? 'COOKING' : 'IDLE';
       chef.facing = { x: 1, z: 0 };
-      const stove = stoves[chefs.indexOf(chef) % stoves.length];
-      if (stove) {
-        const sc = getFurnitureWorldCenter(stove);
+      const station = cookStations[chefs.indexOf(chef) % cookStations.length];
+      if (station) {
+        const sc = getFurnitureWorldCenter(station);
         chef.x = sc.x - 1.15;
         chef.z = sc.z;
       }
@@ -1348,19 +1387,20 @@ export class BistroSimulation {
   private tickWaiters(
     dtSimSec: number,
     dSimMin: number,
-    blocked: boolean[][],
+    blocked: BlockedGrid,
     congestion: Map<string, number>
   ): void {
     const waiters = this.staff.filter((s) => s.hired && s.role === 'waiter');
-    const pass = this.furniture.find((f) => f.type === 'kitchen_pass');
-    const reg = this.furniture.find((f) => f.type === 'register');
+    const passes = this.furniture.filter((f) => f.type === 'kitchen_pass');
+    const regs = this.furniture.filter((f) => f.type === 'register');
     const restroom = this.furniture.find((f) => f.type === 'restroom');
+    const kitchen = calcKitchenCapabilities(this.furniture);
 
     for (const w of waiters) {
       const speed = (1.65 + 1.9 * (w.stats.mobility / 100)) * (w.stamina < 25 ? 0.65 : 1.0) * dtSimSec;
 
       if (w.state === 'IDLE') {
-        this.assignWaiterTask(w, blocked, congestion, pass, reg, restroom);
+        this.assignWaiterTask(w, blocked, congestion, passes, regs, restroom, kitchen);
       }
 
       if (w.state === 'WALKING') {
@@ -1387,13 +1427,26 @@ export class BistroSimulation {
 
   private assignWaiterTask(
     w: StaffMember,
-    blocked: boolean[][],
+    blocked: BlockedGrid,
     congestion: Map<string, number>,
-    pass: PlacedFurniture | undefined,
-    reg: PlacedFurniture | undefined,
-    restroom: PlacedFurniture | undefined
+    passes: PlacedFurniture[],
+    regs: PlacedFurniture[],
+    restroom: PlacedFurniture | undefined,
+    kitchen: ReturnType<typeof calcKitchenCapabilities>
   ): void {
     const wTile = worldToTile(w.x, w.z);
+    const pickNearest = (list: PlacedFurniture[]) => {
+      if (list.length === 0) return undefined;
+      return [...list].sort(
+        (a, b) =>
+          Math.abs(a.tileX - wTile.tx) +
+          Math.abs(a.tileZ - wTile.tz) -
+          (Math.abs(b.tileX - wTile.tx) + Math.abs(b.tileZ - wTile.tz))
+      )[0];
+    };
+    const pass = pickNearest(passes);
+    const reg = pickNearest(regs);
+
     const goTo = (goal: { tx: number; tz: number }, taskId: string, duration: number, targetW: { x: number; z: number }) => {
       w.path = findPath(blocked, wTile, goal, congestion);
       w.assignedTaskId = taskId;
@@ -1403,24 +1456,25 @@ export class BistroSimulation {
       w.state = 'WALKING';
     };
 
-    // Priority 1: Cashier
+    // Priority 1: Cashier (extra registers accelerate checkout!)
     const regParty = this.customers.find((p) => p.state === 'WAIT_AT_REGISTER' && !p.waiterAssignedId);
     if (regParty && reg && (w.duties.cashier || this.noOtherDutyWaiter('cashier', w.id))) {
       const tile = findAdjacentWalkableTile(reg, blocked, wTile);
       if (tile) {
         regParty.waiterAssignedId = w.id;
-        goTo(tile, `cash:${regParty.id}`, 2.5, getFurnitureWorldCenter(reg));
+        goTo(tile, `cash:${regParty.id}`, 2.5 / kitchen.checkoutSpeedMult, getFurnitureWorldCenter(reg));
         return;
       }
     }
 
-    // Priority 2: Ready dish on pass counter
+    // Priority 2: Ready dish on pass counter (extra pass counters speed up pickup!)
     const readyOrder = this.kitchenOrders.find((o) => o.status === 'READY_ON_PASS' && !o.waiterId);
     if (readyOrder && pass && (w.duties.serve || this.noOtherDutyWaiter('serve', w.id))) {
       const tile = findAdjacentWalkableTile(pass, blocked, wTile);
       if (tile) {
         readyOrder.waiterId = w.id;
-        goTo(tile, `pickup:${readyOrder.id}`, 1.2, getFurnitureWorldCenter(pass));
+        const pickupDur = kitchen.passCount > 1 ? 0.95 : 1.2;
+        goTo(tile, `pickup:${readyOrder.id}`, pickupDur, getFurnitureWorldCenter(pass));
         return;
       }
     }
@@ -1453,14 +1507,14 @@ export class BistroSimulation {
       }
     }
 
-    // Priority 5: Bus dirty table
+    // Priority 5: Bus dirty table (Kitchen Sink & Dishwasher dramatically speed up table clearing!)
     const dirtyTable = this.furniture.find((f) => f.seats > 0 && f.isDirty && !f.occupiedByPartyId);
     if (dirtyTable && (w.duties.clean || this.noOtherDutyWaiter('clean', w.id))) {
       const claimed = this.staff.some((s) => s.assignedTaskId === `bus:${dirtyTable.id}`);
       if (!claimed) {
         const tile = findAdjacentWalkableTile(dirtyTable, blocked, wTile);
         if (tile) {
-          goTo(tile, `bus:${dirtyTable.id}`, 2.4, getFurnitureWorldCenter(dirtyTable));
+          goTo(tile, `bus:${dirtyTable.id}`, 2.4 / kitchen.busSpeedMult, getFurnitureWorldCenter(dirtyTable));
           return;
         }
       }
@@ -1476,7 +1530,7 @@ export class BistroSimulation {
       const tile = findAdjacentWalkableTile(restroom, blocked, wTile);
       if (tile) {
         this.restroomCleanTimer = 0;
-        goTo(tile, `restroom:${restroom.id}`, 3.5, getFurnitureWorldCenter(restroom));
+        goTo(tile, `restroom:${restroom.id}`, 3.5 / Math.sqrt(kitchen.busSpeedMult), getFurnitureWorldCenter(restroom));
       }
     }
   }
@@ -1487,7 +1541,7 @@ export class BistroSimulation {
 
   private onWaiterArrived(
     w: StaffMember,
-    _blocked: boolean[][],
+    _blocked: BlockedGrid,
     _congestion: Map<string, number>
   ): void {
     const task = w.assignedTaskId ?? '';
@@ -1504,7 +1558,7 @@ export class BistroSimulation {
 
   private finishWaiterTask(
     w: StaffMember,
-    blocked: boolean[][],
+    blocked: BlockedGrid,
     congestion: Map<string, number>
   ): void {
     const task = w.assignedTaskId ?? '';
@@ -1515,7 +1569,7 @@ export class BistroSimulation {
       const p = this.customers.find((c) => c.id === pid);
       if (p && p.state === 'WAIT_AT_REGISTER') {
         p.state = 'PAYING';
-        p.stateTimer = 1.6;
+        p.stateTimer = 1.6 / calcKitchenCapabilities(this.furniture).checkoutSpeedMult;
         p.waiterCharmSample = Math.max(p.waiterCharmSample, w.stats.charm);
         this.grantStaffXp(w, 5);
       }
@@ -1667,7 +1721,7 @@ export class BistroSimulation {
   private followPath(
     entity: { x: number; z: number; facing: { x: number; z: number }; path: Array<{ tx: number; tz: number }> },
     step: number,
-    _blocked: boolean[][]
+    _blocked: BlockedGrid
   ): boolean {
     if (entity.path.length === 0) return true;
     const next = entity.path[0];
@@ -1706,24 +1760,38 @@ export class BistroSimulation {
     const tips = this.todayTips;
     const totalRevenue = foodSales + drinkSales + tips;
 
-    // Waste calculation for leftover perishables
+    // Waste calculation for leftover perishables (Commercial Fridges preserve stock into tomorrow!)
+    const kitchen = calcKitchenCapabilities(this.furniture);
     let wasteCost = 0;
+    let savedByFridgeCount = 0;
     const soldMap: Record<string, number> = {};
     for (const d of this.dishes) {
       soldMap[d.id] = d.soldToday;
       if (d.perishable && d.remainingStock > 0) {
-        wasteCost += d.remainingStock * calcUnitIngredientCost(d, this.marketPriceIndex);
-        d.remainingStock = 0;
+        const preserved = Math.round(d.remainingStock * kitchen.spoilageReduction);
+        const spoiled = Math.max(0, d.remainingStock - preserved);
+        savedByFridgeCount += preserved;
+        wasteCost += spoiled * calcUnitIngredientCost(d, this.marketPriceIndex);
+        d.remainingStock = preserved;
       }
+    }
+    if (savedByFridgeCount > 0) {
+      this.pushTicker(
+        'positive',
+        `商用雪櫃成功保鮮 ${savedByFridgeCount} 份生鮮食材至明日（減損 ${Math.round(kitchen.spoilageReduction * 100)}%）！`
+      );
     }
     this.yesterdaySoldMap = soldMap;
     this.recentSalesHistory.push(soldMap);
     if (this.recentSalesHistory.length > 7) this.recentSalesHistory.shift();
 
     const staffWages = this.staff.filter((s) => s.hired).reduce((s, m) => s + m.dailyWage, 0);
-    const rent = Math.round(scenario.monthlyRent / 28);
+    const rent = Math.round(scenario.monthlyRent / 28) + (this.unlockedPlots.length - 1) * 320;
     const acCost = this.operations.acTemp === 'COMFORT' ? 220 : this.operations.acTemp === 'NORMAL' ? 110 : 30;
-    const utilities = 240 + acCost + this.furniture.filter((f) => f.type === 'kitchen_stove').length * 140;
+    const utilities =
+      240 +
+      acCost +
+      this.furniture.filter((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven').length * 140;
     const totalExpenses =
       this.todayIngredientSpent +
       staffWages +
@@ -2104,7 +2172,7 @@ export class BistroSimulation {
     const def = FURNITURE_BY_TYPE[type];
     if (!def) return { ok: false, reason: '未知物件' };
     if (this.cash < def.cost) return { ok: false, reason: '資金不足' };
-    const check = canPlaceFurniture(this.furniture, type, def.width, def.depth, tileX, tileZ, rotation);
+    const check = canPlaceFurniture(this.furniture, type, def.width, def.depth, tileX, tileZ, rotation, undefined, this.unlockedPlots);
     if (!check.valid) return { ok: false, reason: check.reason };
     this.cash -= def.cost;
     this.furniture.push({
@@ -2134,7 +2202,7 @@ export class BistroSimulation {
   moveFurniture(id: string, tileX: number, tileZ: number, rotation: 0 | 1 | 2 | 3): { ok: boolean; reason?: string } {
     const item = this.furniture.find((f) => f.id === id);
     if (!item) return { ok: false, reason: '找不到該物件' };
-    const check = canPlaceFurniture(this.furniture, item.type, item.width, item.depth, tileX, tileZ, rotation, id);
+    const check = canPlaceFurniture(this.furniture, item.type, item.width, item.depth, tileX, tileZ, rotation, id, this.unlockedPlots);
     if (!check.valid) return { ok: false, reason: check.reason };
     item.tileX = tileX;
     item.tileZ = tileZ;
@@ -2181,8 +2249,33 @@ export class BistroSimulation {
     return { ok: true, refund };
   }
 
+  /** Two Point-style adjacent wing/plot expansion! */
+  unlockPlot(plotId: PlotId): { ok: boolean; reason?: string } {
+    const check = canUnlockPlot(plotId, this.unlockedPlots);
+    if (!check.ok) return check;
+    const def = PLOT_BY_ID[plotId];
+    if (!def) return { ok: false, reason: '未知地塊' };
+    if (this.gameMode !== 'sandbox' && this.cash < def.cost) {
+      return { ok: false, reason: `資金不足（需 $${def.cost.toLocaleString()} 圓）` };
+    }
+    if (this.gameMode !== 'sandbox') {
+      this.cash -= def.cost;
+    }
+    this.unlockedPlots.push(plotId);
+    this.recheckPathWarning();
+    const cx = (def.x0 + def.x1) * 0.5 - GRID_W / 2;
+    const cz = (def.z0 + def.z1) * 0.5 - GRID_H / 2;
+    this.pendingEvents.push({ type: 'build_change' });
+    this.pendingEvents.push({ type: 'star_upgrade', star: this.starRating });
+    this.pendingEvents.push({ type: 'particle_burst', x: cx, z: cz, burst: 'star' });
+    this.pushTicker('vip', `成功擴建「${def.name}」（${def.subtitle}）！牆面已打通，立即佈置全新空間！`, {
+      focusTarget: { type: 'world', x: cx, z: cz },
+    });
+    return { ok: true };
+  }
+
   private recheckPathWarning(): void {
-    const res = validateLayoutReachability(this.furniture);
+    const res = validateLayoutReachability(this.furniture, this.unlockedPlots);
     this.hasPathWarning = !res.ok;
     this.pathWarningText = res.warning;
   }
@@ -2211,6 +2304,7 @@ export class BistroSimulation {
   getSnapshot(initialized: boolean): HudSnapshot {
     const scenario = this.getScenario();
     const decor = calcDecorMetrics(this.furniture, this.surfaces, this.operations, this.floorDirt, this.restroomDirt);
+    const kitchen = calcKitchenCapabilities(this.furniture);
     const avgEval = this.getAverageEvaluation();
     const lowStockCount = this.dishes.filter((d) => d.enabled && d.remainingStock > 0 && d.remainingStock <= Math.max(3, Math.ceil(d.prepStock * 0.25))).length;
     const soldOutCount = this.dishes.filter((d) => d.enabled && d.remainingStock === 0).length;
@@ -2262,6 +2356,8 @@ export class BistroSimulation {
       floorDirt: this.floorDirt,
       restroomDirt: this.restroomDirt,
       decor,
+      kitchen,
+      unlockedPlots: [...this.unlockedPlots],
       surfaces: { ...this.surfaces },
       operations: { ...this.operations },
       dishes: this.dishes.map((d) => ({ ...d })),
@@ -2284,7 +2380,7 @@ export class BistroSimulation {
 
   serialize(): SerializedGameState {
     return {
-      version: 1,
+      version: 2,
       scenarioId: this.scenarioId,
       gameMode: this.gameMode,
       restaurantName: this.restaurantName,
@@ -2306,6 +2402,7 @@ export class BistroSimulation {
       evalHistory: [...this.evalHistory],
       floorDirt: this.floorDirt,
       restroomDirt: this.restroomDirt,
+      unlockedPlots: [...this.unlockedPlots],
       surfaces: { ...this.surfaces },
       operations: { ...this.operations },
       dishes: this.dishes.map((d) => ({ ...d })),
@@ -2341,6 +2438,7 @@ export class BistroSimulation {
     this.evalHistory = data.evalHistory.length > 0 ? data.evalHistory : [215];
     this.floorDirt = data.floorDirt;
     this.restroomDirt = data.restroomDirt;
+    this.unlockedPlots = data.unlockedPlots && data.unlockedPlots.length > 0 ? [...data.unlockedPlots] : [...DEFAULT_UNLOCKED_PLOTS];
     this.surfaces = data.surfaces;
     this.operations = data.operations;
     this.dishes = data.dishes;

@@ -1,7 +1,70 @@
-import type { FurnitureType, PlacedFurniture } from './types';
+import type { FurnitureType, PlacedFurniture, PlotDef, PlotId } from './types';
 
+// Anchor dimensions of the starter Main Wing (keeps world coords 100% consistent)
 export const GRID_W = 14;
 export const GRID_H = 12;
+
+// Full expandable campus bounds (20 x 18 = 360 tiles max)
+export const WORLD_MIN_TX = 0;
+export const WORLD_MAX_TX = 20; // exclusive
+export const WORLD_MIN_TZ = -6;
+export const WORLD_MAX_TZ = 12; // exclusive
+
+export const DEFAULT_UNLOCKED_PLOTS: ReadonlyArray<PlotId> = ['main'];
+
+export const PLOT_CATALOG: ReadonlyArray<PlotDef> = [
+  {
+    id: 'main',
+    name: '主營業廳',
+    subtitle: '14×12 起始店面（168 格）',
+    description: '洋食屋的起點，包含經典紅毯大門、內外場核心區域。',
+    x0: 0,
+    x1: 14,
+    z0: 0,
+    z1: 12,
+    cost: 0,
+  },
+  {
+    id: 'east_wing',
+    name: '東側陽光包廂廳',
+    subtitle: '+6×12 擴建區（+72 格）',
+    description: '向東打通寬敞採光長廳，非常適合增設大量餐桌、包廂桌與法式紅酒咖啡吧！',
+    x0: 14,
+    x1: 20,
+    z0: 0,
+    z1: 12,
+    cost: 42000,
+    requiresAny: ['main'],
+  },
+  {
+    id: 'north_wing',
+    name: '北側中央大廚房',
+    subtitle: '+14×6 擴建區（+84 格）',
+    description: '參考 Two Point 雙點式園區擴建！向北開拓大型專業廚房與後廳，輕鬆配置焗爐、雪櫃、備料台與洗碗機。',
+    x0: 0,
+    x1: 14,
+    z0: -6,
+    z1: 0,
+    cost: 52000,
+    requiresAny: ['main'],
+  },
+  {
+    id: 'northeast_wing',
+    name: '東北尊爵花園廳',
+    subtitle: '+6×6 擴建區（+36 格）',
+    description: '打通東北最後一塊黃金地段，組成 20×18（360 格）超大型旗艦級夢幻西餐廳！',
+    x0: 14,
+    x1: 20,
+    z0: -6,
+    z1: 0,
+    cost: 68000,
+    requiresAny: ['east_wing', 'north_wing'],
+  },
+];
+
+export const PLOT_BY_ID: Record<PlotId, PlotDef> = Object.fromEntries(
+  PLOT_CATALOG.map((p) => [p.id, p])
+) as Record<PlotId, PlotDef>;
 
 export const DOOR_TILES: ReadonlyArray<{ tx: number; tz: number }> = [
   { tx: 4, tz: 11 },
@@ -11,7 +74,7 @@ export const DOOR_TILES: ReadonlyArray<{ tx: number; tz: number }> = [
 export const DOOR_ENTRY_WORLD = { x: -2.0, z: 5.5 };
 export const STREET_Z = 7.4; // tile tz ~ 12.9 (red-carpet sidewalk center)
 export const STREET_MIN_X = -10.5;
-export const STREET_MAX_X = 9.5;
+export const STREET_MAX_X = 14.5;
 export const QUEUE_TILES: ReadonlyArray<{ tx: number; tz: number }> = [
   { tx: 4, tz: 10 },
   { tx: 3, tz: 10 },
@@ -34,8 +97,87 @@ export function worldToTile(wx: number, wz: number): { tx: number; tz: number } 
   };
 }
 
-export function isInsideGrid(tx: number, tz: number): boolean {
-  return tx >= 0 && tx < GRID_W && tz >= 0 && tz < GRID_H;
+export function isTileInPlot(tx: number, tz: number, plot: PlotDef): boolean {
+  return tx >= plot.x0 && tx < plot.x1 && tz >= plot.z0 && tz < plot.z1;
+}
+
+export function isTileOwned(
+  tx: number,
+  tz: number,
+  unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS
+): boolean {
+  for (const pid of unlockedPlots) {
+    const plot = PLOT_BY_ID[pid];
+    if (plot && isTileInPlot(tx, tz, plot)) return true;
+  }
+  return false;
+}
+
+export function findPlotAtTile(tx: number, tz: number): PlotDef | undefined {
+  return PLOT_CATALOG.find((p) => isTileInPlot(tx, tz, p));
+}
+
+export function canUnlockPlot(
+  plotId: PlotId,
+  unlockedPlots: ReadonlyArray<PlotId>
+): { ok: boolean; reason?: string } {
+  if (unlockedPlots.includes(plotId)) return { ok: false, reason: '已擁有此地塊' };
+  const def = PLOT_BY_ID[plotId];
+  if (!def) return { ok: false, reason: '未知地塊' };
+  if (def.requiresAny && def.requiresAny.length > 0) {
+    const hasAdj = def.requiresAny.some((req) => unlockedPlots.includes(req));
+    if (!hasAdj) {
+      const names = def.requiresAny.map((r) => PLOT_BY_ID[r]?.name ?? r).join('或');
+      return { ok: false, reason: `需先擴建「${names}」` };
+    }
+  }
+  return { ok: true };
+}
+
+export function getOwnedWorldBounds(unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS): {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  centerX: number;
+  centerZ: number;
+  totalTiles: number;
+} {
+  let minTx = 0;
+  let maxTx = GRID_W;
+  let minTz = 0;
+  let maxTz = GRID_H;
+  let totalTiles = 0;
+  for (const pid of unlockedPlots) {
+    const p = PLOT_BY_ID[pid];
+    if (!p) continue;
+    minTx = Math.min(minTx, p.x0);
+    maxTx = Math.max(maxTx, p.x1);
+    minTz = Math.min(minTz, p.z0);
+    maxTz = Math.max(maxTz, p.z1);
+    totalTiles += (p.x1 - p.x0) * (p.z1 - p.z0);
+  }
+  const minX = minTx - GRID_W / 2;
+  const maxX = maxTx - GRID_W / 2;
+  const minZ = minTz - GRID_H / 2;
+  const maxZ = maxTz - GRID_H / 2;
+  return {
+    minX,
+    maxX,
+    minZ,
+    maxZ,
+    centerX: (minX + maxX) * 0.5,
+    centerZ: (minZ + maxZ) * 0.5,
+    totalTiles,
+  };
+}
+
+export function isInsideGrid(
+  tx: number,
+  tz: number,
+  unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS
+): boolean {
+  return isTileOwned(tx, tz, unlockedPlots);
 }
 
 export function getRotatedFootprint(
@@ -80,27 +222,43 @@ export function isPassThroughType(type: FurnitureType): boolean {
   return type === 'cctv' || type === 'sprinkler' || type === 'chandelier';
 }
 
+export interface BlockedGrid {
+  readonly blockedSet: Set<string>;
+  readonly unlockedPlots: ReadonlyArray<PlotId>;
+  isBlocked(tx: number, tz: number): boolean;
+  isWalkable(tx: number, tz: number): boolean;
+}
+
 export function buildBlockedGrid(
   furniture: PlacedFurniture[],
-  ignoreId?: string
-): boolean[][] {
-  const blocked: boolean[][] = Array.from({ length: GRID_W }, () =>
-    Array.from({ length: GRID_H }, () => false)
-  );
+  ignoreId?: string,
+  unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS
+): BlockedGrid {
+  const blockedSet = new Set<string>();
   for (const item of furniture) {
     if (item.id === ignoreId || isPassThroughType(item.type)) continue;
     for (const t of getFurnitureFootprintTiles(item)) {
-      if (isInsideGrid(t.tx, t.tz)) {
-        blocked[t.tx][t.tz] = true;
+      if (isTileOwned(t.tx, t.tz, unlockedPlots)) {
+        blockedSet.add(`${t.tx},${t.tz}`);
       }
     }
   }
-  return blocked;
+  const plotsCopy = [...unlockedPlots];
+  return {
+    blockedSet,
+    unlockedPlots: plotsCopy,
+    isBlocked(tx: number, tz: number) {
+      return !isTileOwned(tx, tz, plotsCopy) || blockedSet.has(`${tx},${tz}`);
+    },
+    isWalkable(tx: number, tz: number) {
+      return isTileOwned(tx, tz, plotsCopy) && !blockedSet.has(`${tx},${tz}`);
+    },
+  };
 }
 
 export function findAdjacentWalkableTile(
   item: PlacedFurniture,
-  blocked: boolean[][],
+  blocked: BlockedGrid,
   preferFrom?: { tx: number; tz: number }
 ): { tx: number; tz: number } | null {
   const { w, d } = getRotatedFootprint(item.width, item.depth, item.rotation);
@@ -120,7 +278,7 @@ export function findAdjacentWalkableTile(
       if (!onEdge) continue;
       const tx = item.tileX + dx;
       const tz = item.tileZ + dz;
-      if (isInsideGrid(tx, tz) && !blocked[tx][tz]) {
+      if (blocked.isWalkable(tx, tz)) {
         candidates.push({ tx, tz });
       }
     }
@@ -151,7 +309,6 @@ export function getSeatWorldPositions(
       seats.push({ x: c.x, z: c.z + 0.56, faceX: 0, faceZ: -1 });
     }
     if (item.type === 'table_luxury') {
-      // 4-seat luxury round/square table
       seats.push({ x: c.x, z: c.z - 0.68, faceX: 0, faceZ: 1 });
       seats.push({ x: c.x, z: c.z + 0.68, faceX: 0, faceZ: -1 });
     }
@@ -188,16 +345,17 @@ const DIRS: ReadonlyArray<{ dx: number; dz: number }> = [
 ];
 
 export function findPath(
-  blocked: boolean[][],
+  blocked: BlockedGrid,
   start: { tx: number; tz: number },
   goal: { tx: number; tz: number },
   congestionMap?: Map<string, number>
 ): Array<{ tx: number; tz: number }> {
-  const sx = Math.max(0, Math.min(GRID_W - 1, start.tx));
-  const sz = Math.max(0, Math.min(GRID_H - 1, start.tz));
-  const gx = Math.max(0, Math.min(GRID_W - 1, goal.tx));
-  const gz = Math.max(0, Math.min(GRID_H - 1, goal.tz));
+  const sx = isTileOwned(start.tx, start.tz, blocked.unlockedPlots) ? start.tx : DOOR_TILES[0].tx;
+  const sz = isTileOwned(start.tx, start.tz, blocked.unlockedPlots) ? start.tz : DOOR_TILES[0].tz;
+  const gx = goal.tx;
+  const gz = goal.tz;
 
+  if (!isTileOwned(gx, gz, blocked.unlockedPlots)) return [];
   if (sx === gx && sz === gz) return [{ tx: gx, tz: gz }];
 
   const key = (x: number, z: number) => `${x},${z}`;
@@ -230,11 +388,11 @@ export function findPath(
     for (const dir of DIRS) {
       const nx = curr.tx + dir.dx;
       const nz = curr.tz + dir.dz;
-      if (!isInsideGrid(nx, nz)) continue;
+      if (!isTileOwned(nx, nz, blocked.unlockedPlots)) continue;
       const nKey = key(nx, nz);
       if (closed.has(nKey)) continue;
       const isGoal = nx === gx && nz === gz;
-      if (blocked[nx][nz] && !isGoal) continue;
+      if (blocked.blockedSet.has(nKey) && !isGoal) continue;
 
       const crowdPenalty = congestionMap?.get(nKey) ? 2.5 : 0;
       const tentativeG = curr.g + 1 + crowdPenalty;
@@ -264,11 +422,22 @@ export function canPlaceFurniture(
   tileX: number,
   tileZ: number,
   rotation: 0 | 1 | 2 | 3,
-  ignoreId?: string
+  ignoreId?: string,
+  unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS
 ): { valid: boolean; reason?: string } {
   const { w, d } = getRotatedFootprint(width, depth, rotation);
-  if (tileX < 0 || tileZ < 0 || tileX + w > GRID_W || tileZ + d > GRID_H) {
-    return { valid: false, reason: '超出餐廳邊界' };
+  for (let dx = 0; dx < w; dx++) {
+    for (let dz = 0; dz < d; dz++) {
+      const tx = tileX + dx;
+      const tz = tileZ + dz;
+      if (!isTileOwned(tx, tz, unlockedPlots)) {
+        const plot = findPlotAtTile(tx, tz);
+        return {
+          valid: false,
+          reason: plot ? `需先擴建「${plot.name}」` : '超出餐廳邊界',
+        };
+      }
+    }
   }
   if (isPassThroughType(type)) {
     return { valid: true };
@@ -283,10 +452,10 @@ export function canPlaceFurniture(
       }
     }
   }
-  const blocked = buildBlockedGrid(furniture, ignoreId);
+  const blocked = buildBlockedGrid(furniture, ignoreId, unlockedPlots);
   for (let dx = 0; dx < w; dx++) {
     for (let dz = 0; dz < d; dz++) {
-      if (blocked[tileX + dx][tileZ + dz]) {
+      if (blocked.isBlocked(tileX + dx, tileZ + dz)) {
         return { valid: false, reason: '位置已被佔用' };
       }
     }
@@ -294,21 +463,24 @@ export function canPlaceFurniture(
   return { valid: true };
 }
 
-export function validateLayoutReachability(furniture: PlacedFurniture[]): {
+export function validateLayoutReachability(
+  furniture: PlacedFurniture[],
+  unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS
+): {
   ok: boolean;
   warning: string | null;
 } {
-  const blocked = buildBlockedGrid(furniture);
+  const blocked = buildBlockedGrid(furniture, undefined, unlockedPlots);
   const start = DOOR_TILES[0];
-  if (blocked[start.tx][start.tz]) {
+  if (blocked.isBlocked(start.tx, start.tz)) {
     return { ok: false, warning: '大門入口被傢俱擋住了！' };
   }
   const register = furniture.find((f) => f.type === 'register');
   if (!register) return { ok: false, warning: '缺少收銀台，無法結帳！' };
   const pass = furniture.find((f) => f.type === 'kitchen_pass');
   if (!pass) return { ok: false, warning: '缺少出餐口，無法送餐！' };
-  const stove = furniture.find((f) => f.type === 'kitchen_stove');
-  if (!stove) return { ok: false, warning: '缺少爐台，無法烹飪！' };
+  const stove = furniture.find((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven');
+  if (!stove) return { ok: false, warning: '缺少爐台或焗爐，無法烹飪！' };
 
   const regTile = findAdjacentWalkableTile(register, blocked, start);
   if (!regTile || findPath(blocked, start, regTile).length === 0) {

@@ -211,6 +211,190 @@ export class FurnitureFactory {
         break;
       }
 
+      case 'kitchen_oven': {
+        // Commercial rotary deck oven (front glass door faces +Z)
+        const body = new THREE.Mesh(this.box(w - 0.08, 1.32, d - 0.1), this.steelMat);
+        body.position.y = 0.66;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        inner.add(body);
+        // Dark oven door bezel & glowing amber oven window on +Z face
+        const bezel = new THREE.Mesh(this.box(w - 0.34, 0.56, 0.06), this.mahoganyMat);
+        bezel.position.set(0, 0.68, d / 2 - 0.04);
+        inner.add(bezel);
+        const ovenWindow = new THREE.Mesh(this.box(w - 0.48, 0.38, 0.04), this.stoveFlameMat);
+        ovenWindow.position.set(0, 0.68, d / 2 - 0.01);
+        inner.add(ovenWindow);
+        // Chrome oven handle bar & brass temp dials
+        const handle = new THREE.Mesh(this.box(w - 0.46, 0.05, 0.08), this.brassMat);
+        handle.position.set(0, 1.0, d / 2 + 0.02);
+        inner.add(handle);
+        for (const dx of [-0.55, -0.35, 0.35, 0.55]) {
+          const dial = new THREE.Mesh(this.cyl(0.05, 0.05, 0.05), this.brassMat);
+          dial.rotation.x = Math.PI / 2;
+          dial.position.set(dx, 1.18, d / 2 - 0.03);
+          inner.add(dial);
+        }
+        // Top vent chimney
+        const vent = new THREE.Mesh(this.cyl(0.12, 0.14, 0.52), this.steelMat);
+        vent.position.set(0.45, 1.56, -0.15);
+        inner.add(vent);
+        break;
+      }
+
+      case 'kitchen_fridge': {
+        // Tall commercial double-door stainless refrigerator (doors face +Z)
+        const body = new THREE.Mesh(this.box(w - 0.08, 1.92, d - 0.1), this.steelMat);
+        body.position.y = 0.96;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        inner.add(body);
+        // Center door seam + twin vertical chrome handles on +Z face
+        const seam = new THREE.Mesh(this.box(0.03, 1.58, 0.04), this.mahoganyMat);
+        seam.position.set(0, 0.96, d / 2 - 0.03);
+        inner.add(seam);
+        for (const hx of [-0.1, 0.1]) {
+          const hbar = new THREE.Mesh(this.box(0.04, 0.55, 0.08), this.brassMat);
+          hbar.position.set(hx, 1.06, d / 2 + 0.01);
+          inner.add(hbar);
+        }
+        // Cool green digital temp display at top (+Z)
+        const tempLed = new THREE.Mesh(
+          this.box(0.26, 0.09, 0.04),
+          this.reg(new THREE.MeshStandardMaterial({ color: '#9EF5FF', emissive: '#34C8E8', emissiveIntensity: 1.7 }))
+        );
+        tempLed.position.set(0, 1.8, d / 2 - 0.02);
+        inner.add(tempLed);
+        // Bottom cooling grille
+        const grille = new THREE.Mesh(this.box(w - 0.2, 0.2, 0.04), this.mahoganyMat);
+        grille.position.set(0, 0.15, d / 2 - 0.03);
+        inner.add(grille);
+        break;
+      }
+
+      case 'kitchen_sink': {
+        // Commercial twin-basin stainless sink (operator stands on +Z side, backsplash on -Z)
+        const legs = [
+          [-w / 2 + 0.12, -d / 2 + 0.12],
+          [w / 2 - 0.12, -d / 2 + 0.12],
+          [-w / 2 + 0.12, d / 2 - 0.12],
+          [w / 2 - 0.12, d / 2 - 0.12],
+        ];
+        for (const [lx, lz] of legs) {
+          const leg = new THREE.Mesh(this.cyl(0.04, 0.04, 0.62), this.steelMat);
+          leg.position.set(lx, 0.31, lz);
+          inner.add(leg);
+        }
+        const basinBlock = new THREE.Mesh(this.box(w - 0.08, 0.34, d - 0.1), this.steelMat);
+        basinBlock.position.y = 0.74;
+        basinBlock.castShadow = true;
+        basinBlock.receiveShadow = true;
+        inner.add(basinBlock);
+        // Twin dark-blue water basins
+        const waterMat = this.reg(new THREE.MeshStandardMaterial({ color: '#64B8E0', roughness: 0.18, metalness: 0.25 }));
+        for (const bx of [-0.42, 0.42]) {
+          const basin = new THREE.Mesh(this.box(0.68, 0.05, 0.56), waterMat);
+          basin.position.set(bx, 0.9, 0.04);
+          inner.add(basin);
+        }
+        // Backsplash on -Z rear edge + arched chrome faucet pointing toward +Z
+        const splash = new THREE.Mesh(this.box(w - 0.08, 0.32, 0.08), this.steelMat);
+        splash.position.set(0, 1.06, -d / 2 + 0.08);
+        inner.add(splash);
+        const faucetStem = new THREE.Mesh(this.cyl(0.03, 0.035, 0.36), this.brassMat);
+        faucetStem.position.set(0, 1.12, -d / 2 + 0.16);
+        inner.add(faucetStem);
+        const spout = new THREE.Mesh(this.box(0.05, 0.05, 0.26), this.brassMat);
+        spout.position.set(0, 1.28, -d / 2 + 0.28);
+        inner.add(spout);
+        break;
+      }
+
+      case 'kitchen_prep_table': {
+        // Commercial stainless prep table with butcher board & hotel pans (+Z front)
+        const shelf = new THREE.Mesh(this.box(w - 0.14, 0.06, d - 0.18), this.steelMat);
+        shelf.position.y = 0.24;
+        inner.add(shelf);
+        for (const [lx, lz] of [
+          [-w / 2 + 0.12, -d / 2 + 0.12],
+          [w / 2 - 0.12, -d / 2 + 0.12],
+          [-w / 2 + 0.12, d / 2 - 0.12],
+          [w / 2 - 0.12, d / 2 - 0.12],
+        ]) {
+          const leg = new THREE.Mesh(this.cyl(0.045, 0.045, 0.84), this.steelMat);
+          leg.position.set(lx, 0.42, lz);
+          inner.add(leg);
+        }
+        const top = new THREE.Mesh(this.box(w - 0.06, 0.1, d - 0.08), this.steelMat);
+        top.position.y = 0.86;
+        top.castShadow = true;
+        top.receiveShadow = true;
+        inner.add(top);
+        // Wooden cutting board near front (+Z)
+        const board = new THREE.Mesh(this.box(0.76, 0.05, 0.46), this.woodMat);
+        board.position.set(-0.36, 0.93, 0.1);
+        inner.add(board);
+        // Ingredient hotel pans along rear (-Z)
+        const greenMat = this.plantMat;
+        const redMat = this.clothMats.burgundy;
+        const pan1 = new THREE.Mesh(this.box(0.32, 0.08, 0.28), greenMat);
+        pan1.position.set(0.28, 0.94, -0.18);
+        const pan2 = new THREE.Mesh(this.box(0.32, 0.08, 0.28), redMat);
+        pan2.position.set(0.66, 0.94, -0.18);
+        inner.add(pan1, pan2);
+        break;
+      }
+
+      case 'kitchen_dishwasher': {
+        // High-temp commercial pass-through dishwasher (front handle & blue LED face +Z)
+        const base = new THREE.Mesh(this.box(w - 0.08, 1.38, d - 0.1), this.steelMat);
+        base.position.y = 0.69;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        inner.add(base);
+        const hoodBand = new THREE.Mesh(this.box(w - 0.04, 0.44, d - 0.06), this.subwayMat);
+        hoodBand.position.y = 1.12;
+        inner.add(hoodBand);
+        const handle = new THREE.Mesh(this.box(w - 0.24, 0.05, 0.08), this.brassMat);
+        handle.position.set(0, 0.94, d / 2 + 0.02);
+        inner.add(handle);
+        const led = new THREE.Mesh(
+          this.box(0.18, 0.07, 0.04),
+          this.reg(new THREE.MeshStandardMaterial({ color: '#7AE3FF', emissive: '#22A8F5', emissiveIntensity: 2.0 }))
+        );
+        led.position.set(0.22, 1.24, d / 2 - 0.01);
+        inner.add(led);
+        break;
+      }
+
+      case 'wine_bar': {
+        // French Wine & Espresso Bar Counter (customer bar front faces +Z)
+        const base = new THREE.Mesh(this.box(w - 0.08, 0.98, d - 0.14), this.mahoganyMat);
+        base.position.y = 0.49;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        inner.add(base);
+        // Brass footrest rail on front (+Z)
+        const footRail = new THREE.Mesh(this.cyl(0.03, 0.03, w - 0.16), this.brassMat);
+        footRail.rotation.z = Math.PI / 2;
+        footRail.position.set(0, 0.18, d / 2 - 0.01);
+        inner.add(footRail);
+        const marbleTop = new THREE.Mesh(this.box(w + 0.04, 0.08, d - 0.04), this.clothMats.ivory);
+        marbleTop.position.y = 1.02;
+        marbleTop.castShadow = true;
+        inner.add(marbleTop);
+        // Espresso machine + glowing amber bottle display
+        const espresso = new THREE.Mesh(this.box(0.46, 0.36, 0.36), this.steelMat);
+        espresso.position.set(-0.48, 1.24, -0.05);
+        inner.add(espresso);
+        for (const bx of [0.15, 0.35, 0.55]) {
+          const bottle = new THREE.Mesh(this.cyl(0.045, 0.055, 0.32), bx === 0.35 ? this.lampShadeAmber : this.plantMat);
+          bottle.position.set(bx, 1.22, -0.1);
+          inner.add(bottle);
+        }
+        break;
+      }
+
       case 'kitchen_pass': {
         const base = new THREE.Mesh(this.box(w - 0.1, 0.88, d - 0.06), this.subwayMat);
         base.position.y = 0.44;
@@ -223,7 +407,7 @@ export class FurnitureFactory {
         inner.add(shelf);
         // Service bell!
         const bell = new THREE.Mesh(this.cyl(0.06, 0.11, 0.08), this.brassMat);
-        bell.position.set(0, 1.0, -0.55);
+        bell.position.set(0, 1.0, 0.55);
         inner.add(bell);
         break;
       }
@@ -234,8 +418,9 @@ export class FurnitureFactory {
         booth.castShadow = true;
         booth.receiveShadow = true;
         inner.add(booth);
-        const door = new THREE.Mesh(this.box(0.12, 1.65, 0.8), this.woodMat);
-        door.position.set(-w / 2 + 0.03, 0.825, 0);
+        // Door faces +Z consistently with the directional arrow
+        const door = new THREE.Mesh(this.box(0.8, 1.65, 0.12), this.woodMat);
+        door.position.set(0, 0.825, d / 2 - 0.03);
         inner.add(door);
         const trim = new THREE.Mesh(this.box(w - 0.06, 0.12, d - 0.06), this.mahoganyMat);
         trim.position.y = 2.18;
@@ -355,15 +540,15 @@ export class FurnitureFactory {
     return g;
   }
 
-  buildGhostMesh(type: FurnitureType, valid: boolean): THREE.Group {
+  buildGhostMesh(type: FurnitureType, valid: boolean, width = 1, depth = 1): THREE.Group {
     const mock: PlacedFurniture = {
       id: 'ghost',
       type,
       tileX: 0,
       tileZ: 0,
       rotation: 0,
-      width: type === 'table_6' ? 3 : type === 'table_4' || type === 'table_luxury' || type === 'kitchen_stove' || type === 'register' || type === 'restroom' ? 2 : 1,
-      depth: type === 'kitchen_pass' || type === 'restroom' ? 2 : 1,
+      width,
+      depth,
       seats: 0,
       occupiedByPartyId: null,
       isDirty: false,
@@ -389,6 +574,49 @@ export class FurnitureFactory {
         (obj as THREE.Mesh).castShadow = false;
       }
     });
+
+    // Crisp bright 3D Front-Direction Arrow pointing toward local +Z (front of object)!
+    const arrowGroup = new THREE.Group();
+    const outlineMat = new THREE.MeshBasicMaterial({
+      color: '#1A110B',
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: valid ? '#FFE055' : '#FF7A70',
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    const frontEdgeZ = depth / 2 + 0.14;
+    // Dark outline base (renderOrder 24 — always drawn UNDER the golden arrow!)
+    const shaftOutline = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.48), outlineMat);
+    shaftOutline.position.set(0, 0.12, frontEdgeZ + 0.18);
+    shaftOutline.renderOrder = 24;
+
+    const headOutline = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.54, 4), outlineMat);
+    headOutline.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+    headOutline.scale.set(1, 1, 0.25);
+    headOutline.position.set(0, 0.12, frontEdgeZ + 0.58);
+    headOutline.renderOrder = 24;
+
+    // Bright golden arrow core (renderOrder 26 — always drawn cleanly ON TOP!)
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.42), arrowMat);
+    shaft.position.set(0, 0.15, frontEdgeZ + 0.18);
+    shaft.renderOrder = 26;
+
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.42, 4), arrowMat);
+    head.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+    head.scale.set(1, 1, 0.28);
+    head.position.set(0, 0.15, frontEdgeZ + 0.56);
+    head.renderOrder = 26;
+
+    arrowGroup.add(shaftOutline, headOutline, shaft, head);
+    arrowGroup.name = 'front_direction_arrow';
+    g.add(arrowGroup);
+
     return g;
   }
 

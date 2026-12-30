@@ -70,13 +70,13 @@ export class DioramaCamera {
   }
 
   zoom(deltaWheel: number): void {
-    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance + deltaWheel * 0.016, 11.5, 48.0);
+    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance + deltaWheel * 0.016, 11.5, 58.0);
   }
 
   zoomByPinchRatio(scaleDelta: number): void {
     // scaleDelta > 1 means fingers spreading apart (zoom IN -> decrease distance)
     if (scaleDelta <= 0.01) return;
-    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance / scaleDelta, 11.5, 48.0);
+    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance / scaleDelta, 11.5, 58.0);
   }
 
   panByScreenDelta(dxPx: number, dyPx: number): void {
@@ -107,8 +107,8 @@ export class DioramaCamera {
   }
 
   private clampTarget(): void {
-    this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -8.5, 8.5);
-    this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -6.5, 8.5);
+    this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -9.0, 14.5);
+    this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -13.0, 8.8);
   }
 
   update(dt: number, allowKeyboardPan = true): void {

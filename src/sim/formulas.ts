@@ -3,6 +3,7 @@ import type {
   CustomerArchetype,
   DecorMetrics,
   DishState,
+  KitchenCapabilities,
   OperationsConfig,
   PlacedFurniture,
   ScenarioConfig,
@@ -12,6 +13,56 @@ import type {
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
+}
+
+export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCapabilities {
+  let burnerSlots = 0;
+  let ovenCount = 0;
+  let fridgeCount = 0;
+  let sinkCount = 0;
+  let dishwasherCount = 0;
+  let prepTableCount = 0;
+  let barCount = 0;
+  let passCount = 0;
+  let registerCount = 0;
+
+  for (const f of furniture) {
+    burnerSlots += f.burnerSlots;
+    if (f.type === 'kitchen_oven') ovenCount += 1;
+    else if (f.type === 'kitchen_fridge') fridgeCount += 1;
+    else if (f.type === 'kitchen_sink') sinkCount += 1;
+    else if (f.type === 'kitchen_dishwasher') dishwasherCount += 1;
+    else if (f.type === 'kitchen_prep_table') prepTableCount += 1;
+    else if (f.type === 'wine_bar') barCount += 1;
+    else if (f.type === 'kitchen_pass') passCount += 1;
+    else if (f.type === 'register') registerCount += 1;
+  }
+
+  return {
+    burnerSlots,
+    ovenCount,
+    ovenTasteBonus: ovenCount > 0 ? Math.min(18, 10 + (ovenCount - 1) * 4) : 0,
+    ovenSpeedMult: ovenCount > 0 ? Math.min(1.4, 1 + 0.2 + (ovenCount - 1) * 0.08) : 1.0,
+    fridgeCount,
+    spoilageReduction: Math.min(0.85, fridgeCount * 0.35),
+    freshnessTasteBonus: Math.min(10, fridgeCount * 4),
+    sinkCount,
+    dishwasherCount,
+    busSpeedMult: Math.min(2.2, 1 + sinkCount * 0.3 + dishwasherCount * 0.45),
+    dirtReduction: Math.min(0.65, sinkCount * 0.25 + dishwasherCount * 0.4),
+    hygieneBonus: Math.min(28, sinkCount * 10 + dishwasherCount * 18),
+    prepTableCount,
+    cookSpeedMult: Math.min(1.35, 1 + prepTableCount * 0.15),
+    staminaSaveMult: Math.max(0.7, 1 - prepTableCount * 0.12),
+    barCount,
+    drinkOrderBonus: Math.min(0.32, barCount * 0.18),
+    tipMult: Math.min(1.35, 1 + barCount * 0.15),
+    patienceSaveMult: Math.max(0.72, 1 - barCount * 0.18),
+    passCount,
+    passHoldBonusMins: passCount > 1 ? Math.min(16, (passCount - 1) * 8) : 0,
+    registerCount,
+    checkoutSpeedMult: registerCount > 1 ? Math.min(1.6, 1 + (registerCount - 1) * 0.25) : 1.0,
+  };
 }
 
 export function calcUnitIngredientCost(dish: DishState, marketPriceIndex = 1.0): number {
@@ -74,6 +125,7 @@ export function calcDecorMetrics(
   const sumLux = furniture.reduce((acc, f) => acc + f.luxury, 0);
   const sumTrend = furniture.reduce((acc, f) => acc + f.trendiness, 0);
   const sumAtmo = furniture.reduce((acc, f) => acc + f.atmosphere, 0);
+  const kitchen = calcKitchenCapabilities(furniture);
 
   const uniformBonus =
     ops.uniformStyle === 'butler'
@@ -103,7 +155,7 @@ export function calcDecorMetrics(
 
   const dirtyTableCount = furniture.filter((f) => f.seats > 0 && f.isDirty).length;
   const cleanliness = clamp(
-    Math.round(100 - floorDirt * 0.65 - restroomDirt * 0.25 - dirtyTableCount * 6),
+    Math.round(100 + kitchen.hygieneBonus * 0.45 - floorDirt * 0.65 - restroomDirt * 0.25 - dirtyTableCount * 6),
     0,
     100
   );
@@ -172,7 +224,9 @@ export function calcDishTasteScore(
   chef: StaffMember | undefined,
   archetype: CustomerArchetype,
   passWaitMins: number,
-  rng: () => number
+  rng: () => number,
+  equipmentTasteBonus = 0,
+  passHoldBonusMins = 0
 ): number {
   const qBonus = QUALITY_TIER_META[dish.qualityTier]?.tasteBonus ?? 0;
 
@@ -209,10 +263,20 @@ export function calcDishTasteScore(
   const chefContrib = 0.45 * tech + 0.12 * passion + 0.1 * flair + specMod + exhaustionPenalty + variance;
 
   const masteryBonus = Math.min(8, Math.floor(dish.masteryXp / 5));
-  const passDecay = Math.max(0, (passWaitMins - 14) * 0.8);
+  const passDecay = Math.max(0, (passWaitMins - (14 + passHoldBonusMins)) * 0.8);
 
   return clamp(
-    Math.round(24 + dish.baseAppeal * 0.24 + qBonus + cookTimeMod + flavorFit + chefContrib * 0.46 + masteryBonus - passDecay),
+    Math.round(
+      24 +
+        dish.baseAppeal * 0.24 +
+        qBonus +
+        cookTimeMod +
+        flavorFit +
+        chefContrib * 0.46 +
+        masteryBonus +
+        equipmentTasteBonus -
+        passDecay
+    ),
     5,
     100
   );

@@ -116,13 +116,22 @@ export const LiveEventTicker: React.FC<LiveEventTickerProps> = ({ onFocusTarget 
 
 const BuildStatsPillInline: React.FC<{ warning: string | null }> = ({ warning }) => {
   const s = useGameStore((st) => st.snapshot);
+  const k = s.kitchen;
+  const totalTiles = s.unlockedPlots.reduce((acc, pid) => {
+    if (pid === 'main') return acc + 168;
+    if (pid === 'east_wing') return acc + 72;
+    if (pid === 'north_wing') return acc + 84;
+    if (pid === 'northeast_wing') return acc + 36;
+    return acc;
+  }, 0);
   return (
     <div className="bistro-hud-panel build-stats-pill">
+      <span>面積 <strong className="tabular" style={{ color: '#f5dda4' }}>{totalTiles}格</strong></span>
       <span>座位 <strong className="tabular" style={{ color: '#f5dda4' }}>{s.decor.seats}席</strong></span>
-      <span>高級 <strong className="tabular" style={{ color: '#f5dda4' }}>{s.decor.luxury}</strong></span>
-      <span>流行 <strong className="tabular" style={{ color: '#6ea8dc' }}>{s.decor.trendiness}</strong></span>
-      <span>氣氛 <strong className="tabular" style={{ color: '#68d08f' }}>{s.decor.atmosphere}</strong></span>
-      <span>爐口 <strong className="tabular" style={{ color: '#f5dda4' }}>{s.decor.burnerSlots}</strong></span>
+      <span>爐口 <strong className="tabular" style={{ color: '#f5dda4' }}>{k.burnerSlots}</strong></span>
+      <span>廚速 <strong className="tabular" style={{ color: '#68d08f' }}>{Math.round(k.cookSpeedMult * 100)}%</strong></span>
+      <span>保鮮 <strong className="tabular" style={{ color: '#6ea8dc' }}>-{Math.round(k.spoilageReduction * 100)}%</strong></span>
+      <span>清潔 <strong className="tabular" style={{ color: '#68d08f' }}>{s.decor.cleanliness}</strong></span>
       {warning && (
         <span style={{ color: '#ff8278', fontWeight: 700 }}>⚠ {warning}</span>
       )}

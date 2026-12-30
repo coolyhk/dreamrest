@@ -6,14 +6,16 @@ import { FURNITURE_BY_TYPE } from '../sim/catalogs';
 import {
   GRID_H,
   GRID_W,
+  PLOT_BY_ID,
   canPlaceFurniture,
+  findPlotAtTile,
   getFurnitureWorldCenter,
   getRotatedFootprint,
   isInsideGrid,
   tileToWorld,
   worldToTile,
 } from '../sim/gridMath';
-import type { FurnitureType, GraphicsSettings, SelectedEntityInfo, SimEvent } from '../sim/types';
+import type { FurnitureType, GraphicsSettings, PlotId, SelectedEntityInfo, SimEvent } from '../sim/types';
 import { DioramaCamera } from './DioramaCamera';
 import { LightingRig } from './LightingRig';
 import { ParticleSystem } from './ParticleSystem';
@@ -47,6 +49,7 @@ export interface WorldPopupEvent {
 export interface EngineCallbacks {
   onSimEvent: (ev: SimEvent) => void;
   onSelectEntity: (sel: SelectedEntityInfo | null) => void;
+  onSelectLockedPlot: (plotId: PlotId) => void;
   onBuildPreviewTile: (tx: number, tz: number, isDoubleTapSameTile: boolean) => void;
   onPickFurnitureForMove: (furnitureId: string) => void;
   onBuildSell: (furnitureId: string) => void;
@@ -81,20 +84,24 @@ function makeContactShadowTex(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-function createBuildGridOverlay(): THREE.LineSegments {
+function createBuildGridOverlay(unlockedPlots: ReadonlyArray<PlotId>): THREE.LineSegments {
   const pts: number[] = [];
-  const x0 = -GRID_W / 2;
-  const x1 = GRID_W / 2;
-  const z0 = -GRID_H / 2;
-  const z1 = GRID_H / 2;
   const y = 0.018;
-  for (let i = 0; i <= GRID_W; i++) {
-    const x = x0 + i;
-    pts.push(x, y, z0, x, y, z1);
-  }
-  for (let j = 0; j <= GRID_H; j++) {
-    const z = z0 + j;
-    pts.push(x0, y, z, x1, y, z);
+  for (const pid of unlockedPlots) {
+    const plot = PLOT_BY_ID[pid];
+    if (!plot) continue;
+    const x0 = plot.x0 - GRID_W / 2;
+    const x1 = plot.x1 - GRID_W / 2;
+    const z0 = plot.z0 - GRID_H / 2;
+    const z1 = plot.z1 - GRID_H / 2;
+    for (let tx = plot.x0; tx <= plot.x1; tx++) {
+      const x = tx - GRID_W / 2;
+      pts.push(x, y, z0, x, y, z1);
+    }
+    for (let tz = plot.z0; tz <= plot.z1; tz++) {
+      const z = tz - GRID_H / 2;
+      pts.push(x0, y, z, x1, y, z);
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -127,7 +134,8 @@ export class BistroEngine {
   private readonly shadowGeo = new THREE.PlaneGeometry(0.76, 0.56);
 
   // Build hover, floor grid & selection visuals
-  private readonly buildGrid: THREE.LineSegments;
+  private buildGrid: THREE.LineSegments;
+  private buildGridPlotsSig = '';
   private readonly hoverTileMesh: THREE.Mesh;
   private readonly selectRing: THREE.Mesh;
   private ghostGroup: THREE.Group | null = null;
@@ -288,7 +296,8 @@ export class BistroEngine {
     }
 
     // Build Floor Grid, Hover Tile & Selection Ring
-    this.buildGrid = createBuildGridOverlay();
+    this.buildGridPlotsSig = [...this.sim.unlockedPlots].sort().join(',');
+    this.buildGrid = createBuildGridOverlay(this.sim.unlockedPlots);
     this.scene.add(this.buildGrid);
 
     this.hoverTileMesh = new THREE.Mesh(
@@ -406,7 +415,7 @@ export class BistroEngine {
       return;
     }
     const { tx, tz } = this.buildState.previewTile;
-    if (!isInsideGrid(tx, tz)) {
+    if (!isInsideGrid(tx, tz, this.sim.unlockedPlots)) {
       this.clearGhost();
       this.hoverTileMesh.visible = false;
       return;
@@ -427,13 +436,14 @@ export class BistroEngine {
       tx,
       tz,
       this.buildState.rotation,
-      this.buildState.movingId ?? undefined
+      this.buildState.movingId ?? undefined,
+      this.sim.unlockedPlots
     ).valid;
 
-    const key = `${activeType}:${valid}`;
+    const key = `${activeType}:${valid}:${def.width}x${def.depth}`;
     if (key !== this.ghostKey) {
       this.clearGhost();
-      const g = this.furnFactory.buildGhostMesh(activeType, valid);
+      const g = this.furnFactory.buildGhostMesh(activeType, valid, def.width, def.depth);
       this.ghostGroup = g;
       this.ghostKey = key;
       this.scene.add(g);
@@ -450,6 +460,11 @@ export class BistroEngine {
     if (this.ghostGroup) {
       this.ghostGroup.position.set(center.x, 0, center.z);
       this.ghostGroup.rotation.y = this.buildState.rotation * (Math.PI / 2);
+      // Gentle forward bobbing animation on the 3D front-facing direction arrow
+      const arrow = this.ghostGroup.getObjectByName('front_direction_arrow');
+      if (arrow) {
+        arrow.position.z = Math.sin(this.elapsed * 5.2) * 0.08;
+      }
     }
     this.hoverTileMesh.scale.set(fp.w, fp.d, 1);
     this.hoverTileMesh.position.set(center.x, 0.025, center.z);
@@ -459,7 +474,10 @@ export class BistroEngine {
 
   private syncFurniture(): void {
     const cloth = this.sim.surfaces.tableclothStyle;
+    const plotsSig = [...this.sim.unlockedPlots].sort().join(',');
     const sig =
+      plotsSig +
+      '|' +
       cloth +
       '|' +
       this.sim.surfaces.floorStyle +
@@ -469,6 +487,18 @@ export class BistroEngine {
       this.sim.furniture.map((f) => `${f.id}:${f.tileX},${f.tileZ},${f.rotation},${f.isDirty ? 1 : 0}`).join(';');
     if (sig === this.furnitureSig) return;
     this.furnitureSig = sig;
+
+    this.diorama.syncUnlockedPlots(this.sim.unlockedPlots);
+    if (plotsSig !== this.buildGridPlotsSig) {
+      this.buildGridPlotsSig = plotsSig;
+      const wasVisible = this.buildGrid.visible;
+      this.scene.remove(this.buildGrid);
+      this.buildGrid.geometry.dispose();
+      (this.buildGrid.material as THREE.Material).dispose();
+      this.buildGrid = createBuildGridOverlay(this.sim.unlockedPlots);
+      this.buildGrid.visible = wasVisible;
+      this.scene.add(this.buildGrid);
+    }
 
     this.diorama.applySurfaceTheme(this.sim.surfaces);
     this.furnFactory.setTableclothStyle(cloth);
@@ -484,7 +514,7 @@ export class BistroEngine {
         m.visible = false;
       }
       this.furnGroup.add(m);
-      if (item.type === 'kitchen_stove') {
+      if (item.type === 'kitchen_stove' || item.type === 'kitchen_oven') {
         const c = getFurnitureWorldCenter(item);
         this.stovePositions.push({ x: c.x, z: c.z });
       }
@@ -776,22 +806,31 @@ export class BistroEngine {
       }
       if (this.buildState.tool === 'move' && !this.buildState.movingId) {
         const hit = this.pickFurnitureFromRay();
-        if (hit) this.callbacks.onPickFurnitureForMove(hit.id);
-        return;
+        if (hit) {
+          this.callbacks.onPickFurnitureForMove(hit.id);
+          return;
+        }
       }
-      // Place mode, OR Move mode with a selected piece already picked up -> tap tile to position preview
+      // Place mode, OR Move mode with a selected piece already picked up -> tap tile to position preview or tap locked plot to expand!
       if (this.raycaster.ray.intersectPlane(this.floorPlane, this.hitVec)) {
         const { tx, tz } = worldToTile(this.hitVec.x, this.hitVec.z);
-        if (isInsideGrid(tx, tz)) {
-          const prev = this.buildState.previewTile;
-          const isSameTile = prev !== null && prev.tx === tx && prev.tz === tz;
-          this.callbacks.onBuildPreviewTile(tx, tz, isSameTile);
+        if (isInsideGrid(tx, tz, this.sim.unlockedPlots)) {
+          if (this.buildState.tool === 'place' || this.buildState.movingId) {
+            const prev = this.buildState.previewTile;
+            const isSameTile = prev !== null && prev.tx === tx && prev.tz === tz;
+            this.callbacks.onBuildPreviewTile(tx, tz, isSameTile);
+          }
+        } else {
+          const lockedPlot = findPlotAtTile(tx, tz);
+          if (lockedPlot && !this.sim.unlockedPlots.includes(lockedPlot.id)) {
+            this.callbacks.onSelectLockedPlot(lockedPlot.id);
+          }
         }
       }
       return;
     }
 
-    // Gameplay entity picking (check character billboards first, then 3D furniture meshes, then floor tile)
+    // Gameplay entity picking (check character billboards first, then 3D furniture meshes, then locked expansion plots!)
     const activeMeshes = this.billboardSlots.filter((s) => s.mesh.visible).map((s) => s.mesh);
     const hits = this.raycaster.intersectObjects(activeMeshes, false);
     if (hits.length > 0) {
@@ -805,6 +844,15 @@ export class BistroEngine {
     if (furn) {
       this.callbacks.onSelectEntity({ type: 'furniture', id: furn.id });
       return;
+    }
+    // Tapping a Two Point "可擴建地塊" directly from gameplay opens the expansion tab cleanly!
+    if (this.raycaster.ray.intersectPlane(this.floorPlane, this.hitVec)) {
+      const { tx, tz } = worldToTile(this.hitVec.x, this.hitVec.z);
+      const lockedPlot = findPlotAtTile(tx, tz);
+      if (lockedPlot && !this.sim.unlockedPlots.includes(lockedPlot.id)) {
+        this.callbacks.onSelectLockedPlot(lockedPlot.id);
+        return;
+      }
     }
     this.callbacks.onSelectEntity(null);
   }
