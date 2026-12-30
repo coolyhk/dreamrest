@@ -1012,3 +1012,266 @@ export function createAquariumBackdrop(): { map: THREE.CanvasTexture; emissiveMa
   };
 }
 
+/** Realistic tileable translucent water surface with caustic web & gentle wave bump map */
+export function createWaterSurfacePbr(): PbrTextureSet {
+  const S = 256;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(982);
+
+  // Subtle deep-jade translucent tint
+  const grad = a.createRadialGradient(S * 0.5, S * 0.5, 10, S * 0.5, S * 0.5, S * 0.72);
+  grad.addColorStop(0, '#3C9DA8');
+  grad.addColorStop(0.6, '#237583');
+  grad.addColorStop(1, '#164F5C');
+  a.fillStyle = grad;
+  a.fillRect(0, 0, S, S);
+
+  // Mirror-smooth glossy base roughness with subtle wave variation
+  r.fillStyle = gray(22);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(128);
+  b.fillRect(0, 0, S, S);
+
+  // Seamless overlapping wave ripples & caustic filaments (drawn with toroidal wrap)
+  for (let i = 0; i < 42; i++) {
+    const cx = rand() * S;
+    const cy = rand() * S;
+    const rx = 18 + rand() * 34;
+    const ry = 10 + rand() * 22;
+    const rot = rand() * Math.PI;
+    for (const ox of [-S, 0, S]) {
+      for (const oy of [-S, 0, S]) {
+        // Soft luminous caustic net on albedo
+        a.save();
+        a.translate(cx + ox, cy + oy);
+        a.rotate(rot);
+        a.strokeStyle = 'rgba(186, 244, 248, 0.17)';
+        a.lineWidth = 1.6;
+        a.beginPath();
+        a.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        a.stroke();
+        a.restore();
+
+        // Wave crest normal/bump ridge
+        b.save();
+        b.translate(cx + ox, cy + oy);
+        b.rotate(rot);
+        const bg = b.createRadialGradient(0, 0, 0, 0, 0, rx);
+        bg.addColorStop(0, 'rgba(218,218,218,0.28)');
+        bg.addColorStop(0.55, 'rgba(164,164,164,0.12)');
+        bg.addColorStop(1, 'rgba(92,92,92,0)');
+        b.fillStyle = bg;
+        b.beginPath();
+        b.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        b.fill();
+        b.restore();
+      }
+    }
+  }
+
+  // Fine shimmering horizontal capillary waves
+  for (let y = 0; y < S; y += 3) {
+    const phase = Math.sin((y / S) * Math.PI * 8);
+    b.fillStyle = gray(Math.round(128 + phase * 18));
+    b.globalAlpha = 0.24;
+    b.fillRect(0, y, S, 2);
+    r.fillStyle = gray(Math.round(18 + (phase + 1) * 10));
+    r.globalAlpha = 0.3;
+    r.fillRect(0, y, S, 2);
+  }
+  b.globalAlpha = 1;
+  r.globalAlpha = 1;
+
+  return {
+    map: toTexture(ac, true, 1.5, 1.5, true),
+    roughnessMap: toTexture(rc, false, 1.5, 1.5, true),
+    bumpMap: toTexture(bc, false, 1.5, 1.5, true),
+  };
+}
+
+/** Realistic submerged river-pebble & dark-moss pond floor texture with depth vignette */
+export function createPondBedPbr(): PbrTextureSet {
+  const S = 256;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(991);
+
+  // Dark deep-pond basin gradient (darker near stone walls & center depth)
+  const bg = a.createRadialGradient(S * 0.5, S * 0.5, 16, S * 0.5, S * 0.5, S * 0.72);
+  bg.addColorStop(0, '#1D3C3D');
+  bg.addColorStop(0.55, '#172E2F');
+  bg.addColorStop(1, '#0F1C1E');
+  a.fillStyle = bg;
+  a.fillRect(0, 0, S, S);
+
+  r.fillStyle = gray(148);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(96);
+  b.fillRect(0, 0, S, S);
+
+  // Smooth river pebbles & mossy river stones scattered across the pond bed
+  const pebbleCols = ['#2C3B3A', '#3B4842', '#475247', '#273438', '#52594E', '#334039', '#5A5549'];
+  for (let i = 0; i < 220; i++) {
+    const px = rand() * S;
+    const py = rand() * S;
+    const rx = 5 + rand() * 11;
+    const ry = 4 + rand() * 8;
+    const rot = rand() * Math.PI;
+    const col = pebbleCols[Math.floor(rand() * pebbleCols.length)];
+
+    a.save();
+    a.translate(px, py);
+    a.rotate(rot);
+    a.fillStyle = col;
+    a.beginPath();
+    a.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    a.fill();
+    // Wet pebble top specular tint
+    a.fillStyle = 'rgba(130, 185, 180, 0.14)';
+    a.beginPath();
+    a.ellipse(-rx * 0.22, -ry * 0.22, rx * 0.45, ry * 0.36, 0, 0, Math.PI * 2);
+    a.fill();
+    a.restore();
+
+    b.save();
+    b.translate(px, py);
+    b.rotate(rot);
+    const pb = b.createRadialGradient(0, 0, 1, 0, 0, rx);
+    pb.addColorStop(0, gray(210));
+    pb.addColorStop(1, gray(90));
+    b.fillStyle = pb;
+    b.beginPath();
+    b.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    b.fill();
+    b.restore();
+  }
+
+  // Subtle submerged olive-moss cushions & golden underwater dappled light
+  for (let i = 0; i < 18; i++) {
+    const mx = rand() * S;
+    const my = rand() * S;
+    const rad = 14 + rand() * 24;
+    const mg = a.createRadialGradient(mx, my, 2, mx, my, rad);
+    mg.addColorStop(0, i < 10 ? 'rgba(54, 96, 58, 0.36)' : 'rgba(140, 220, 215, 0.14)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    a.fillStyle = mg;
+    a.beginPath();
+    a.arc(mx, my, rad, 0, Math.PI * 2);
+    a.fill();
+  }
+
+  // Edge ambient occlusion shadow against the stone curb walls
+  const edge = a.createRadialGradient(S * 0.5, S * 0.5, S * 0.32, S * 0.5, S * 0.5, S * 0.66);
+  edge.addColorStop(0, 'rgba(0,0,0,0)');
+  edge.addColorStop(1, 'rgba(6,12,14,0.58)');
+  a.fillStyle = edge;
+  a.fillRect(0, 0, S, S);
+
+  return {
+    map: toTexture(ac, true, 1, 1, false),
+    roughnessMap: toTexture(rc, false, 1, 1, false),
+    bumpMap: toTexture(bc, false, 1, 1, false),
+  };
+}
+
+/** Weathered Kyoto granite stone PBR for Zen pond curbs, stone lanterns, and river boulders */
+export function createZenGranitePbr(): PbrTextureSet {
+  const S = 128;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(994);
+
+  a.fillStyle = '#7C7A72';
+  a.fillRect(0, 0, S, S);
+  r.fillStyle = gray(206);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(132);
+  b.fillRect(0, 0, S, S);
+
+  // Subtle mineral mottling + damp mossy patina patches
+  for (let i = 0; i < 24; i++) {
+    const cx = rand() * S;
+    const cy = rand() * S;
+    const rad = 10 + rand() * 20;
+    const g = a.createRadialGradient(cx, cy, 1, cx, cy, rad);
+    g.addColorStop(
+      0,
+      i % 4 === 0
+        ? 'rgba(72, 92, 62, 0.24)'
+        : i % 2 === 0
+          ? 'rgba(165, 162, 152, 0.22)'
+          : 'rgba(58, 56, 52, 0.24)'
+    );
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    a.fillStyle = g;
+    a.beginPath();
+    a.arc(cx, cy, rad, 0, Math.PI * 2);
+    a.fill();
+  }
+
+  // Fine granite quartz & biotite crystal speckle
+  for (let i = 0; i < 1400; i++) {
+    const x = Math.floor(rand() * S);
+    const y = Math.floor(rand() * S);
+    const v = rand();
+    a.fillStyle = v > 0.65 ? 'rgba(225,222,212,0.34)' : v < 0.35 ? 'rgba(40,38,34,0.38)' : 'rgba(120,122,112,0.22)';
+    a.fillRect(x, y, 2, 2);
+    b.fillStyle = gray(95 + Math.floor(v * 95));
+    b.fillRect(x, y, 2, 2);
+    r.fillStyle = gray(175 + Math.floor(v * 65));
+    r.fillRect(x, y, 2, 2);
+  }
+
+  return {
+    map: toTexture(ac, true, 1, 1, true),
+    roughnessMap: toTexture(rc, false, 1, 1, true),
+    bumpMap: toTexture(bc, false, 1, 1, true),
+  };
+}
+
+/** Raked white-grey Japanese Zen karesansui gravel PBR */
+export function createRakedGravelPbr(): PbrTextureSet {
+  const S = 128;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(997);
+
+  a.fillStyle = '#D9D4C7';
+  a.fillRect(0, 0, S, S);
+  r.fillStyle = gray(228);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(128);
+  b.fillRect(0, 0, S, S);
+
+  // Raked comb wave ridges
+  for (let y = 0; y < S; y++) {
+    const ridge = Math.sin((y / 8) * Math.PI * 2);
+    const shade = Math.round(212 + ridge * 18);
+    a.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 12})`;
+    a.fillRect(0, y, S, 1);
+    b.fillStyle = gray(Math.round(128 + ridge * 68));
+    b.fillRect(0, y, S, 1);
+  }
+
+  // Fine mineral gravel grains
+  for (let i = 0; i < 900; i++) {
+    const x = Math.floor(rand() * S);
+    const y = Math.floor(rand() * S);
+    const v = rand();
+    a.fillStyle = v > 0.5 ? 'rgba(255,252,244,0.3)' : 'rgba(110,104,94,0.28)';
+    a.fillRect(x, y, 2, 2);
+  }
+
+  return {
+    map: toTexture(ac, true, 2, 2, true),
+    roughnessMap: toTexture(rc, false, 2, 2, true),
+    bumpMap: toTexture(bc, false, 2, 2, true),
+  };
+}
+
+

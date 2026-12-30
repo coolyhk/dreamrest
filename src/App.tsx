@@ -574,8 +574,8 @@ export const App: React.FC = () => {
         <SettingsDrawer onRotateCamera={rotateCam} onResetCamera={resetCam} />
       )}
 
-      {/* Live FPS Performance Counter Pill (auto-hidden when modals or Build Mode are open so it never overlaps buttons) */}
-      {graphics.showFps && !activePanel && !isBuildMode && (
+      {/* Live FPS Performance Counter Pill (auto-hidden when modals, inspector, or Build Mode are open) */}
+      {graphics.showFps && !activePanel && !isBuildMode && !selectedEntity && (
         <div
           ref={fpsBadgeRef}
           className={`fps-counter-pill${showTitleScreen ? ' on-title' : ''}`}

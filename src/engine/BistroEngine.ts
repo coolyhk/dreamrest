@@ -809,6 +809,7 @@ export class BistroEngine {
     );
     this.furnFactory.updateGlow(this.lighting.lampGlowFactor, this.elapsed);
     this.syncFurniture();
+    this.furnFactory.animateProps(this.furnGroup, this.elapsed);
     if (this.buildState.active) this.updateGhost();
 
     const activeCooking = this.sim.staff.filter((s) => s.hired && s.role === 'chef' && s.state === 'COOKING').length;

@@ -10,8 +10,13 @@ import {
   createKitchenSubwayTile,
   createLeatherPbr,
   createMarblePbr,
+  createPondBedPbr,
+  createRakedGravelPbr,
   createTablecloth,
+  createWaterSurfacePbr,
   createWoodGrainPbr,
+  createZenGranitePbr,
+  type PbrTextureSet,
 } from '../art/textures/pbrGenerator';
 import { getFurnitureWorldCenter, getSeatWorldPositions } from '../sim/gridMath';
 import type { FurnitureType, PlacedFurniture, TableclothStyle } from '../sim/types';
@@ -21,9 +26,18 @@ export class FurnitureFactory {
   private readonly woodMat: THREE.MeshStandardMaterial;
   private readonly mahoganyMat: THREE.MeshStandardMaterial;
   private readonly oakMat: THREE.MeshStandardMaterial;
+  private readonly hinokiMat: THREE.MeshStandardMaterial;
   private readonly brassMat: THREE.MeshStandardMaterial;
   private readonly steelMat: THREE.MeshStandardMaterial;
   private readonly marbleMat: THREE.MeshStandardMaterial;
+  private readonly graniteMat: THREE.MeshStandardMaterial;
+  private readonly gravelMat: THREE.MeshStandardMaterial;
+  private readonly pondBedMat: THREE.MeshStandardMaterial;
+  private readonly waterSurfaceMat: THREE.MeshPhysicalMaterial;
+  private readonly waterStreamMat: THREE.MeshPhysicalMaterial;
+  private readonly waterTexSet: PbrTextureSet;
+  private readonly bambooMat: THREE.MeshStandardMaterial;
+  private readonly mossMat: THREE.MeshStandardMaterial;
   private readonly leatherMat: THREE.MeshStandardMaterial;
   private readonly glassMat: THREE.MeshPhysicalMaterial;
   private readonly subwayMat: THREE.MeshStandardMaterial;
@@ -51,10 +65,32 @@ export class FurnitureFactory {
     const brass = createBrushedBrassPbr();
     const steel = createBrushedSteelPbr();
     const marble = createMarblePbr('carrara');
+    const granite = createZenGranitePbr();
+    const gravel = createRakedGravelPbr();
+    const pondBed = createPondBedPbr();
+    const waterSurface = createWaterSurfacePbr();
     const leather = createLeatherPbr('burgundy');
     const aqua = createAquariumBackdrop();
 
-    for (const t of [peach, ivory, burgundy, subway, walnut, mahogany, oak, brass, steel, marble, leather]) {
+    this.waterTexSet = waterSurface;
+
+    for (const t of [
+      peach,
+      ivory,
+      burgundy,
+      subway,
+      walnut,
+      mahogany,
+      oak,
+      brass,
+      steel,
+      marble,
+      granite,
+      gravel,
+      pondBed,
+      waterSurface,
+      leather,
+    ]) {
       this.disposables.push(t.map, t.roughnessMap, t.bumpMap);
     }
     this.disposables.push(aqua.map, aqua.emissiveMap);
@@ -91,6 +127,17 @@ export class FurnitureFactory {
         envMapIntensity: 0.75,
       })
     );
+    this.hinokiMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        map: oak.map,
+        bumpMap: oak.bumpMap,
+        bumpScale: 0.016,
+        color: '#F3DFBE',
+        roughness: 0.46,
+        metalness: 0.02,
+        envMapIntensity: 0.78,
+      })
+    );
     this.brassMat = this.reg(
       new THREE.MeshStandardMaterial({
         ...brass,
@@ -118,6 +165,81 @@ export class FurnitureFactory {
         envMapIntensity: 1.15,
       })
     );
+    this.graniteMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...granite,
+        bumpScale: 0.032,
+        roughness: 0.86,
+        metalness: 0.04,
+        envMapIntensity: 0.55,
+      })
+    );
+    this.gravelMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...gravel,
+        bumpScale: 0.038,
+        roughness: 0.94,
+        metalness: 0.01,
+        envMapIntensity: 0.35,
+      })
+    );
+    this.pondBedMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...pondBed,
+        bumpScale: 0.04,
+        roughness: 0.58,
+        metalness: 0.06,
+        envMapIntensity: 0.65,
+      })
+    );
+    this.waterSurfaceMat = this.reg(
+      new THREE.MeshPhysicalMaterial({
+        map: waterSurface.map,
+        bumpMap: waterSurface.bumpMap,
+        bumpScale: 0.022,
+        roughnessMap: waterSurface.roughnessMap,
+        color: '#88DCE4',
+        emissive: '#10444F',
+        emissiveIntensity: 0.22,
+        roughness: 0.07,
+        metalness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        reflectivity: 0.95,
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+        envMapIntensity: 1.65,
+      })
+    );
+    this.waterStreamMat = this.reg(
+      new THREE.MeshPhysicalMaterial({
+        color: '#D8F8FF',
+        emissive: '#7FD8EC',
+        emissiveIntensity: 0.35,
+        roughness: 0.05,
+        metalness: 0.08,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      })
+    );
+    this.bambooMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#738C45',
+        roughness: 0.42,
+        metalness: 0.04,
+        envMapIntensity: 0.72,
+      })
+    );
+    this.mossMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#466B36',
+        roughness: 0.92,
+        metalness: 0.01,
+      })
+    );
     this.leatherMat = this.reg(
       new THREE.MeshStandardMaterial({
         ...leather,
@@ -133,9 +255,10 @@ export class FurnitureFactory {
         roughness: 0.08,
         metalness: 0.05,
         transparent: true,
-        opacity: 0.38,
-        reflectivity: 0.9,
-        envMapIntensity: 1.4,
+        opacity: 0.34,
+        reflectivity: 0.92,
+        depthWrite: false,
+        envMapIntensity: 1.45,
       })
     );
     this.subwayMat = this.reg(
@@ -225,6 +348,75 @@ export class FurnitureFactory {
     this.lampShadeAmber.emissiveIntensity = 0.65 + lampFactor * 1.25;
     this.stoveFlameMat.emissiveIntensity = 1.65 + 0.95 * f;
     this.aquariumMat.emissiveIntensity = 0.78 + Math.sin(elapsedSec * 2.4) * 0.14 + lampFactor * 0.25;
+
+    // Gentle living water shimmer & ripple UV drift across all ponds & fountains!
+    this.waterTexSet.map.offset.set(elapsedSec * 0.045, Math.sin(elapsedSec * 0.45) * 0.06);
+    this.waterTexSet.bumpMap.offset.set(-elapsedSec * 0.032, elapsedSec * 0.028);
+    this.waterTexSet.roughnessMap.offset.set(elapsedSec * 0.03, -elapsedSec * 0.02);
+    this.waterSurfaceMat.emissiveIntensity = 0.18 + Math.sin(elapsedSec * 1.8) * 0.06 + lampFactor * 0.08;
+  }
+
+  /** Animate swimming 3D koi, tropical reef fish, water ripple rings, and rising bubbles */
+  animateProps(root: THREE.Object3D, elapsedSec: number): void {
+    root.traverse((obj) => {
+      const anim = obj.userData?.animType as string | undefined;
+      if (!anim) return;
+
+      if (anim === 'koi_orbit') {
+        const cx = (obj.userData.cx as number) ?? 0;
+        const cz = (obj.userData.cz as number) ?? 0;
+        const rx = (obj.userData.rx as number) ?? 0.3;
+        const rz = (obj.userData.rz as number) ?? 0.26;
+        const speed = (obj.userData.speed as number) ?? 0.55;
+        const phase = (obj.userData.phase as number) ?? 0;
+        const t = elapsedSec * speed + phase;
+        const x = cx + Math.cos(t) * rx;
+        const z = cz + Math.sin(t) * rz;
+        const dx = -Math.sin(t) * rx;
+        const dz = Math.cos(t) * rz;
+        obj.position.x = x;
+        obj.position.z = z;
+        obj.rotation.y = Math.atan2(dx, dz) + Math.sin(elapsedSec * 5.2 + phase) * 0.08;
+      } else if (anim === 'ripple_ring') {
+        const phase = (obj.userData.phase as number) ?? 0;
+        const maxScale = (obj.userData.maxScale as number) ?? 2.4;
+        const cycle = (elapsedSec * 0.55 + phase) % 1;
+        const s = 0.4 + cycle * maxScale;
+        obj.scale.set(s, s, 1);
+        const mesh = obj as THREE.Mesh;
+        const mat = mesh.material as THREE.MeshBasicMaterial;
+        if (mat && 'opacity' in mat) {
+          mat.opacity = Math.sin(cycle * Math.PI) * 0.48;
+        }
+      } else if (anim === 'aqua_fish') {
+        const baseY = (obj.userData.baseY as number) ?? 1.15;
+        const spanX = (obj.userData.spanX as number) ?? 0.45;
+        const speed = (obj.userData.speed as number) ?? 0.7;
+        const phase = (obj.userData.phase as number) ?? 0;
+        const t = elapsedSec * speed + phase;
+        const nx = Math.sin(t) * spanX;
+        const dir = Math.cos(t) >= 0 ? 1 : -1;
+        obj.position.x = nx;
+        obj.position.y = baseY + Math.sin(elapsedSec * 2.1 + phase) * 0.045;
+        obj.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      } else if (anim === 'aqua_bubble') {
+        const minY = (obj.userData.minY as number) ?? 0.84;
+        const maxY = (obj.userData.maxY as number) ?? 1.54;
+        const phase = (obj.userData.phase as number) ?? 0;
+        const cycle = (elapsedSec * 0.42 + phase) % 1;
+        obj.position.y = minY + cycle * (maxY - minY);
+      } else if (anim === 'fountain_drop') {
+        const angle = (obj.userData.angle as number) ?? 0;
+        const phase = (obj.userData.phase as number) ?? 0;
+        const startY = (obj.userData.startY as number) ?? 1.62;
+        const endY = (obj.userData.endY as number) ?? 0.34;
+        const radius = (obj.userData.radius as number) ?? 0.56;
+        const cycle = (elapsedSec * 1.15 + phase) % 1;
+        const r = 0.08 + cycle * radius;
+        const arcY = startY + Math.sin(cycle * Math.PI) * 0.22 - cycle * cycle * (startY - endY);
+        obj.position.set(Math.cos(angle) * r, Math.max(endY, arcY), Math.sin(angle) * r);
+      }
+    });
   }
 
   buildMesh(item: PlacedFurniture): THREE.Group {
@@ -756,14 +948,45 @@ export class FurnitureFactory {
       }
 
       case 'plant_boxwood': {
-        const pot = new THREE.Mesh(this.cyl(0.24, 0.18, 0.42), this.potMat);
-        pot.position.y = 0.21;
+        const pot = new THREE.Mesh(this.cyl(0.24, 0.17, 0.38), this.potMat);
+        pot.position.y = 0.19;
         pot.castShadow = true;
+        pot.receiveShadow = true;
         inner.add(pot);
-        const bush = new THREE.Mesh(this.reg(new THREE.DodecahedronGeometry(0.36, 0)), this.plantMat);
-        bush.position.y = 0.68;
-        bush.castShadow = true;
-        inner.add(bush);
+        const potRim = new THREE.Mesh(this.cyl(0.265, 0.255, 0.06), this.potMat);
+        potRim.position.y = 0.39;
+        potRim.castShadow = true;
+        inner.add(potRim);
+        const soil = new THREE.Mesh(
+          this.cyl(0.22, 0.22, 0.03),
+          this.reg(new THREE.MeshStandardMaterial({ color: '#3A281D', roughness: 0.96 }))
+        );
+        soil.position.y = 0.405;
+        inner.add(soil);
+        const stem = new THREE.Mesh(this.cyl(0.035, 0.055, 0.36), this.woodMat);
+        stem.position.y = 0.56;
+        stem.castShadow = true;
+        inner.add(stem);
+        const lightLeafMat = this.reg(new THREE.MeshStandardMaterial({ color: '#4B8E4A', roughness: 0.78 }));
+        const darkLeafMat = this.reg(new THREE.MeshStandardMaterial({ color: '#275E36', roughness: 0.84 }));
+        const clusters: Array<[number, number, number, number, number]> = [
+          [0, 0.86, 0, 0.24, 0],
+          [-0.16, 0.76, 0.1, 0.19, 1],
+          [0.17, 0.78, -0.08, 0.19, 0],
+          [0.08, 0.74, 0.17, 0.17, 1],
+          [-0.12, 0.78, -0.15, 0.18, 2],
+          [0.02, 1.0, 0.02, 0.17, 1],
+          [-0.1, 0.92, 0.08, 0.14, 1],
+          [0.12, 0.91, -0.05, 0.15, 0],
+        ];
+        for (const [cx, cy, cz, cr, tone] of clusters) {
+          const mat = tone === 1 ? lightLeafMat : tone === 2 ? darkLeafMat : this.plantMat;
+          const puff = new THREE.Mesh(this.reg(new THREE.SphereGeometry(cr, 12, 10)), mat);
+          puff.scale.set(1.08, 0.86, 1.05);
+          puff.position.set(cx, cy, cz);
+          puff.castShadow = true;
+          inner.add(puff);
+        }
         break;
       }
 
@@ -1234,23 +1457,166 @@ export class FurnitureFactory {
       }
 
       case 'aquarium_display': {
-        // Two Point luxury glowing tropical coral reef aquarium!
-        const stand = new THREE.Mesh(this.box(w - 0.12, 0.68, 0.64), this.mahoganyMat);
+        // Luxury glowing 3D tropical coral reef aquarium with swimming fish & rising bubbles!
+        const stand = new THREE.Mesh(this.box(w - 0.1, 0.68, 0.64), this.mahoganyMat);
         stand.position.y = 0.34;
         stand.castShadow = true;
         stand.receiveShadow = true;
         inner.add(stand);
-        const brassMid = new THREE.Mesh(this.box(w - 0.06, 0.06, 0.68), this.brassMat);
-        brassMid.position.y = 0.71;
+        // Cabinet recessed panel doors + brass handles
+        for (const dx of [-0.42, 0.42]) {
+          const panel = new THREE.Mesh(this.box(0.68, 0.48, 0.03), this.woodMat);
+          panel.position.set(dx, 0.34, 0.325);
+          inner.add(panel);
+          const pull = new THREE.Mesh(this.cyl(0.014, 0.014, 0.12), this.brassMat);
+          pull.position.set(dx > 0 ? dx - 0.24 : dx + 0.24, 0.36, 0.35);
+          inner.add(pull);
+        }
+        const brassMid = new THREE.Mesh(this.box(w - 0.06, 0.055, 0.68), this.brassMat);
+        brassMid.position.y = 0.705;
         inner.add(brassMid);
-        // Glowing water & fish core
-        const tankCore = new THREE.Mesh(this.box(w - 0.18, 0.88, 0.52), this.aquariumMat);
-        tankCore.position.y = 1.18;
-        inner.add(tankCore);
-        // Reflective glass outer shell
+
+        // Deep-sea illuminated rear backdrop panel (rich cobalt-teal gradient without flat fake fish)
+        const deepWaterMat = this.reg(
+          new THREE.MeshStandardMaterial({
+            color: '#0E4C6B',
+            emissive: '#146B8E',
+            emissiveIntensity: 0.65,
+            roughness: 0.22,
+          })
+        );
+        const backPanel = new THREE.Mesh(this.box(w - 0.16, 0.88, 0.04), deepWaterMat);
+        backPanel.position.set(0, 1.18, -0.25);
+        inner.add(backPanel);
+
+        // White coral sandbed floor inside tank
+        const sandMat = this.reg(new THREE.MeshStandardMaterial({ color: '#DFD0AC', roughness: 0.92 }));
+        const sandBed = new THREE.Mesh(this.box(w - 0.18, 0.09, 0.48), sandMat);
+        sandBed.position.set(0, 0.78, 0);
+        inner.add(sandBed);
+
+        // 3D Live Rock & Branching Reef Corals + Swaying Kelp Blades
+        const coralCols = ['#EC6A5E', '#F39B6D', '#D96B9B', '#8872D8'];
+        const rockPositions: Array<[number, number, number]> = [
+          [-0.55, 0.86, -0.08],
+          [0.05, 0.85, -0.1],
+          [0.54, 0.87, -0.06],
+        ];
+        rockPositions.forEach(([rx, ry, rz], idx) => {
+          const rock = new THREE.Mesh(this.reg(new THREE.DodecahedronGeometry(0.14, 1)), this.graniteMat);
+          rock.scale.set(1.3, 0.72, 0.95);
+          rock.position.set(rx, ry, rz);
+          inner.add(rock);
+          const cMat = this.reg(
+            new THREE.MeshStandardMaterial({
+              color: coralCols[idx % coralCols.length],
+              emissive: coralCols[idx % coralCols.length],
+              emissiveIntensity: 0.16,
+              roughness: 0.65,
+            })
+          );
+          for (let b = 0; b < 3; b++) {
+            const branch = new THREE.Mesh(this.cyl(0.025, 0.014, 0.22 + b * 0.05), cMat);
+            branch.position.set(rx + (b - 1) * 0.09, ry + 0.14, rz + (b === 1 ? 0.05 : -0.03));
+            branch.rotation.z = (b - 1) * 0.35;
+            inner.add(branch);
+          }
+        });
+        const kelpMat = this.reg(new THREE.MeshStandardMaterial({ color: '#278E68', roughness: 0.62 }));
+        for (const [kx, kz, kh] of [
+          [-0.72, -0.12, 0.56],
+          [-0.64, -0.06, 0.44],
+          [0.68, -0.12, 0.52],
+          [0.74, -0.04, 0.4],
+        ]) {
+          const blade = new THREE.Mesh(this.box(0.045, kh, 0.015), kelpMat);
+          blade.position.set(kx, 0.8 + kh * 0.5, kz);
+          blade.rotation.z = Math.sin(kx * 8) * 0.12;
+          inner.add(blade);
+        }
+
+        // 4 Sculpted 3D Tropical Fish swimming smoothly inside the tank!
+        const fishConfigs: Array<[number, number, number, number, string, string]> = [
+          [1.26, 0.06, 0.58, 0.65, '#FF7B29', '#FFF8F0'], // Clownfish
+          [1.12, -0.06, 0.52, 0.52, '#2B7DE9', '#FFD94A'], // Blue Tang
+          [1.36, -0.02, 0.46, 0.78, '#FFD447', '#FFFFFF'], // Yellow Tang
+          [1.02, 0.1, 0.42, 0.6, '#FF5D7A', '#FFE7EE'], // Coral Beauty
+        ];
+        fishConfigs.forEach(([fy, fz, span, spd, bodyCol, accentCol], i) => {
+          const fish = this.buildTropicalFish(bodyCol, accentCol);
+          fish.position.set(0, fy, fz);
+          fish.userData = {
+            animType: 'aqua_fish',
+            baseY: fy,
+            spanX: span,
+            speed: spd,
+            phase: i * 1.65,
+          };
+          inner.add(fish);
+        });
+
+        // Translucent rising air bubbles
+        const bubbleMat = this.reg(
+          new THREE.MeshPhysicalMaterial({
+            color: '#E6FCFF',
+            emissive: '#9EF2FF',
+            emissiveIntensity: 0.4,
+            roughness: 0.05,
+            transparent: true,
+            opacity: 0.65,
+          })
+        );
+        for (let bi = 0; bi < 6; bi++) {
+          const bub = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.018 + (bi % 2) * 0.008, 8, 8)), bubbleMat);
+          bub.position.set(-0.62 + (bi % 3) * 0.05 + (bi >= 3 ? 1.24 : 0), 0.9, -0.14);
+          bub.userData = { animType: 'aqua_bubble', minY: 0.84, maxY: 1.54, phase: bi * 0.17 };
+          inner.add(bub);
+        }
+
+        // Translucent water volume + rippling water top plane + crystal glass walls
+        const waterTop = new THREE.Mesh(this.box(w - 0.18, 0.025, 0.5), this.waterSurfaceMat);
+        waterTop.position.set(0, 1.56, 0);
+        inner.add(waterTop);
+
+        const waterTintMat = this.reg(
+          new THREE.MeshPhysicalMaterial({
+            color: '#4CD6EB',
+            roughness: 0.06,
+            metalness: 0.04,
+            transparent: true,
+            opacity: 0.18,
+            depthWrite: false,
+          })
+        );
+        const waterVol = new THREE.Mesh(this.box(w - 0.16, 0.84, 0.52), waterTintMat);
+        waterVol.position.y = 1.18;
+        inner.add(waterVol);
+
         const tankGlass = new THREE.Mesh(this.box(w - 0.12, 0.92, 0.58), this.glassMat);
         tankGlass.position.y = 1.18;
         inner.add(tankGlass);
+
+        // Slim brass vertical corner mullions + LED canopy light strip
+        for (const cx of [-(w - 0.12) / 2, (w - 0.12) / 2]) {
+          for (const cz of [-0.29, 0.29]) {
+            const mullion = new THREE.Mesh(this.box(0.032, 0.92, 0.032), this.brassMat);
+            mullion.position.set(cx, 1.18, cz);
+            inner.add(mullion);
+          }
+        }
+        const ledBar = new THREE.Mesh(
+          this.box(w - 0.26, 0.025, 0.12),
+          this.reg(
+            new THREE.MeshStandardMaterial({
+              color: '#E5FCFF',
+              emissive: '#7CEEFF',
+              emissiveIntensity: 2.0,
+            })
+          )
+        );
+        ledBar.position.set(0, 1.62, 0);
+        inner.add(ledBar);
+
         const hood = new THREE.Mesh(this.box(w - 0.06, 0.12, 0.66), this.mahoganyMat);
         hood.position.y = 1.7;
         hood.castShadow = true;
@@ -1398,185 +1764,803 @@ export class FurnitureFactory {
       }
 
       case 'decor_wine_cellar': {
-        // Illuminated oak & mahogany temperature-controlled wine & sake cellar
-        const cabinet = new THREE.Mesh(this.box(w - 0.12, 1.72, 0.62), this.mahoganyMat);
-        cabinet.position.y = 0.86;
-        cabinet.castShadow = true;
-        cabinet.receiveShadow = true;
-        inner.add(cabinet);
-        const glassDoor = new THREE.Mesh(this.box(w - 0.24, 1.48, 0.05), this.glassMat);
-        glassDoor.position.set(0, 0.88, 0.31);
-        inner.add(glassDoor);
-        const bottleMat = this.reg(new THREE.MeshStandardMaterial({ color: '#1F4B2C', roughness: 0.22, metalness: 0.25 }));
-        for (let row = 0; row < 3; row++) {
-          const shelf = new THREE.Mesh(this.box(w - 0.22, 0.04, 0.48), this.oakMat);
-          shelf.position.set(0, 0.42 + row * 0.44, 0.02);
+        // Illuminated oak & mahogany temperature-controlled sommelier wine & sake vault
+        const backWall = new THREE.Mesh(this.box(w - 0.1, 1.76, 0.08), this.mahoganyMat);
+        backWall.position.set(0, 0.88, -0.27);
+        backWall.castShadow = true;
+        backWall.receiveShadow = true;
+        inner.add(backWall);
+        const plinth = new THREE.Mesh(this.box(w - 0.06, 0.14, 0.66), this.mahoganyMat);
+        plinth.position.y = 0.07;
+        plinth.castShadow = true;
+        inner.add(plinth);
+        for (const sx of [-(w - 0.16) / 2, (w - 0.16) / 2]) {
+          const side = new THREE.Mesh(this.box(0.08, 1.66, 0.62), this.mahoganyMat);
+          side.position.set(sx, 0.9, 0);
+          side.castShadow = true;
+          inner.add(side);
+        }
+        // Warm backlit amber cellar interior strip
+        const cellarGlow = new THREE.Mesh(
+          this.box(w - 0.24, 1.5, 0.02),
+          this.reg(
+            new THREE.MeshStandardMaterial({
+              color: '#5C381F',
+              emissive: '#B86E2B',
+              emissiveIntensity: 0.42,
+              roughness: 0.72,
+            })
+          )
+        );
+        cellarGlow.position.set(0, 0.92, -0.22);
+        inner.add(cellarGlow);
+        const bordeauxMat = this.reg(new THREE.MeshStandardMaterial({ color: '#1B4428', roughness: 0.16, metalness: 0.22 }));
+        const burgundyMat = this.reg(new THREE.MeshStandardMaterial({ color: '#3E1C18', roughness: 0.18, metalness: 0.2 }));
+        const sakeMat = this.reg(new THREE.MeshStandardMaterial({ color: '#1C365E', roughness: 0.18, metalness: 0.24 }));
+        const labelMat = this.reg(new THREE.MeshStandardMaterial({ color: '#F3EAD4', roughness: 0.8 }));
+        const bottleMats = [bordeauxMat, burgundyMat, sakeMat];
+        for (let row = 0; row < 4; row++) {
+          const sy = 0.24 + row * 0.36;
+          const shelf = new THREE.Mesh(this.box(w - 0.22, 0.035, 0.46), this.oakMat);
+          shelf.position.set(0, sy, 0.01);
           inner.add(shelf);
           for (let col = -3; col <= 3; col++) {
-            const b = new THREE.Mesh(this.cyl(0.045, 0.045, 0.26), bottleMat);
-            b.position.set(col * 0.22, 0.57 + row * 0.44, 0.06);
-            inner.add(b);
+            const bm = bottleMats[(row + Math.abs(col)) % bottleMats.length];
+            const bx = col * 0.22;
+            const body = new THREE.Mesh(this.cyl(0.038, 0.038, 0.18), bm);
+            body.position.set(bx, sy + 0.11, 0.04);
+            inner.add(body);
+            const neck = new THREE.Mesh(this.cyl(0.014, 0.024, 0.085), bm);
+            neck.position.set(bx, sy + 0.23, 0.04);
+            inner.add(neck);
+            const foil = new THREE.Mesh(this.cyl(0.015, 0.015, 0.032), this.brassMat);
+            foil.position.set(bx, sy + 0.275, 0.04);
+            inner.add(foil);
+            const lbl = new THREE.Mesh(this.box(0.056, 0.068, 0.012), labelMat);
+            lbl.position.set(bx, sy + 0.11, 0.078);
+            inner.add(lbl);
           }
         }
-        const crown = new THREE.Mesh(this.box(w - 0.06, 0.08, 0.68), this.brassMat);
-        crown.position.y = 1.76;
+        // Double brass-framed French glass doors + handles + LED temp display
+        const glassPane = new THREE.Mesh(this.box(w - 0.24, 1.54, 0.025), this.glassMat);
+        glassPane.position.set(0, 0.92, 0.29);
+        inner.add(glassPane);
+        const centerMullion = new THREE.Mesh(this.box(0.035, 1.56, 0.045), this.brassMat);
+        centerMullion.position.set(0, 0.92, 0.305);
+        inner.add(centerMullion);
+        for (const hx of [-0.065, 0.065]) {
+          const handle = new THREE.Mesh(this.cyl(0.012, 0.012, 0.24), this.brassMat);
+          handle.position.set(hx, 0.92, 0.34);
+          inner.add(handle);
+        }
+        const crown = new THREE.Mesh(this.box(w - 0.04, 0.1, 0.68), this.mahoganyMat);
+        crown.position.y = 1.78;
+        crown.castShadow = true;
         inner.add(crown);
+        const crownTrim = new THREE.Mesh(this.box(w - 0.02, 0.035, 0.7), this.brassMat);
+        crownTrim.position.y = 1.73;
+        inner.add(crownTrim);
+        const tempLed = new THREE.Mesh(
+          this.box(0.16, 0.04, 0.02),
+          this.reg(new THREE.MeshBasicMaterial({ color: '#64E3FF' }))
+        );
+        tempLed.position.set(0, 1.78, 0.345);
+        inner.add(tempLed);
         break;
       }
 
       case 'decor_fountain': {
-        // Tiered European Carrara marble courtyard fountain
-        const basin = new THREE.Mesh(this.cyl(0.86, 0.92, 0.34), this.marbleMat);
-        basin.position.y = 0.17;
-        basin.castShadow = true;
-        basin.receiveShadow = true;
-        inner.add(basin);
-        const water = new THREE.Mesh(this.cyl(0.76, 0.76, 0.06), this.aquariumMat);
-        water.position.y = 0.33;
-        inner.add(water);
-        const col1 = new THREE.Mesh(this.cyl(0.18, 0.24, 0.78), this.marbleMat);
-        col1.position.y = 0.72;
+        // Tiered European Carrara marble courtyard fountain with recessed water pool, arcing water jets & splash ripples!
+        // Stepped octagonal base plinth
+        const plinth = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.95, 0.98, 0.08, 8)), this.marbleMat);
+        plinth.position.y = 0.04;
+        plinth.receiveShadow = true;
+        inner.add(plinth);
+        // Hollow octagonal marble basin walls (8 sculpted segments so you see recessed depth!)
+        const basinSegCount = 8;
+        const basinRad = 0.84;
+        const segLen = 2 * basinRad * Math.tan(Math.PI / basinSegCount) + 0.04;
+        for (let i = 0; i < basinSegCount; i++) {
+          const ang = (i / basinSegCount) * Math.PI * 2;
+          const wall = new THREE.Mesh(this.box(segLen, 0.32, 0.12), this.marbleMat);
+          wall.position.set(Math.sin(ang) * basinRad, 0.22, Math.cos(ang) * basinRad);
+          wall.rotation.y = ang;
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          inner.add(wall);
+          const lip = new THREE.Mesh(this.box(segLen + 0.04, 0.055, 0.17), this.marbleMat);
+          lip.position.set(Math.sin(ang) * basinRad, 0.39, Math.cos(ang) * basinRad);
+          lip.rotation.y = ang;
+          inner.add(lip);
+        }
+        // Recessed deep teal mosaic pool bed + animated translucent rippling water surface
+        const poolBed = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.8, 0.8, 0.04, 16)), this.pondBedMat);
+        poolBed.position.y = 0.1;
+        poolBed.receiveShadow = true;
+        inner.add(poolBed);
+        const lowerWater = new THREE.Mesh(
+          this.reg(new THREE.CylinderGeometry(0.8, 0.8, 0.02, 24)),
+          this.waterSurfaceMat
+        );
+        lowerWater.position.y = 0.33;
+        inner.add(lowerWater);
+
+        // Expanding concentric splash ripple rings on lower basin
+        for (let ri = 0; ri < 2; ri++) {
+          const ringMat = this.reg(
+            new THREE.MeshBasicMaterial({
+              color: '#DDF9FF',
+              transparent: true,
+              opacity: 0.35,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            })
+          );
+          const ring = new THREE.Mesh(this.reg(new THREE.RingGeometry(0.16, 0.195, 24)), ringMat);
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.345;
+          ring.userData = { animType: 'ripple_ring', phase: ri * 0.5, maxScale: 3.1 };
+          inner.add(ring);
+        }
+
+        // Fluted central Carrara marble column + molded rings
+        const colBase = new THREE.Mesh(this.cyl(0.24, 0.3, 0.2), this.marbleMat);
+        colBase.position.y = 0.42;
+        inner.add(colBase);
+        const col1 = new THREE.Mesh(this.cyl(0.15, 0.2, 0.56), this.marbleMat);
+        col1.position.y = 0.78;
         col1.castShadow = true;
         inner.add(col1);
-        const tier2 = new THREE.Mesh(this.cyl(0.46, 0.28, 0.18), this.marbleMat);
-        tier2.position.y = 1.14;
+
+        // Upper scalloped marble bowl brimming with shimmering water
+        const tier2 = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.46, 0.2, 0.18, 16)), this.marbleMat);
+        tier2.position.y = 1.12;
+        tier2.castShadow = true;
         inner.add(tier2);
-        const spire = new THREE.Mesh(this.cyl(0.08, 0.12, 0.42), this.brassMat);
-        spire.position.y = 1.44;
-        inner.add(spire);
+        const tier2Rim = new THREE.Mesh(this.reg(new THREE.TorusGeometry(0.45, 0.032, 8, 24)), this.marbleMat);
+        tier2Rim.rotation.x = Math.PI / 2;
+        tier2Rim.position.y = 1.21;
+        inner.add(tier2Rim);
+        const upperWater = new THREE.Mesh(
+          this.reg(new THREE.CylinderGeometry(0.42, 0.42, 0.02, 20)),
+          this.waterSurfaceMat
+        );
+        upperWater.position.y = 1.19;
+        inner.add(upperWater);
+
+        // Bronze finial nozzle spire
+        const col2 = new THREE.Mesh(this.cyl(0.08, 0.11, 0.32), this.marbleMat);
+        col2.position.y = 1.36;
+        inner.add(col2);
+        const nozzle = new THREE.Mesh(this.cyl(0.035, 0.07, 0.16), this.brassMat);
+        nozzle.position.y = 1.56;
+        inner.add(nozzle);
+
+        // 4 Sculpted parabolic arcing shimmering water jets from spire -> upper bowl -> lower pool!
+        for (let j = 0; j < 4; j++) {
+          const ang = (j / 4) * Math.PI * 2 + Math.PI / 4;
+          const curve = new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(Math.cos(ang) * 0.03, 1.62, Math.sin(ang) * 0.03),
+            new THREE.Vector3(Math.cos(ang) * 0.36, 1.72, Math.sin(ang) * 0.36),
+            new THREE.Vector3(Math.cos(ang) * 0.56, 0.34, Math.sin(ang) * 0.56)
+          );
+          const jetGeo = this.reg(new THREE.TubeGeometry(curve, 14, 0.018, 6, false));
+          const jet = new THREE.Mesh(jetGeo, this.waterStreamMat);
+          inner.add(jet);
+
+          // Animated glistening water droplets arcing along the jet
+          for (let di = 0; di < 2; di++) {
+            const drop = new THREE.Mesh(
+              this.reg(new THREE.SphereGeometry(0.024, 6, 6)),
+              this.waterStreamMat
+            );
+            drop.userData = {
+              animType: 'fountain_drop',
+              angle: ang,
+              phase: di * 0.5 + j * 0.13,
+              startY: 1.62,
+              endY: 0.34,
+              radius: 0.52,
+            };
+            inner.add(drop);
+          }
+        }
         break;
       }
 
       case 'decor_koi_pond': {
-        // Kairosoft Limited Zen Stone Koi Pond with swimming orange & white koi!
-        const stoneRim = new THREE.Mesh(this.box(w - 0.08, 0.28, d - 0.08), this.marbleMat);
-        stoneRim.position.y = 0.14;
-        stoneRim.castShadow = true;
-        stoneRim.receiveShadow = true;
-        inner.add(stoneRim);
-        const pondWater = new THREE.Mesh(this.box(w - 0.3, 0.06, d - 0.3), this.aquariumMat);
-        pondWater.position.y = 0.27;
-        inner.add(pondWater);
-        // Zen stone lantern & bamboo spout
-        const lanternPost = new THREE.Mesh(this.cyl(0.1, 0.14, 0.72), this.marbleMat);
-        lanternPost.position.set(-0.62, 0.5, -0.58);
-        inner.add(lanternPost);
-        const lanternGlow = new THREE.Mesh(this.box(0.22, 0.22, 0.22), this.lampShadeAmber);
-        lanternGlow.position.set(-0.62, 0.96, -0.58);
-        inner.add(lanternGlow);
-        const lanternCap = new THREE.Mesh(this.cyl(0.06, 0.28, 0.16), this.marbleMat);
-        lanternCap.position.set(-0.62, 1.14, -0.58);
-        inner.add(lanternCap);
-        // Bright koi fish silhouettes near surface
-        const koiMat = this.reg(new THREE.MeshStandardMaterial({ color: '#FF6A2B', emissive: '#FF551A', emissiveIntensity: 0.45 }));
-        for (const [kx, kz, rot] of [
-          [0.2, 0.18, 0.4],
-          [-0.18, 0.36, -0.9],
-          [0.34, -0.24, 1.6],
-        ]) {
-          const koi = new THREE.Mesh(this.box(0.24, 0.05, 0.09), koiMat);
-          koi.position.set(kx, 0.31, kz);
-          koi.rotation.y = rot;
-          inner.add(koi);
+        // Authentic Japanese Karesansui + Tsukubai Zen Koi Garden Set!
+        // 1. Dark walnut exterior garden frame tray + raked white Zen gravel (枯山水) strip along front & left edges
+        const outerFrame = new THREE.Mesh(this.box(w - 0.04, 0.12, d - 0.04), this.mahoganyMat);
+        outerFrame.position.y = 0.06;
+        outerFrame.castShadow = true;
+        outerFrame.receiveShadow = true;
+        inner.add(outerFrame);
+
+        const gravelBase = new THREE.Mesh(this.box(w - 0.14, 0.03, d - 0.14), this.gravelMat);
+        gravelBase.position.y = 0.125;
+        gravelBase.receiveShadow = true;
+        inner.add(gravelBase);
+
+        // 2. Recessed Kyoto granite stone pond basin (offset slightly right-back so front/left show raked gravel & stepping stones!)
+        const pCx = 0.08;
+        const pCz = -0.02;
+        const pW = 1.46;
+        const pD = 1.38;
+        const wallThick = 0.12;
+        const wallH = 0.28;
+        // 4 weathered granite stone coping walls forming a real recessed basin
+        const northWall = new THREE.Mesh(this.box(pW + wallThick, wallH, wallThick), this.graniteMat);
+        northWall.position.set(pCx, wallH / 2 + 0.04, pCz - pD / 2);
+        northWall.castShadow = true;
+        northWall.receiveShadow = true;
+        inner.add(northWall);
+        const southWall = new THREE.Mesh(this.box(pW + wallThick, wallH, wallThick), this.graniteMat);
+        southWall.position.set(pCx, wallH / 2 + 0.04, pCz + pD / 2);
+        southWall.castShadow = true;
+        southWall.receiveShadow = true;
+        inner.add(southWall);
+        const eastWall = new THREE.Mesh(this.box(wallThick, wallH, pD - wallThick), this.graniteMat);
+        eastWall.position.set(pCx + pW / 2, wallH / 2 + 0.04, pCz);
+        eastWall.castShadow = true;
+        eastWall.receiveShadow = true;
+        inner.add(eastWall);
+        const westWall = new THREE.Mesh(this.box(wallThick, wallH, pD - wallThick), this.graniteMat);
+        westWall.position.set(pCx - pW / 2, wallH / 2 + 0.04, pCz);
+        westWall.castShadow = true;
+        westWall.receiveShadow = true;
+        inner.add(westWall);
+
+        // 3. Recessed submerged river-pebble pond floor (sits cleanly above gravelBase so deep riverbed & pebbles show through water!)
+        const pondBed = new THREE.Mesh(this.box(pW - wallThick, 0.03, pD - wallThick), this.pondBedMat);
+        pondBed.position.set(pCx, 0.158, pCz);
+        pondBed.receiveShadow = true;
+        inner.add(pondBed);
+
+        // 4. Four sculpted 3D Japanese Nishikigoi koi swimming smoothly BELOW the translucent water surface!
+        const koiSpecs: Array<{
+          cx: number;
+          cz: number;
+          rx: number;
+          rz: number;
+          y: number;
+          speed: number;
+          phase: number;
+          primary: string;
+          spot: string;
+          scale: number;
+        }> = [
+          // Kohaku (Pearl white with vibrant vermilion red dorsal patches)
+          { cx: pCx + 0.06, cz: pCz + 0.08, rx: 0.36, rz: 0.28, y: 0.225, speed: 0.52, phase: 0.2, primary: '#FFF9F2', spot: '#E63B24', scale: 1.05 },
+          // Yamabuki Ogon (Lustrous metallic gold koi)
+          { cx: pCx - 0.04, cz: pCz + 0.04, rx: 0.28, rz: 0.34, y: 0.21, speed: -0.44, phase: 2.1, primary: '#F5B832', spot: '#FFE48C', scale: 0.96 },
+          // Sanke (White, vermilion orange & deep ink spots)
+          { cx: pCx + 0.12, cz: pCz - 0.06, rx: 0.26, rz: 0.22, y: 0.235, speed: 0.62, phase: 4.0, primary: '#F26426', spot: '#FFF8F0', scale: 0.9 },
+          // Showa / Crimson koi
+          { cx: pCx - 0.08, cz: pCz + 0.14, rx: 0.2, rz: 0.18, y: 0.205, speed: -0.58, phase: 5.3, primary: '#D93426', spot: '#1F1B1A', scale: 0.84 },
+        ];
+        for (const k of koiSpecs) {
+          const koiGroup = this.buildKoiFish(k.primary, k.spot, k.scale);
+          koiGroup.position.set(k.cx + k.rx, k.y, k.cz);
+          koiGroup.userData = {
+            animType: 'koi_orbit',
+            cx: k.cx,
+            cz: k.cz,
+            rx: k.rx,
+            rz: k.rz,
+            speed: k.speed,
+            phase: k.phase,
+          };
+          inner.add(koiGroup);
         }
+
+        // 5. Realistic glossy translucent animated water plane (`waterSurfaceMat`) ABOVE the swimming koi!
+        const pondWater = new THREE.Mesh(
+          this.reg(new THREE.PlaneGeometry(pW - wallThick + 0.02, pD - wallThick + 0.02)),
+          this.waterSurfaceMat
+        );
+        pondWater.rotation.x = -Math.PI / 2;
+        pondWater.position.set(pCx, 0.282, pCz);
+        inner.add(pondWater);
+
+        // 6. Floating Water Lilies (notched green lily pads + delicate multi-petal lotus blossoms!)
+        const padMat = this.reg(new THREE.MeshStandardMaterial({ color: '#2F6E3E', roughness: 0.52, side: THREE.DoubleSide }));
+        const lotusPinkMat = this.reg(new THREE.MeshStandardMaterial({ color: '#F7A3BC', emissive: '#D66B8B', emissiveIntensity: 0.14, roughness: 0.58 }));
+        const lotusCreamMat = this.reg(new THREE.MeshStandardMaterial({ color: '#FFF4E6', roughness: 0.52 }));
+        const lilyPositions: Array<[number, number, number, number, boolean]> = [
+          [pCx + 0.42, pCz + 0.36, 0.14, 0.4, true],
+          [pCx + 0.26, pCz + 0.44, 0.1, 2.2, false],
+          [pCx - 0.34, pCz + 0.34, 0.13, 1.3, true],
+          [pCx + 0.45, pCz - 0.28, 0.11, 3.8, false],
+        ];
+        for (const [lx, lz, lrad, lrot, hasFlower] of lilyPositions) {
+          // CircleGeometry with notch wedge for authentic lily pad silhouette!
+          const pad = new THREE.Mesh(
+            this.reg(new THREE.CircleGeometry(lrad, 16, 0, Math.PI * 1.82)),
+            padMat
+          );
+          pad.rotation.set(-Math.PI / 2, 0, lrot);
+          pad.position.set(lx, 0.289, lz);
+          inner.add(pad);
+          if (hasFlower) {
+            const flower = new THREE.Group();
+            flower.position.set(lx, 0.298, lz);
+            const flMat = lx > 0 ? lotusPinkMat : lotusCreamMat;
+            for (let p = 0; p < 6; p++) {
+              const ang = (p / 6) * Math.PI * 2;
+              const petal = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.032, 8, 6)), flMat);
+              petal.scale.set(0.6, 0.45, 1.35);
+              petal.position.set(Math.sin(ang) * 0.028, 0.012, Math.cos(ang) * 0.028);
+              petal.rotation.y = ang;
+              petal.rotation.x = -0.35;
+              flower.add(petal);
+            }
+            const center = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.02, 8, 8)), this.lampShadeAmber);
+            center.position.y = 0.018;
+            flower.add(center);
+            inner.add(flower);
+          }
+        }
+
+        // 7. Natural Zen Mossy River Boulders & Flat Stepping Stones (枯山水景石)
+        const boulders: Array<[number, number, number, number, number, number, boolean]> = [
+          [pCx + 0.56, 0.3, pCz - 0.56, 0.26, 0.22, 0.22, true],
+          [pCx + 0.32, 0.24, pCz - 0.62, 0.2, 0.16, 0.18, true],
+          [pCx + 0.64, 0.22, pCz - 0.34, 0.18, 0.14, 0.19, false],
+          [pCx - 0.56, 0.23, pCz + 0.52, 0.19, 0.13, 0.16, true],
+          // Flat stepping stones resting on the dry raked gravel margin
+          [-0.78, 0.155, 0.26, 0.14, 0.04, 0.12, false],
+          [-0.74, 0.155, 0.66, 0.15, 0.04, 0.13, false],
+          [-0.36, 0.155, 0.8, 0.16, 0.04, 0.12, false],
+        ];
+        for (const [bx, by, bz, sx, sy, sz, mossy] of boulders) {
+          const rock = new THREE.Mesh(this.reg(new THREE.DodecahedronGeometry(1, 1)), this.graniteMat);
+          rock.scale.set(sx, sy, sz);
+          rock.position.set(bx, by, bz);
+          rock.castShadow = true;
+          rock.receiveShadow = true;
+          inner.add(rock);
+          if (mossy) {
+            const cap = new THREE.Mesh(this.reg(new THREE.SphereGeometry(1, 10, 8)), this.mossMat);
+            cap.scale.set(sx * 0.82, sy * 0.42, sz * 0.82);
+            cap.position.set(bx, by + sy * 0.62, bz);
+            inner.add(cap);
+          }
+        }
+
+        // 8. Authentic Bamboo Shishi-odoshi / Kakehi Water Spout (竹筒流水裝置) + Glistening Water Stream + Splash Ripples!
+        const spoutBaseX = pCx + 0.42;
+        const spoutBaseZ = pCz - 0.52;
+        for (const ox of [-0.075, 0.075]) {
+          const bPost = new THREE.Mesh(this.cyl(0.024, 0.028, 0.48), this.bambooMat);
+          bPost.position.set(spoutBaseX + ox, 0.44, spoutBaseZ);
+          bPost.castShadow = true;
+          inner.add(bPost);
+        }
+        const bCross = new THREE.Mesh(this.cyl(0.018, 0.018, 0.2), this.bambooMat);
+        bCross.rotation.z = Math.PI / 2;
+        bCross.position.set(spoutBaseX, 0.6, spoutBaseZ);
+        inner.add(bCross);
+        // Angled hollow green bamboo spout pouring forward into the pond
+        const bSpout = new THREE.Mesh(this.cyl(0.032, 0.036, 0.42), this.bambooMat);
+        bSpout.position.set(spoutBaseX - 0.06, 0.58, spoutBaseZ + 0.14);
+        bSpout.rotation.x = Math.PI / 2 + 0.26;
+        bSpout.rotation.z = 0.24;
+        bSpout.castShadow = true;
+        inner.add(bSpout);
+        // Shimmering parabolic water stream pouring from bamboo tip into the pond!
+        const spoutTipX = spoutBaseX - 0.11;
+        const spoutTipZ = spoutBaseZ + 0.34;
+        const streamCurve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(spoutTipX, 0.52, spoutTipZ),
+          new THREE.Vector3(spoutTipX - 0.04, 0.44, spoutTipZ + 0.11),
+          new THREE.Vector3(spoutTipX - 0.06, 0.27, spoutTipZ + 0.16)
+        );
+        const streamMesh = new THREE.Mesh(
+          this.reg(new THREE.TubeGeometry(streamCurve, 12, 0.017, 6, false)),
+          this.waterStreamMat
+        );
+        inner.add(streamMesh);
+        // Expanding white-cyan splash ripples where the bamboo water stream hits the pond!
+        for (let ri = 0; ri < 2; ri++) {
+          const rMat = this.reg(
+            new THREE.MeshBasicMaterial({
+              color: '#E6FCFF',
+              transparent: true,
+              opacity: 0.42,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            })
+          );
+          const ripple = new THREE.Mesh(this.reg(new THREE.RingGeometry(0.045, 0.062, 20)), rMat);
+          ripple.rotation.x = -Math.PI / 2;
+          ripple.position.set(spoutTipX - 0.06, 0.29, spoutTipZ + 0.16);
+          ripple.userData = { animType: 'ripple_ring', phase: ri * 0.5, maxScale: 3.6 };
+          inner.add(ripple);
+        }
+
+        // 9. Authentic Carved Kyoto Stone Lantern (雪見／春日石燈籠) in back-left corner
+        const lx = -0.66;
+        const lz = -0.62;
+        const lanBase = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.18, 0.22, 0.12, 6)), this.graniteMat);
+        lanBase.position.set(lx, 0.2, lz);
+        lanBase.castShadow = true;
+        inner.add(lanBase);
+        const lanPillar = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.075, 0.095, 0.42, 6)), this.graniteMat);
+        lanPillar.position.set(lx, 0.46, lz);
+        lanPillar.castShadow = true;
+        inner.add(lanPillar);
+        const lanShelf = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.19, 0.13, 0.08, 6)), this.graniteMat);
+        lanShelf.position.set(lx, 0.7, lz);
+        inner.add(lanShelf);
+        // Warm glowing washi-paper firebox core framed by 4 slender carved stone corner posts
+        const lanCore = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.09, 0.09, 0.19, 6)), this.lampShadeAmber);
+        lanCore.position.set(lx, 0.83, lz);
+        inner.add(lanCore);
+        for (let ci = 0; ci < 6; ci++) {
+          const ca = (ci / 6) * Math.PI * 2;
+          const post = new THREE.Mesh(this.box(0.028, 0.2, 0.028), this.graniteMat);
+          post.position.set(lx + Math.cos(ca) * 0.11, 0.83, lz + Math.sin(ca) * 0.11);
+          inner.add(post);
+        }
+        // Layered hexagonal pagoda roof + upturned lotus finial (宝珠)
+        const roofLow = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.11, 0.29, 0.12, 6)), this.graniteMat);
+        roofLow.position.set(lx, 0.99, lz);
+        roofLow.castShadow = true;
+        inner.add(roofLow);
+        const roofTop = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.04, 0.12, 0.06, 6)), this.graniteMat);
+        roofTop.position.set(lx, 1.08, lz);
+        inner.add(roofTop);
+        const finial = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.042, 8, 8)), this.graniteMat);
+        finial.scale.set(1, 1.35, 1);
+        finial.position.set(lx, 1.14, lz);
+        inner.add(finial);
         break;
       }
 
       case 'decor_grand_piano': {
-        // Kairosoft Limited Concert Grand Piano with open lid & ivory keyboard!
+        // Kairosoft Limited Concert Grand Piano with authentic curved S-rim, golden cast-iron harp, ivory+ebony keys & bench!
         const glossyBlack = this.reg(
-          new THREE.MeshStandardMaterial({ color: '#181414', roughness: 0.16, metalness: 0.18, envMapIntensity: 1.3 })
+          new THREE.MeshPhysicalMaterial({
+            color: '#141112',
+            roughness: 0.08,
+            metalness: 0.14,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.06,
+            envMapIntensity: 1.5,
+          })
         );
-        for (const [lx, lz] of [
-          [-0.65, 0.45],
-          [0.65, 0.45],
-          [-0.2, -0.68],
-        ]) {
-          const leg = new THREE.Mesh(this.cyl(0.055, 0.04, 0.68), glossyBlack);
-          leg.position.set(lx, 0.34, lz);
-          leg.castShadow = true;
-          inner.add(leg);
-        }
-        const body = new THREE.Mesh(this.box(1.52, 0.26, 1.48), glossyBlack);
-        body.position.set(0, 0.8, -0.05);
+        // Authentic curved Concert Grand rim silhouette via Shape + ExtrudeGeometry
+        const rimShape = new THREE.Shape();
+        rimShape.moveTo(-0.72, -0.52);
+        rimShape.lineTo(0.72, -0.52);
+        rimShape.lineTo(0.72, -0.05);
+        rimShape.bezierCurveTo(0.72, 0.26, 0.34, 0.28, 0.24, 0.56);
+        rimShape.bezierCurveTo(0.14, 0.84, -0.36, 0.86, -0.62, 0.62);
+        rimShape.bezierCurveTo(-0.74, 0.48, -0.72, 0.1, -0.72, -0.52);
+        const bodyGeo = this.reg(
+          new THREE.ExtrudeGeometry(rimShape, {
+            depth: 0.24,
+            bevelEnabled: true,
+            bevelThickness: 0.02,
+            bevelSize: 0.02,
+            bevelSegments: 2,
+          })
+        );
+        bodyGeo.rotateX(Math.PI / 2);
+        const body = new THREE.Mesh(bodyGeo, glossyBlack);
+        body.position.set(0, 0.94, 0.1);
         body.castShadow = true;
         body.receiveShadow = true;
         inner.add(body);
-        // Raised grand piano lid propped by brass rod
-        const lid = new THREE.Mesh(this.box(1.48, 0.05, 1.36), glossyBlack);
-        lid.position.set(-0.18, 1.24, -0.1);
-        lid.rotation.z = 0.42;
+
+        // Recessed golden cast-iron harp & taut copper piano strings inside the body!
+        const harpGeo = this.reg(
+          new THREE.ExtrudeGeometry(rimShape, { depth: 0.03, bevelEnabled: false })
+        );
+        harpGeo.rotateX(Math.PI / 2);
+        const harp = new THREE.Mesh(harpGeo, this.brassMat);
+        harp.scale.set(0.88, 1, 0.88);
+        harp.position.set(-0.02, 0.955, 0.08);
+        inner.add(harp);
+        const crimsonFelt = this.reg(new THREE.MeshStandardMaterial({ color: '#8F1E28', roughness: 0.85 }));
+        const feltStrip = new THREE.Mesh(this.box(1.18, 0.025, 0.07), crimsonFelt);
+        feltStrip.position.set(0, 0.96, 0.36);
+        inner.add(feltStrip);
+
+        // Raised wing-shaped lid propped open at ~32° by an angled brass lid-stay rod!
+        const lidGeo = this.reg(
+          new THREE.ExtrudeGeometry(rimShape, {
+            depth: 0.036,
+            bevelEnabled: true,
+            bevelThickness: 0.008,
+            bevelSize: 0.008,
+            bevelSegments: 1,
+          })
+        );
+        lidGeo.rotateX(Math.PI / 2);
+        const lidPivot = new THREE.Group();
+        lidPivot.position.set(-0.72, 0.97, 0.1);
+        lidPivot.rotation.z = 0.48;
+        const lid = new THREE.Mesh(lidGeo, glossyBlack);
+        lid.position.set(0.72, 0, 0);
         lid.castShadow = true;
-        inner.add(lid);
-        const propStick = new THREE.Mesh(this.cyl(0.015, 0.015, 0.62), this.brassMat);
-        propStick.position.set(0.45, 1.2, -0.1);
+        lidPivot.add(lid);
+        inner.add(lidPivot);
+        const propStick = new THREE.Mesh(this.cyl(0.012, 0.012, 0.68), this.brassMat);
+        propStick.position.set(0.46, 1.24, -0.02);
+        propStick.rotation.z = -0.14;
         inner.add(propStick);
-        // Ivory keys facing +Z
-        const keys = new THREE.Mesh(this.box(1.28, 0.06, 0.22), this.marbleMat);
-        keys.position.set(0, 0.78, 0.72);
-        inner.add(keys);
-        // Brass pedal lyre
-        const lyre = new THREE.Mesh(this.box(0.24, 0.06, 0.12), this.brassMat);
-        lyre.position.set(0, 0.12, 0.42);
-        inner.add(lyre);
+
+        // Keybed + Crisp White Ivory Keys + Black Ebony Sharp Keys facing +Z!
+        const keybed = new THREE.Mesh(this.box(1.38, 0.09, 0.28), glossyBlack);
+        keybed.position.set(0, 0.72, 0.56);
+        keybed.castShadow = true;
+        inner.add(keybed);
+        const whiteKeys = new THREE.Mesh(this.box(1.26, 0.032, 0.2), this.marbleMat);
+        whiteKeys.position.set(0, 0.775, 0.58);
+        inner.add(whiteKeys);
+        // Ebony sharp key clusters (classic 2-3 piano octave pattern)
+        for (let k = -11; k <= 11; k++) {
+          if (Math.abs(k) % 7 === 0 || Math.abs(k) % 7 === 3) continue;
+          const bKey = new THREE.Mesh(this.box(0.026, 0.024, 0.115), glossyBlack);
+          bKey.position.set(k * 0.052, 0.796, 0.535);
+          inner.add(bKey);
+        }
+        // Music desk + open ivory sheet music pages
+        const desk = new THREE.Mesh(this.box(0.56, 0.22, 0.025), glossyBlack);
+        desk.position.set(0, 1.04, 0.42);
+        desk.rotation.x = -0.25;
+        inner.add(desk);
+        const sheetMat = this.reg(new THREE.MeshStandardMaterial({ color: '#FAF3E3', roughness: 0.85 }));
+        const sheet = new THREE.Mesh(this.box(0.42, 0.18, 0.015), sheetMat);
+        sheet.position.set(0, 1.05, 0.44);
+        sheet.rotation.x = -0.25;
+        inner.add(sheet);
+
+        // 3 Tapered turned piano legs with gleaming brass casters
+        for (const [lx, lz] of [
+          [-0.6, 0.44],
+          [0.6, 0.44],
+          [-0.24, -0.58],
+        ]) {
+          const leg = new THREE.Mesh(this.cyl(0.056, 0.036, 0.66), glossyBlack);
+          leg.position.set(lx, 0.37, lz);
+          leg.castShadow = true;
+          inner.add(leg);
+          const caster = new THREE.Mesh(this.cyl(0.032, 0.032, 0.05), this.brassMat);
+          caster.position.set(lx, 0.025, lz);
+          inner.add(caster);
+        }
+        // Brass 3-pedal lyre
+        for (const px of [-0.08, 0.08]) {
+          const strut = new THREE.Mesh(this.cyl(0.014, 0.014, 0.56), glossyBlack);
+          strut.position.set(px, 0.4, 0.32);
+          inner.add(strut);
+        }
+        const lyreBox = new THREE.Mesh(this.box(0.24, 0.06, 0.08), glossyBlack);
+        lyreBox.position.set(0, 0.11, 0.32);
+        inner.add(lyreBox);
+        for (const pdx of [-0.065, 0, 0.065]) {
+          const pedal = new THREE.Mesh(this.box(0.028, 0.018, 0.09), this.brassMat);
+          pedal.position.set(pdx, 0.1, 0.38);
+          inner.add(pedal);
+        }
+        // Matching tufted burgundy leather pianist bench in front
+        const benchCushion = new THREE.Mesh(this.box(0.68, 0.07, 0.3), this.leatherMat);
+        benchCushion.position.set(0, 0.46, 0.92);
+        benchCushion.castShadow = true;
+        inner.add(benchCushion);
+        const benchFrame = new THREE.Mesh(this.box(0.7, 0.05, 0.32), glossyBlack);
+        benchFrame.position.set(0, 0.4, 0.92);
+        inner.add(benchFrame);
+        for (const [bx, bz] of [
+          [-0.3, 0.8],
+          [0.3, 0.8],
+          [-0.3, 1.04],
+          [0.3, 1.04],
+        ]) {
+          const bLeg = new THREE.Mesh(this.cyl(0.024, 0.018, 0.38), glossyBlack);
+          bLeg.position.set(bx, 0.19, bz);
+          inner.add(bLeg);
+        }
         break;
       }
 
       case 'decor_sushi_bar': {
-        // Kairosoft Limited Hinoki Cypress Master Sushi Station!
-        const counter = new THREE.Mesh(this.box(w - 0.06, 0.9, d - 0.1), this.oakMat);
-        counter.position.y = 0.45;
-        counter.castShadow = true;
-        counter.receiveShadow = true;
-        inner.add(counter);
-        // Glass refrigerated sashimi neta showcase facing +Z
-        const netaCase = new THREE.Mesh(this.box(w - 0.24, 0.3, 0.34), this.glassMat);
-        netaCase.position.set(0, 1.05, 0.22);
-        inner.add(netaCase);
-        // Colorful sashimi cuts inside showcase (salmon, tuna, tamago)
-        const fishCols = ['#F57A5B', '#D93B48', '#F7D259', '#FFF2E0'];
-        for (let i = 0; i < 4; i++) {
-          const cut = new THREE.Mesh(
-            this.box(0.32, 0.08, 0.18),
-            this.reg(new THREE.MeshStandardMaterial({ color: fishCols[i], roughness: 0.35 }))
-          );
-          cut.position.set(-0.56 + i * 0.38, 0.95, 0.22);
-          inner.add(cut);
+        // Authentic Hinoki Cypress Master Itamae Sushi Station (grounded timber pillars, noren curtains, crushed-ice sashimi case & yanagiba knife!)
+        const counterBase = new THREE.Mesh(this.box(w - 0.1, 0.84, d - 0.18), this.woodMat);
+        counterBase.position.y = 0.42;
+        counterBase.castShadow = true;
+        counterBase.receiveShadow = true;
+        inner.add(counterBase);
+        // Fine vertical Hinoki cypress front slats
+        for (let sx = -0.82; sx <= 0.82; sx += 0.12) {
+          const slat = new THREE.Mesh(this.box(0.055, 0.78, 0.03), this.hinokiMat);
+          slat.position.set(sx, 0.42, (d - 0.16) / 2);
+          inner.add(slat);
         }
-        // Overhead cedar noren beam with hanging red-gold lanterns
-        const beam = new THREE.Mesh(this.box(w, 0.12, 0.14), this.mahoganyMat);
-        beam.position.set(0, 2.28, 0.28);
+        // Brass footrest bar along guest side (+Z)
+        const footRail = new THREE.Mesh(this.cyl(0.018, 0.018, w - 0.24), this.brassMat);
+        footRail.rotation.z = Math.PI / 2;
+        footRail.position.set(0, 0.16, d / 2 - 0.02);
+        inner.add(footRail);
+        // Thick honed pale Hinoki cypress slab counter top
+        const slab = new THREE.Mesh(this.box(w - 0.02, 0.09, d - 0.06), this.hinokiMat);
+        slab.position.y = 0.885;
+        slab.castShadow = true;
+        slab.receiveShadow = true;
+        inner.add(slab);
+
+        // Two sturdy grounded Hinoki corner posts supporting the overhead timber lintel beam (NO floating beam!)
+        for (const px of [-(w / 2 - 0.09), w / 2 - 0.09]) {
+          const pillar = new THREE.Mesh(this.box(0.095, 2.28, 0.095), this.hinokiMat);
+          pillar.position.set(px, 1.14, d / 2 - 0.12);
+          pillar.castShadow = true;
+          inner.add(pillar);
+        }
+        const beam = new THREE.Mesh(this.box(w + 0.06, 0.12, 0.14), this.mahoganyMat);
+        beam.position.set(0, 2.28, d / 2 - 0.12);
+        beam.castShadow = true;
         inner.add(beam);
-        for (const lx of [-0.55, 0.55]) {
-          const lantern = new THREE.Mesh(this.cyl(0.11, 0.11, 0.26), this.lampShadeAmber);
-          lantern.position.set(lx, 2.08, 0.28);
-          inner.add(lantern);
+        // Indigo Japanese Noren cloth curtains hanging beneath the lintel beam
+        const norenMat = this.reg(new THREE.MeshStandardMaterial({ color: '#1E3557', roughness: 0.86, side: THREE.DoubleSide }));
+        for (let ni = 0; ni < 4; ni++) {
+          const nx = -0.63 + ni * 0.42;
+          const panel = new THREE.Mesh(this.box(0.36, 0.34, 0.018), norenMat);
+          panel.position.set(nx, 2.04, d / 2 - 0.12);
+          inner.add(panel);
+          const crest = new THREE.Mesh(this.reg(new THREE.CylinderGeometry(0.065, 0.065, 0.022, 12)), this.marbleMat);
+          crest.rotation.x = Math.PI / 2;
+          crest.position.set(nx, 2.04, d / 2 - 0.12);
+          inner.add(crest);
         }
+        // Twin warm Kyoto chochin lanterns suspended from the beam ends
+        const crimsonTrim = this.reg(new THREE.MeshStandardMaterial({ color: '#A8262A', roughness: 0.5 }));
+        for (const lx of [-0.74, 0.74]) {
+          const lantern = new THREE.Mesh(this.cyl(0.09, 0.09, 0.22), this.lampShadeAmber);
+          lantern.position.set(lx, 1.88, d / 2 - 0.02);
+          inner.add(lantern);
+          for (const capY of [2.0, 1.76]) {
+            const cap = new THREE.Mesh(this.cyl(0.065, 0.065, 0.03), crimsonTrim);
+            cap.position.set(lx, capY, d / 2 - 0.02);
+            inner.add(cap);
+          }
+        }
+
+        // Refrigerated glass sashimi neta showcase with crushed-ice bed & detailed sashimi blocks + shiso leaves
+        const caseBase = new THREE.Mesh(this.box(1.18, 0.06, 0.34), this.hinokiMat);
+        caseBase.position.set(-0.26, 0.96, 0.16);
+        inner.add(caseBase);
+        const iceMat = this.reg(
+          new THREE.MeshStandardMaterial({ color: '#EAF8FF', roughness: 0.28, metalness: 0.08 })
+        );
+        const iceBed = new THREE.Mesh(this.box(1.1, 0.04, 0.26), iceMat);
+        iceBed.position.set(-0.26, 1.0, 0.16);
+        inner.add(iceBed);
+        const sashimiPalette: Array<[string, string]> = [
+          ['#F47E58', '#FFD8C4'], // Marbled Salmon
+          ['#C82A38', '#E65C68'], // Ruby Maguro Tuna
+          ['#8C431C', '#D68C45'], // Seared Unagi
+          ['#F6CE52', '#FCE694'], // Golden Tamago
+        ];
+        sashimiPalette.forEach(([col, stripe], i) => {
+          const sx = -0.66 + i * 0.27;
+          const shiso = new THREE.Mesh(this.box(0.21, 0.012, 0.17), this.plantMat);
+          shiso.position.set(sx, 1.022, 0.16);
+          inner.add(shiso);
+          const block = new THREE.Mesh(
+            this.box(0.18, 0.055, 0.12),
+            this.reg(new THREE.MeshStandardMaterial({ color: col, roughness: 0.32 }))
+          );
+          block.position.set(sx, 1.055, 0.16);
+          inner.add(block);
+          const fatStripe = new THREE.Mesh(
+            this.box(0.182, 0.012, 0.025),
+            this.reg(new THREE.MeshStandardMaterial({ color: stripe, roughness: 0.28 }))
+          );
+          fatStripe.position.set(sx, 1.084, 0.16);
+          inner.add(fatStripe);
+        });
+        const netaGlass = new THREE.Mesh(this.box(1.16, 0.26, 0.32), this.glassMat);
+        netaGlass.position.set(-0.26, 1.12, 0.16);
+        inner.add(netaGlass);
+        const netaTopBar = new THREE.Mesh(this.box(1.18, 0.03, 0.04), this.hinokiMat);
+        netaTopBar.position.set(-0.26, 1.255, 0.02);
+        inner.add(netaTopBar);
+
+        // Itamae Hinoki cutting board + Yanagiba chef knife + wooden sushi geta + sake flask!
+        const board = new THREE.Mesh(this.box(0.46, 0.035, 0.28), this.hinokiMat);
+        board.position.set(0.58, 0.948, 0.08);
+        inner.add(board);
+        const blade = new THREE.Mesh(this.box(0.28, 0.008, 0.042), this.steelMat);
+        blade.position.set(0.62, 0.972, 0.14);
+        blade.rotation.y = 0.2;
+        inner.add(blade);
+        const knifeHandle = new THREE.Mesh(this.cyl(0.015, 0.015, 0.11), this.mahoganyMat);
+        knifeHandle.rotation.z = Math.PI / 2;
+        knifeHandle.rotation.y = 0.2;
+        knifeHandle.position.set(0.44, 0.974, 0.175);
+        inner.add(knifeHandle);
+        // Sake tokkuri carafe + ceramic ochoko cup
+        const sakePot = new THREE.Mesh(this.cyl(0.022, 0.048, 0.14), this.marbleMat);
+        sakePot.position.set(0.68, 1.0, -0.18);
+        inner.add(sakePot);
+        const cup = new THREE.Mesh(this.cyl(0.026, 0.02, 0.04), this.marbleMat);
+        cup.position.set(0.56, 0.95, -0.16);
+        inner.add(cup);
         break;
       }
 
       case 'decor_imperial_chandelier': {
-        // Kairosoft Limited Multi-Tier Versailles Diamond Chandelier (ceiling mounted!)
-        const chain = new THREE.Mesh(this.cyl(0.035, 0.035, 0.8), this.brassMat);
-        chain.position.y = 3.2;
+        // Kairosoft Limited 3-Tier Versailles Crystal & Gilded Brass Chandelier (ceiling mounted!)
+        const crystalMat = this.reg(
+          new THREE.MeshPhysicalMaterial({
+            color: '#F5FCFF',
+            emissive: '#FFE8B3',
+            emissiveIntensity: 0.48,
+            roughness: 0.05,
+            metalness: 0.12,
+            clearcoat: 1.0,
+            transparent: true,
+            opacity: 0.86,
+            envMapIntensity: 1.8,
+          })
+        );
+        const waxMat = this.reg(new THREE.MeshStandardMaterial({ color: '#FFF7E6', roughness: 0.65 }));
+        // Ornate ceiling medallion + gilded chain + crystal baluster column
+        const medallion = new THREE.Mesh(this.cyl(0.24, 0.18, 0.08), this.brassMat);
+        medallion.position.y = 3.58;
+        inner.add(medallion);
+        const chain = new THREE.Mesh(this.cyl(0.032, 0.032, 0.72), this.brassMat);
+        chain.position.y = 3.22;
         inner.add(chain);
-        for (const [rad, yPos, count] of [
-          [0.64, 2.75, 8],
-          [0.38, 2.48, 6],
-        ] as const) {
-          const ring = new THREE.Mesh(this.reg(new THREE.TorusGeometry(rad, 0.045, 8, 22)), this.brassMat);
+        const centralCore = new THREE.Mesh(this.cyl(0.06, 0.09, 0.82), crystalMat);
+        centralCore.position.y = 2.68;
+        inner.add(centralCore);
+
+        const tiers: Array<[number, number, number]> = [
+          [0.34, 3.0, 6],
+          [0.64, 2.72, 10],
+          [0.44, 2.46, 8],
+        ];
+        for (const [rad, yPos, count] of tiers) {
+          const ring = new THREE.Mesh(this.reg(new THREE.TorusGeometry(rad, 0.032, 8, 28)), this.brassMat);
           ring.rotation.x = Math.PI / 2;
           ring.position.y = yPos;
           inner.add(ring);
           for (let i = 0; i < count; i++) {
             const ang = (i / count) * Math.PI * 2;
-            const bulb = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.085, 8, 8)), this.lampBulbMat);
-            bulb.position.set(Math.cos(ang) * rad, yPos + 0.07, Math.sin(ang) * rad);
-            inner.add(bulb);
+            const px = Math.cos(ang) * rad;
+            const pz = Math.sin(ang) * rad;
+            // Radial gilded spoke arm from central core to candle cup
+            const arm = new THREE.Mesh(this.cyl(0.012, 0.012, rad), this.brassMat);
+            arm.rotation.z = Math.PI / 2;
+            arm.rotation.y = -ang;
+            arm.position.set(px * 0.5, yPos, pz * 0.5);
+            inner.add(arm);
+            // Brass bobeche saucer + white taper candle + warm flame bulb
+            const saucer = new THREE.Mesh(this.cyl(0.055, 0.035, 0.025), this.brassMat);
+            saucer.position.set(px, yPos + 0.025, pz);
+            inner.add(saucer);
+            const candle = new THREE.Mesh(this.cyl(0.018, 0.02, 0.11), waxMat);
+            candle.position.set(px, yPos + 0.09, pz);
+            inner.add(candle);
+            const flame = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.042, 8, 8)), this.lampBulbMat);
+            flame.scale.set(0.75, 1.4, 0.75);
+            flame.position.set(px, yPos + 0.175, pz);
+            inner.add(flame);
+            // Faceted crystal prism drop hanging beneath every bobeche!
+            const prism = new THREE.Mesh(this.reg(new THREE.OctahedronGeometry(0.055, 0)), crystalMat);
+            prism.scale.set(0.65, 1.65, 0.65);
+            prism.position.set(px, yPos - 0.095, pz);
+            inner.add(prism);
           }
         }
-        const crystalDrop = new THREE.Mesh(this.reg(new THREE.OctahedronGeometry(0.16, 0)), this.lampBulbMat);
-        crystalDrop.position.y = 2.22;
+        // Grand multi-faceted finial diamond drop at bottom center
+        const crystalDrop = new THREE.Mesh(this.reg(new THREE.OctahedronGeometry(0.16, 0)), crystalMat);
+        crystalDrop.scale.set(0.85, 1.4, 0.85);
+        crystalDrop.position.y = 2.16;
         inner.add(crystalDrop);
         break;
       }
@@ -1716,6 +2700,109 @@ export class FurnitureFactory {
     back.castShadow = true;
     ch.add(back);
     return ch;
+  }
+
+  /** Sculpted 3D Japanese Nishikigoi koi (facing +Z) with dorsal markings, pectoral fins & fanned tail */
+  private buildKoiFish(primaryCol: string, spotCol: string, scale = 1): THREE.Group {
+    const koi = new THREE.Group();
+    const bodyMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: primaryCol,
+        emissive: primaryCol,
+        emissiveIntensity: 0.16,
+        roughness: 0.25,
+        metalness: 0.08,
+      })
+    );
+    const spotMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: spotCol,
+        emissive: spotCol,
+        emissiveIntensity: 0.18,
+        roughness: 0.28,
+      })
+    );
+    const finMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#FFF6EA',
+        roughness: 0.35,
+        transparent: true,
+        opacity: 0.82,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    // Tapered fusiform main body (head towards +Z, tail towards -Z)
+    const body = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.048, 12, 10)), bodyMat);
+    body.scale.set(0.76, 0.56, 2.35);
+    koi.add(body);
+
+    // Vibrant dorsal Kohaku/Sanke markings across back & head
+    const crownSpot = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.032, 8, 8)), spotMat);
+    crownSpot.scale.set(0.85, 0.42, 1.15);
+    crownSpot.position.set(0, 0.017, 0.045);
+    koi.add(crownSpot);
+    const backSpot = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.034, 8, 8)), spotMat);
+    backSpot.scale.set(0.82, 0.4, 1.25);
+    backSpot.position.set(0.004, 0.017, -0.028);
+    koi.add(backSpot);
+
+    // Swept translucent pectoral fins
+    for (const sx of [-1, 1]) {
+      const pFin = new THREE.Mesh(this.reg(new THREE.CircleGeometry(0.042, 8, 0, Math.PI)), finMat);
+      pFin.rotation.x = -Math.PI / 2;
+      pFin.rotation.z = sx > 0 ? -0.55 : Math.PI + 0.55;
+      pFin.position.set(sx * 0.034, -0.004, 0.022);
+      koi.add(pFin);
+    }
+
+    // Graceful fanned caudal V-tail fin
+    const tail = new THREE.Mesh(this.reg(new THREE.ConeGeometry(0.042, 0.095, 4)), finMat);
+    tail.rotation.x = Math.PI / 2;
+    tail.scale.set(1.15, 1, 0.25);
+    tail.position.set(0, 0, -0.145);
+    koi.add(tail);
+
+    // Subtle dorsal ridge fin
+    const dorsal = new THREE.Mesh(this.box(0.006, 0.028, 0.085), finMat);
+    dorsal.position.set(0, 0.028, -0.015);
+    koi.add(dorsal);
+
+    koi.scale.setScalar(scale);
+    return koi;
+  }
+
+  /** Sculpted 3D tropical reef fish (facing +Z) for the illuminated aquarium */
+  private buildTropicalFish(bodyCol: string, accentCol: string): THREE.Group {
+    const fish = new THREE.Group();
+    const bMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: bodyCol,
+        emissive: bodyCol,
+        emissiveIntensity: 0.34,
+        roughness: 0.28,
+      })
+    );
+    const aMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: accentCol,
+        emissive: accentCol,
+        emissiveIntensity: 0.28,
+        roughness: 0.3,
+      })
+    );
+    const body = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.042, 10, 8)), bMat);
+    body.scale.set(0.45, 0.92, 1.55);
+    fish.add(body);
+    const stripe = new THREE.Mesh(this.box(0.042, 0.072, 0.022), aMat);
+    stripe.position.set(0, 0, 0.01);
+    fish.add(stripe);
+    const tail = new THREE.Mesh(this.reg(new THREE.ConeGeometry(0.036, 0.06, 4)), aMat);
+    tail.rotation.x = Math.PI / 2;
+    tail.scale.set(0.28, 1, 1.1);
+    tail.position.set(0, 0, -0.082);
+    fish.add(tail);
+    return fish;
   }
 
   private box(w: number, h: number, d: number): THREE.BoxGeometry {
