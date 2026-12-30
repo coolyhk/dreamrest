@@ -310,9 +310,21 @@ export type FurnitureType =
   | 'plant_boxwood'
   | 'lamp_floor'
   | 'painting_easel'
+  | 'painting_starry_night'
+  | 'painting_mona_lisa'
+  | 'painting_pearl_earring'
+  | 'painting_water_lilies'
+  | 'painting_great_wave'
+  | 'painting_sunflowers'
   | 'statue_antique'
   | 'jukebox'
   | 'chandelier'
+  | 'staff_coffee_machine'
+  | 'waiting_bench'
+  | 'trash_bin'
+  | 'dessert_vending'
+  | 'ac_tower'
+  | 'aquarium_display'
   | 'cctv'
   | 'sprinkler';
 
@@ -323,7 +335,7 @@ export type TableclothStyle = 'peach' | 'ivory' | 'burgundy';
 export interface FurnitureCatalogEntry {
   type: FurnitureType;
   name: string;
-  category: 'tables' | 'kitchen' | 'service' | 'decor';
+  category: 'tables' | 'kitchen' | 'service' | 'decor' | 'art';
   width: number;
   depth: number;
   seats: number;
@@ -336,6 +348,7 @@ export interface FurnitureCatalogEntry {
   burnerSlots: number;
   description: string;
   functionTag?: string;
+  popularityBonus?: number;
   unlockStar: number;
   essential?: boolean;
 }
@@ -371,7 +384,7 @@ export interface KitchenCapabilities {
   sinkCount: number;
   dishwasherCount: number;
   busSpeedMult: number;
-  dirtReduction: number; // 0..0.65
+  dirtReduction: number; // 0..0.75
   hygieneBonus: number;
   prepTableCount: number;
   cookSpeedMult: number;
@@ -384,6 +397,23 @@ export interface KitchenCapabilities {
   passHoldBonusMins: number;
   registerCount: number;
   checkoutSpeedMult: number;
+  // Masterpiece art gallery & Two Point amenities
+  paintingCount: number;
+  uniquePaintingCount: number;
+  artPopularityBonus: number; // 0..45 popularity / traffic & entry boost
+  artVipBoost: number; // 0..0.35
+  coffeeMachineCount: number;
+  staffRecoveryBonus: number;
+  waitingBenchCount: number;
+  queuePatienceSaveMult: number; // 0.55..1.0
+  queueCapacityBonus: number;
+  trashBinCount: number;
+  acTowerCount: number;
+  vendingCount: number;
+  vendingBonusPerParty: number;
+  aquariumCount: number;
+  jukeboxCount: number;
+  totalPopularityBonus: number;
 }
 
 export interface SurfaceTheme {
@@ -478,14 +508,30 @@ export interface DecorMetrics {
   burnerSlots: number;
 }
 
+export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra';
+export type AntialiasMode = 'off' | 'fxaa' | 'msaa' | 'msaa_smaa';
+
 export interface GraphicsSettings {
+  qualityPreset: GraphicsPreset;
+  resolutionScale: number; // 0.75 | 1.0 | 1.25 | 1.5 | 2.0
+  antialiasMode: AntialiasMode;
+  realisticMaterials: boolean;
+  showFps: boolean;
   tiltShiftEnabled: boolean;
   tiltShiftStrength: number;
   bloomEnabled: boolean;
   bloomIntensity: number;
-  shadowQuality: 'low' | 'medium' | 'high';
+  shadowQuality: 'low' | 'medium' | 'high' | 'ultra';
   colorGrade: 'classic_warm' | 'paris_dusk' | 'tokyo_neon' | 'daylight';
   cameraQuarterTurn: 0 | 1 | 2 | 3;
+}
+
+export interface ControlSettings {
+  invertPanX: boolean;
+  invertPanY: boolean;
+  invertRotate: boolean;
+  panSensitivity: number; // 0.5..2.0
+  zoomSensitivity: number; // 0.5..2.0
 }
 
 export type SimEventType =

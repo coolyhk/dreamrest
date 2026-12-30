@@ -1,5 +1,17 @@
 import React, { useState } from 'react';
-import { Play, RotateCcw, Star } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronRight,
+  Compass,
+  Play,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Star,
+  Store,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import { SHOWCASE_ART } from '../../art/showcaseAssets';
 import { audioEngine } from '../../audio/AudioEngine';
 import { SCENARIO_LIST, SCENARIOS } from '../../sim/catalogs';
@@ -8,25 +20,89 @@ import type { GameMode, ScenarioId } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
 import { FlagBadge } from '../primitives/FlagBadge';
 
+const STAGE_BADGES: Record<ScenarioId, { label: string; tip: string; accent: string }> = {
+  tokyo: {
+    label: '新手推薦',
+    tip: '租金溫和且客源穩定，適合先擴充廚房焗爐與名畫提升星級。',
+    accent: '#68d08f',
+  },
+  newyork: {
+    label: '經典致敬',
+    tip: '百老匯人潮洶湧！建議早點添置候位長椅與第二部收銀台分流。',
+    accent: '#f5d378',
+  },
+  paris: {
+    label: '品味挑戰',
+    tip: '貴賓與美食家偏愛高級感！收集《蒙娜麗莎》等名畫與紅酒咖啡吧收益驚人。',
+    accent: '#d99be8',
+  },
+  hongkong: {
+    label: '高壓快節奏',
+    tip: '中環午市節奏極快！強烈建議配備備料冷台、洗碗機及員工咖啡機。',
+    accent: '#f08a6c',
+  },
+};
+
+const FLOOR_LABELS: Record<string, string> = {
+  terrazzo: '復古磨石子',
+  checker: '黑白棋盤石',
+  parquet: '法式人字木',
+};
+const WALL_LABELS: Record<string, string> = {
+  brick_walnut: '紅磚胡桃木',
+  paris_cream: '巴黎奶油線板',
+  timber_warm: '暖木洋食牆',
+};
+const CLOTH_LABELS: Record<string, string> = {
+  peach: '經典蜜桃布',
+  ivory: '象牙白亞麻',
+  burgundy: '酒紅金邊布',
+};
+
+function renderRatingPips(count: number, tone: 'gold' | 'emerald' | 'coral') {
+  return (
+    <div className="stage-pips">
+      {[1, 2, 3, 4, 5].map((i) => (
+        <span key={i} className={`stage-pip ${i <= count ? `on ${tone}` : ''}`} />
+      ))}
+    </div>
+  );
+}
+
 export const ScenarioPickerModal: React.FC = () => {
   const show = useGameStore((st) => st.showTitleScreen);
   const setShow = useGameStore((st) => st.setShowTitleScreen);
+  const openPanel = useGameStore((st) => st.openPanel);
   const syncSnapshot = useGameStore((st) => st.syncSnapshot);
   const saveMetas = useGameStore((st) => st.saveMetas);
   const showToast = useGameStore((st) => st.showToast);
 
+  const [view, setView] = useState<'home' | 'stages'>('home');
   const [picked, setPicked] = useState<ScenarioId>('newyork');
   const [name, setName] = useState<string>(SCENARIOS.newyork.defaultName);
   const [mode, setMode] = useState<GameMode>('standard');
 
   if (!show) return null;
 
-  const hasAuto = Boolean(saveMetas.auto);
+  const autoMeta = saveMetas.auto;
+  const activeStage = SCENARIOS[picked];
+  const activeMeta = STAGE_BADGES[picked];
 
   const handleSelectScenario = (id: ScenarioId) => {
     audioEngine.playSfx('ui_click');
     setPicked(id);
     setName(SCENARIOS[id].defaultName);
+  };
+
+  const handleOpenStages = (targetMode: GameMode) => {
+    audioEngine.playSfx('ui_click');
+    setMode(targetMode);
+    setView('stages');
+  };
+
+  const handleOpenSettings = () => {
+    audioEngine.playSfx('ui_click');
+    openPanel('settings');
   };
 
   const handleStart = () => {
@@ -35,9 +111,11 @@ export const ScenarioPickerModal: React.FC = () => {
     simInstance.setSpeed(1);
     audioEngine.setBgmMood('daytime');
     audioEngine.playSfx('day_open');
+    openPanel(null);
     setShow(false);
+    setView('home');
     syncSnapshot(true);
-    showToast(`「${name.trim() || SCENARIOS[picked].defaultName}」盛大開幕！`);
+    showToast(`「${name.trim() || activeStage.defaultName}」盛大開幕！`);
   };
 
   const handleContinue = () => {
@@ -48,88 +126,263 @@ export const ScenarioPickerModal: React.FC = () => {
     simInstance.setSpeed(1);
     audioEngine.setBgmMood('daytime');
     audioEngine.playSfx('day_open');
+    openPanel(null);
     setShow(false);
+    setView('home');
     syncSnapshot(true);
     showToast(`歡迎回來！「${data.restaurantName}」`);
   };
 
+  if (view === 'home') {
+    return (
+      <div className="title-overlay title-overlay-home">
+        <div className="home-menu-shell">
+          <div className="home-brand-card">
+            <div className="home-eyebrow">
+              <Sparkles size={12} /> HD-2D REMASTERED EDITION
+            </div>
+
+            <div className="home-crest-row">
+              <img src={SHOWCASE_ART['bistro-crest']} alt="夢幻西餐廳徽章" className="home-crest-img" />
+              <div className="home-title-col">
+                <h1 className="home-title">夢幻西餐廳</h1>
+                <div className="home-subtitle">DREAM BISTRO · HD-2D</div>
+              </div>
+            </div>
+
+            <p className="home-lead">
+              經典洋食館經營靈魂 × 現代 HD-2D 移軸光影、Two Point 式版圖擴建與世界名畫藝廊。
+            </p>
+
+            <div className="home-actions">
+              {autoMeta && (
+                <button className="home-btn home-btn-continue" onClick={handleContinue}>
+                  <div className="home-btn-left">
+                    <RotateCcw size={18} />
+                    <div>
+                      <div className="home-btn-title">繼續上次營業</div>
+                      <div className="home-btn-sub">
+                        {autoMeta.restaurantName} · {autoMeta.starRating.toFixed(1)}★ · {autoMeta.month}/{autoMeta.dayOfMonth} · $
+                        {autoMeta.cash.toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight size={17} />
+                </button>
+              )}
+
+              <button className="home-btn home-btn-primary" onClick={() => handleOpenStages('standard')}>
+                <div className="home-btn-left">
+                  <Play size={18} fill="#1c120b" />
+                  <div>
+                    <div className="home-btn-title">選擇舞台・開始開店</div>
+                    <div className="home-btn-sub">東京・紐約・巴黎・香港 四大經典商圈</div>
+                  </div>
+                </div>
+                <ChevronRight size={18} />
+              </button>
+
+              <div className="home-secondary-row">
+                <button className="home-btn-mini" onClick={() => handleOpenStages('sandbox')}>
+                  <Compass size={15} />
+                  <span>自由沙盒模式</span>
+                </button>
+                <button className="home-btn-mini" onClick={handleOpenSettings}>
+                  <Settings size={15} />
+                  <span>畫質與操控設定</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="home-feature-strip">
+              <span>🎨 名畫人氣藝廊</span>
+              <span>🏗️ 雙點式擴建</span>
+              <span>🍳 深度廚房系統</span>
+              <span>✨ 寫實 PBR 光影</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="title-overlay">
-      <div className="title-card">
-        <div className="title-hero">
-          <img src={SHOWCASE_ART['bistro-crest']} alt="夢幻西餐廳徽章" className="title-crest" />
-          <div>
-            <h1 className="title-heading">夢幻西餐廳 HD-2D</h1>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#bba896', letterSpacing: '0.03em' }}>
-              DREAM BISTRO · 經典洋食屋模擬經營 × 現代 HD-2D 移軸光影重製版
-            </p>
-          </div>
-        </div>
-
-        <div>
-          <div style={{ fontSize: 12, color: '#f5dda4', fontWeight: 700, marginBottom: 8 }}>
-            選擇開店舞台（樣本餐廳）
-          </div>
-          <div className="scenario-grid">
-            {SCENARIO_LIST.map((sc) => (
-              <button
-                key={sc.id}
-                className={`scenario-card ${picked === sc.id ? 'selected' : ''}`}
-                onClick={() => handleSelectScenario(sc.id)}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    <FlagBadge code={sc.flagCode} width={24} height={16} />
-                    <strong style={{ fontSize: 14, color: '#f5dda4' }}>{sc.district}</strong>
-                  </div>
-                  <span style={{ display: 'inline-flex', gap: 1 }}>
-                    {Array.from({ length: sc.difficulty }).map((_, i) => (
-                      <Star key={i} size={11} fill="#f5d378" color="#f5d378" />
-                    ))}
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: '#d9cbb8', lineHeight: 1.4 }}>{sc.tagline}</div>
-                <div style={{ fontSize: 11, color: '#bba896', marginTop: 'auto', display: 'flex', justifyContent: 'space-between' }}>
-                  <span>資金 ${sc.startingCash.toLocaleString()}</span>
-                  <span>月租 ${sc.monthlyRent.toLocaleString()}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(200,155,84,0.28)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, flex: '1 1 240px' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, minWidth: 0, flex: '1 1 180px', maxWidth: '100%' }}>
-              <span style={{ color: '#bba896', flexShrink: 0 }}>店名</span>
-              <input
-                type="text"
-                className="input-brass"
-                maxLength={18}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="輸入餐廳名稱"
-              />
-            </label>
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-              <button className={`btn-walnut ${mode === 'standard' ? 'active' : ''}`} onClick={() => setMode('standard')}>
-                標準經營
-              </button>
-              <button className={`btn-walnut ${mode === 'sandbox' ? 'active' : ''}`} onClick={() => setMode('sandbox')}>
-                自由沙盒（無限資金）
-              </button>
+      <div className="stage-picker-card">
+        {/* Top Navigation Header */}
+        <div className="stage-picker-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              className="btn-walnut"
+              style={{ padding: '6px 10px' }}
+              onClick={() => {
+                audioEngine.playSfx('ui_click');
+                setView('home');
+              }}
+            >
+              <ArrowLeft size={14} /> 首頁
+            </button>
+            <div>
+              <h2 className="stage-picker-title">選擇開店舞台</h2>
+              <div className="stage-picker-sub">挑選理想商圈，打造你的五星級夢幻洋食名店</div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 10 }}>
-            {hasAuto && (
-              <button className="btn-walnut" onClick={handleContinue}>
-                <RotateCcw size={14} /> 繼續上次營業
-              </button>
-            )}
-            <button className="btn-brass" style={{ padding: '10px 22px', fontSize: 15 }} onClick={handleStart}>
-              <Play size={16} fill="#1c120b" /> 開始開店營業
+          <div className="stage-mode-switch">
+            <button
+              className={`stage-mode-pill ${mode === 'standard' ? 'active' : ''}`}
+              onClick={() => {
+                audioEngine.playSfx('ui_click');
+                setMode('standard');
+              }}
+            >
+              標準經營
             </button>
+            <button
+              className={`stage-mode-pill ${mode === 'sandbox' ? 'active' : ''}`}
+              onClick={() => {
+                audioEngine.playSfx('ui_click');
+                setMode('sandbox');
+              }}
+            >
+              自由沙盒（無限資金）
+            </button>
+          </div>
+        </div>
+
+        {/* Two-Column Stage Browser + Stage Detail Panel */}
+        <div className="stage-picker-body">
+          {/* Left: 4 City Stage Cards */}
+          <div className="stage-list-col">
+            {SCENARIO_LIST.map((sc) => {
+              const badge = STAGE_BADGES[sc.id];
+              const isSelected = picked === sc.id;
+              return (
+                <button
+                  key={sc.id}
+                  className={`stage-item-card ${isSelected ? 'selected' : ''}`}
+                  onClick={() => handleSelectScenario(sc.id)}
+                >
+                  <div className="stage-item-top">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <FlagBadge code={sc.flagCode} width={26} height={18} />
+                      <div style={{ textAlign: 'left' }}>
+                        <div className="stage-item-name">{sc.district}</div>
+                        <div className="stage-item-country">{sc.countryName} · {sc.defaultName}</div>
+                      </div>
+                    </div>
+                    <span className="stage-badge-chip" style={{ color: badge.accent, borderColor: `${badge.accent}55` }}>
+                      {badge.label}
+                    </span>
+                  </div>
+
+                  <div className="stage-item-bottom">
+                    <span className="stage-stars" title={`難度 ${sc.difficulty} 星`}>
+                      {Array.from({ length: 3 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          size={11}
+                          fill={i < sc.difficulty ? '#f5d378' : 'transparent'}
+                          color={i < sc.difficulty ? '#f5d378' : 'rgba(245,211,120,0.28)'}
+                        />
+                      ))}
+                    </span>
+                    <span className="tabular" style={{ fontSize: 11, color: '#e6d7c3' }}>
+                      資金 ${sc.startingCash.toLocaleString()}
+                    </span>
+                    <span className="tabular" style={{ fontSize: 11, color: '#bba896' }}>
+                      月租 ${sc.monthlyRent.toLocaleString()}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right: Selected Stage Full Briefing & Launch Controls */}
+          <div className="stage-detail-col">
+            <div className="stage-detail-hero">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <FlagBadge code={activeStage.flagCode} width={34} height={24} />
+                  <div>
+                    <div className="stage-detail-title">{activeStage.district}</div>
+                    <div className="stage-detail-sub">
+                      難度 {'★'.repeat(activeStage.difficulty)}
+                      {'☆'.repeat(3 - activeStage.difficulty)} · {activeMeta.label}
+                    </div>
+                  </div>
+                </div>
+                <button className="hud-icon-btn" title="畫質與操控設定" onClick={handleOpenSettings}>
+                  <Settings size={15} />
+                </button>
+              </div>
+
+              <p className="stage-detail-tagline">{activeStage.tagline}</p>
+
+              <div className="stage-tip-box">
+                <Sparkles size={13} style={{ flexShrink: 0, marginTop: 2, color: '#f5d378' }} />
+                <span>{activeMeta.tip}</span>
+              </div>
+            </div>
+
+            {/* 3 Visual District Stat Meters */}
+            <div className="stage-metrics-card">
+              <div className="stage-metric-row">
+                <span><TrendingUp size={12} /> 商圈客流量</span>
+                {renderRatingPips(activeStage.trafficBar, 'emerald')}
+              </div>
+              <div className="stage-metric-row">
+                <span><Wallet size={12} /> 顧客消費力</span>
+                {renderRatingPips(activeStage.spendBar, 'gold')}
+              </div>
+              <div className="stage-metric-row">
+                <span><Store size={12} /> 店面租金壓力</span>
+                {renderRatingPips(activeStage.rentBar, 'coral')}
+              </div>
+            </div>
+
+            {/* Economy & Interior Style Summary */}
+            <div className="stage-kpi-row">
+              <div className="stage-kpi-pill">
+                <span>開業資金</span>
+                <strong className="tabular" style={{ color: '#f5d378' }}>
+                  {mode === 'sandbox' ? '無限資金' : `$${activeStage.startingCash.toLocaleString()}`}
+                </strong>
+              </div>
+              <div className="stage-kpi-pill">
+                <span>每月店租</span>
+                <strong className="tabular" style={{ color: '#f09c82' }}>
+                  ${activeStage.monthlyRent.toLocaleString()}
+                </strong>
+              </div>
+            </div>
+
+            <div className="stage-style-chips">
+              <span>地板：{FLOOR_LABELS[activeStage.floorStyle]}</span>
+              <span>牆面：{WALL_LABELS[activeStage.wallStyle]}</span>
+              <span>桌布：{CLOTH_LABELS[activeStage.tableclothStyle]}</span>
+            </div>
+
+            {/* Restaurant Naming + Launch CTA */}
+            <div className="stage-launch-bar">
+              <label className="stage-name-field">
+                <span>餐廳招牌名稱</span>
+                <input
+                  type="text"
+                  className="input-brass"
+                  style={{ maxWidth: 'none' }}
+                  maxLength={18}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="輸入餐廳名稱"
+                />
+              </label>
+
+              <button className="btn-brass stage-launch-btn" onClick={handleStart}>
+                <Play size={16} fill="#1c120b" /> 開始開店營業
+              </button>
+            </div>
           </div>
         </div>
       </div>

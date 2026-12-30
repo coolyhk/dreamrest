@@ -129,7 +129,7 @@ const BuildStatsPillInline: React.FC<{ warning: string | null }> = ({ warning })
       <span>面積 <strong className="tabular" style={{ color: '#f5dda4' }}>{totalTiles}格</strong></span>
       <span>座位 <strong className="tabular" style={{ color: '#f5dda4' }}>{s.decor.seats}席</strong></span>
       <span>爐口 <strong className="tabular" style={{ color: '#f5dda4' }}>{k.burnerSlots}</strong></span>
-      <span>廚速 <strong className="tabular" style={{ color: '#68d08f' }}>{Math.round(k.cookSpeedMult * 100)}%</strong></span>
+      <span>人氣 <strong className="tabular" style={{ color: '#f5d378' }}>+{k.totalPopularityBonus}</strong></span>
       <span>保鮮 <strong className="tabular" style={{ color: '#6ea8dc' }}>-{Math.round(k.spoilageReduction * 100)}%</strong></span>
       <span>清潔 <strong className="tabular" style={{ color: '#68d08f' }}>{s.decor.cleanliness}</strong></span>
       {warning && (

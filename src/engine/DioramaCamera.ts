@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ControlSettings } from '../sim/types';
 
 const QUARTER_ANGLES = [
   Math.PI * 0.25,  // 45 deg: classic Bistro-2 view
@@ -19,6 +20,15 @@ export class DioramaCamera {
   quarterTurn: 0 | 1 | 2 | 3 = 0;
   private azimuth = QUARTER_ANGLES[0];
   private targetAzimuth = QUARTER_ANGLES[0];
+  private showcaseMode = true;
+
+  private controls: ControlSettings = {
+    invertPanX: false,
+    invertPanY: false,
+    invertRotate: false,
+    panSensitivity: 1.0,
+    zoomSensitivity: 1.0,
+  };
 
   readonly forwardXZ = new THREE.Vector3();
   readonly rightXZ = new THREE.Vector3();
@@ -35,10 +45,23 @@ export class DioramaCamera {
     this.applyTransform();
   }
 
+  setControls(ctrl: ControlSettings): void {
+    this.controls = { ...ctrl };
+  }
+
+  setShowcaseMode(active: boolean): void {
+    if (this.showcaseMode === active) return;
+    this.showcaseMode = active;
+    if (!active) {
+      // Snap cleanly back to the selected quarter turn when entering gameplay!
+      this.targetAzimuth = QUARTER_ANGLES[this.quarterTurn];
+    }
+  }
+
   private computeIdealDistance(aspect: number): number {
     // On tall portrait mobile screens (e.g. iPhone ~0.46 aspect), pull camera back so the whole bistro fits nicely!
     if (aspect < 0.75) {
-      return THREE.MathUtils.clamp(22.5 / Math.max(0.45, aspect) * 0.78, 28.0, 42.0);
+      return THREE.MathUtils.clamp((22.5 / Math.max(0.45, aspect)) * 0.78, 28.0, 42.0);
     }
     if (aspect < 1.1) {
       return 29.0;
@@ -65,24 +88,54 @@ export class DioramaCamera {
   }
 
   rotateQuarter(delta: 1 | -1): void {
-    const next = (((this.quarterTurn + delta) % 4) + 4) % 4 as 0 | 1 | 2 | 3;
+    const next = ((((this.quarterTurn + delta) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
     this.setQuarterTurn(next);
   }
 
+  /** Smooth horizontal orbit (from right-click drag or 2-finger twist), respecting invertRotate! */
+  orbitByRadians(deltaRad: number): void {
+    const sign = this.controls.invertRotate ? -1 : 1;
+    this.targetAzimuth += deltaRad * sign;
+    this.syncNearestQuarter();
+  }
+
+  orbitByScreenDelta(dxPx: number): void {
+    const sign = this.controls.invertRotate ? -1 : 1;
+    // Swiping left (dxPx < 0) rotates left by default, or right when invertRotate is enabled
+    this.targetAzimuth += dxPx * 0.0068 * this.controls.panSensitivity * sign;
+    this.syncNearestQuarter();
+  }
+
+  private syncNearestQuarter(): void {
+    const norm = ((this.targetAzimuth % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    const nearest = (Math.floor(norm / (Math.PI * 0.5)) % 4) as 0 | 1 | 2 | 3;
+    if (nearest !== this.quarterTurn) {
+      this.quarterTurn = nearest;
+      this.onQuarterChange?.(nearest);
+    }
+  }
+
   zoom(deltaWheel: number): void {
-    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance + deltaWheel * 0.016, 11.5, 58.0);
+    this.desiredDistance = THREE.MathUtils.clamp(
+      this.desiredDistance + deltaWheel * 0.016 * this.controls.zoomSensitivity,
+      11.5,
+      58.0
+    );
   }
 
   zoomByPinchRatio(scaleDelta: number): void {
     // scaleDelta > 1 means fingers spreading apart (zoom IN -> decrease distance)
     if (scaleDelta <= 0.01) return;
-    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance / scaleDelta, 11.5, 58.0);
+    const adj = Math.pow(scaleDelta, this.controls.zoomSensitivity);
+    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance / adj, 11.5, 58.0);
   }
 
   panByScreenDelta(dxPx: number, dyPx: number): void {
-    const scale = this.distance * 0.0017;
-    this.desiredTarget.addScaledVector(this.rightXZ, -dxPx * scale);
-    this.desiredTarget.addScaledVector(this.forwardXZ, dyPx * scale);
+    const scale = this.distance * 0.0017 * this.controls.panSensitivity;
+    const signX = this.controls.invertPanX ? 1 : -1;
+    const signY = this.controls.invertPanY ? -1 : 1;
+    this.desiredTarget.addScaledVector(this.rightXZ, dxPx * scale * signX);
+    this.desiredTarget.addScaledVector(this.forwardXZ, dyPx * scale * signY);
     this.clampTarget();
   }
 
@@ -112,8 +165,12 @@ export class DioramaCamera {
   }
 
   update(dt: number, allowKeyboardPan = true): void {
-    if (allowKeyboardPan && this.keysDown.size > 0) {
-      const speed = 10.5 * dt;
+    if (this.showcaseMode) {
+      // Gentle scenic diorama sway while on the Main Menu!
+      this.targetAzimuth = QUARTER_ANGLES[0] + Math.sin(performance.now() * 0.00022) * 0.32;
+      this.desiredTarget.set(-0.3, 0.3, 0.5);
+    } else if (allowKeyboardPan && this.keysDown.size > 0) {
+      const speed = 10.5 * dt * this.controls.panSensitivity;
       if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) {
         this.desiredTarget.addScaledVector(this.forwardXZ, speed);
       }

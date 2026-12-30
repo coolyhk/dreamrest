@@ -881,6 +881,49 @@
   animation: modalPop 0.18s ease;
 }
 
+/* Live FPS Counter Pill */
+.fps-counter-pill {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 58;
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: rgba(16, 11, 8, 0.78);
+  border: 1px solid rgba(200, 155, 84, 0.35);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: #68d08f;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
+.fps-counter-pill[data-tone='mid'] {
+  color: #f5d378;
+}
+
+.fps-counter-pill[data-tone='low'] {
+  color: #f08276;
+}
+
+.fps-counter-pill.on-title {
+  top: max(12px, env(safe-area-inset-top));
+  bottom: auto;
+}
+
+@media (max-width: 680px) {
+  .fps-counter-pill:not(.on-title) {
+    bottom: auto;
+    top: calc(130px + env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+}
+
 /* Tablet & Compact Landscape (641px – 1140px, including iPhone Landscape 844×390) */
 @media (max-width: 1140px) {
   .top-status-bar {

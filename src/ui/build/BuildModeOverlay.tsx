@@ -45,7 +45,8 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
   const tabs: Array<{ id: BuildCategory; label: string }> = [
     { id: 'tables', label: '餐桌椅' },
     { id: 'kitchen', label: '廚房設備' },
-    { id: 'service', label: '收銀吧台' },
+    { id: 'service', label: '設施配件' },
+    { id: 'art', label: '名畫藝術' },
     { id: 'decor', label: '擺飾燈光' },
     { id: 'surfaces', label: '地板牆面' },
     { id: 'expand', label: '擴建地塊' },

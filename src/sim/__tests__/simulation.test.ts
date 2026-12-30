@@ -204,4 +204,31 @@ describe('Dream Bistro Simulation Core', () => {
     expect(omurice.remainingStock).toBeGreaterThan(0);
     expect(omurice.remainingStock).toBe(Math.round(20 * afterCaps.spoilageReduction));
   });
+
+  it('applies famous masterpiece painting popularity/VIP gallery set bonuses and Two Point accessories', () => {
+    const sim = new BistroSimulation('paris', 'Le Rêve', 'sandbox', false);
+    sim.unlockPlot('east_wing');
+    const before = calcKitchenCapabilities(sim.furniture);
+
+    expect(sim.placeFurniture('painting_starry_night', 15, 2, 0).ok).toBe(true);
+    expect(sim.placeFurniture('painting_mona_lisa', 17, 2, 0).ok).toBe(true);
+    expect(sim.placeFurniture('painting_great_wave', 15, 4, 0).ok).toBe(true);
+    expect(sim.placeFurniture('staff_coffee_machine', 18, 4, 0).ok).toBe(true);
+    expect(sim.placeFurniture('waiting_bench', 15, 6, 0).ok).toBe(true);
+    expect(sim.placeFurniture('trash_bin', 18, 6, 0).ok).toBe(true);
+    expect(sim.placeFurniture('dessert_vending', 15, 8, 0).ok).toBe(true);
+    expect(sim.placeFurniture('ac_tower', 17, 8, 0).ok).toBe(true);
+    expect(sim.placeFurniture('aquarium_display', 15, 10, 0).ok).toBe(true);
+
+    const after = calcKitchenCapabilities(sim.furniture);
+    expect(after.uniquePaintingCount).toBe(before.uniquePaintingCount + 3);
+    expect(after.artPopularityBonus).toBeGreaterThanOrEqual(39);
+    expect(after.artVipBoost).toBeGreaterThanOrEqual(0.25);
+    expect(after.staffRecoveryBonus).toBeGreaterThanOrEqual(0.45);
+    expect(after.queuePatienceSaveMult).toBeLessThanOrEqual(0.75);
+    expect(after.queueCapacityBonus).toBeGreaterThanOrEqual(1);
+    expect(after.dirtReduction).toBeGreaterThanOrEqual(0.2);
+    expect(after.vendingBonusPerParty).toBeGreaterThanOrEqual(95);
+    expect(after.totalPopularityBonus).toBeGreaterThanOrEqual(50);
+  });
 });

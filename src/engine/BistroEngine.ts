@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildDishSpriteBank, type DishSpriteBank } from '../art/sprites/dishSprites';
 import { buildCharacterAtlas, type CharacterAtlas, type SpriteDir, type SpritePose } from '../art/sprites/spriteAtlasBuilder';
 import { BistroSimulation } from '../sim/BistroSimulation';
@@ -15,7 +16,7 @@ import {
   tileToWorld,
   worldToTile,
 } from '../sim/gridMath';
-import type { FurnitureType, GraphicsSettings, PlotId, SelectedEntityInfo, SimEvent } from '../sim/types';
+import type { ControlSettings, FurnitureType, GraphicsSettings, PlotId, SelectedEntityInfo, SimEvent } from '../sim/types';
 import { DioramaCamera } from './DioramaCamera';
 import { LightingRig } from './LightingRig';
 import { ParticleSystem } from './ParticleSystem';
@@ -56,6 +57,7 @@ export interface EngineCallbacks {
   onQuarterChange: (turn: 0 | 1 | 2 | 3) => void;
   onOverlayFrame: (bubbles: ProjectedBubbleData[], popups: WorldPopupEvent[]) => void;
   onTickSnapshot: () => void;
+  onFpsUpdate?: (fps: number, frameMs: number) => void;
 }
 
 interface BillboardSlot {
@@ -116,6 +118,7 @@ export class BistroEngine {
   private readonly charAtlas: CharacterAtlas;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly envRT: THREE.WebGLRenderTarget | null = null;
   private readonly camRig: DioramaCamera;
   private readonly lighting: LightingRig;
   private readonly post: PostProcessingPipeline;
@@ -166,18 +169,22 @@ export class BistroEngine {
   private elapsed = 0;
   private snapshotAccum = 0;
   private softwareRenderAccum = 0;
+  private fpsFrameCount = 0;
+  private fpsTimeAccum = 0;
   private readonly isSoftwareRenderer: boolean;
   private disposed = false;
 
-  // Multi-touch & mouse pan/pinch tracking
+  // Multi-touch & mouse pan/pinch/twist-orbit tracking
   private activePointers = new Map<number, { x: number; y: number }>();
   private primaryPointerId: number | null = null;
+  private primaryPointerButton = 0;
   private pointerDownX = 0;
   private pointerDownY = 0;
   private lastSingleX = 0;
   private lastSingleY = 0;
   private pointerDragged = false;
   private lastPinchDist = 0;
+  private lastPinchAngle = 0;
   private lastPinchMidX = 0;
   private lastPinchMidY = 0;
 
@@ -189,6 +196,7 @@ export class BistroEngine {
     container: HTMLElement,
     sim: BistroSimulation,
     initialGraphics: GraphicsSettings,
+    initialControls: ControlSettings,
     callbacks: EngineCallbacks
   ) {
     this.container = container;
@@ -207,7 +215,8 @@ export class BistroEngine {
     const isSoftware = /swiftshader|llvmpipe|software|subzero/i.test(`${unmasked} ${stdRenderer}`);
     this.isSoftwareRenderer = isSoftware;
 
-    this.renderer.setPixelRatio(isSoftware ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+    const initialPr = this.computeEffectivePixelRatio(initialGraphics.resolutionScale);
+    this.renderer.setPixelRatio(initialPr);
     this.renderer.setSize(w, h);
     this.renderer.domElement.style.touchAction = 'none';
     this.renderer.shadowMap.enabled = true;
@@ -216,10 +225,32 @@ export class BistroEngine {
     this.renderer.toneMappingExposure = 1.08;
     container.appendChild(this.renderer.domElement);
 
+    // Subtle realistic PBR environment reflections (RoomEnvironment IBL!)
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const roomEnv = new RoomEnvironment();
+      this.envRT = pmrem.fromScene(roomEnv, 0.04);
+      roomEnv.dispose();
+      pmrem.dispose();
+      this.scene.environment = initialGraphics.realisticMaterials ? this.envRT.texture : null;
+      this.scene.environmentIntensity = 0.24;
+    } catch {
+      this.envRT = null;
+    }
+
     this.camRig = new DioramaCamera(w / h, (turn) => callbacks.onQuarterChange(turn));
+    this.camRig.setControls(initialControls);
     this.lighting = new LightingRig(this.scene);
-    if (isSoftware) this.lighting.setShadowQuality('medium');
-    this.post = new PostProcessingPipeline(this.renderer, this.scene, this.camRig.camera, w, h);
+    this.applyShadowQuality(initialGraphics.shadowQuality);
+    this.post = new PostProcessingPipeline(
+      this.renderer,
+      this.scene,
+      this.camRig.camera,
+      w,
+      h,
+      initialGraphics.antialiasMode,
+      initialPr
+    );
 
     this.diorama = new DioramaBuilder();
     this.scene.add(this.diorama.root);
@@ -330,14 +361,50 @@ export class BistroEngine {
     return this.dishBank.dataUrls[dishId];
   }
 
+  private computeEffectivePixelRatio(resolutionScale: number): number {
+    const baseDpr = this.isSoftwareRenderer ? 1.0 : Math.min(window.devicePixelRatio || 1, 2.0);
+    const maxCap = this.isSoftwareRenderer ? 1.5 : 3.0;
+    return THREE.MathUtils.clamp(baseDpr * resolutionScale, 0.5, maxCap);
+  }
+
+  private applyShadowQuality(q: GraphicsSettings['shadowQuality']): void {
+    const effective = this.isSoftwareRenderer && (q === 'high' || q === 'ultra') ? 'medium' : q;
+    this.lighting.setShadowQuality(effective);
+  }
+
   setGraphicsSettings(settings: GraphicsSettings): void {
+    const prevScale = this.graphics.resolutionScale;
+    const prevAa = this.graphics.antialiasMode;
     this.graphics = { ...settings };
-    const effectiveShadow =
-      this.isSoftwareRenderer && settings.shadowQuality === 'high' ? 'medium' : settings.shadowQuality;
-    this.lighting.setShadowQuality(effectiveShadow);
+
+    this.applyShadowQuality(settings.shadowQuality);
+
+    if (this.envRT) {
+      this.scene.environment = settings.realisticMaterials ? this.envRT.texture : null;
+      this.scene.environmentIntensity = settings.realisticMaterials ? 0.24 : 0;
+    }
+
+    if (Math.abs(settings.resolutionScale - prevScale) > 0.005) {
+      const pr = this.computeEffectivePixelRatio(settings.resolutionScale);
+      this.renderer.setPixelRatio(pr);
+      this.post.setPixelRatio(pr);
+    }
+
+    if (settings.antialiasMode !== prevAa) {
+      this.post.setAntialiasMode(settings.antialiasMode);
+    }
+
     if (this.camRig.quarterTurn !== settings.cameraQuarterTurn) {
       this.camRig.setQuarterTurn(settings.cameraQuarterTurn);
     }
+  }
+
+  setControlSettings(controls: ControlSettings): void {
+    this.camRig.setControls(controls);
+  }
+
+  setTitleShowcaseMode(active: boolean): void {
+    this.camRig.setShowcaseMode(active);
   }
 
   rotateCamera(delta: 1 | -1): void {
@@ -757,7 +824,18 @@ export class BistroEngine {
       this.post.render(this.scene, this.camRig.camera);
     }
 
-    // 5. Throttled HUD snapshot push (~5 Hz)
+    // 5. Real-time FPS telemetry (~2.5 Hz)
+    this.fpsFrameCount += 1;
+    this.fpsTimeAccum += dt;
+    if (this.fpsTimeAccum >= 0.4) {
+      const fps = Math.round(this.fpsFrameCount / this.fpsTimeAccum);
+      const frameMs = Number(((this.fpsTimeAccum / this.fpsFrameCount) * 1000).toFixed(1));
+      this.fpsFrameCount = 0;
+      this.fpsTimeAccum = 0;
+      this.callbacks.onFpsUpdate?.(fps, frameMs);
+    }
+
+    // 6. Throttled HUD snapshot push (~5 Hz)
     this.snapshotAccum += dt;
     if (this.snapshotAccum >= 0.2) {
       this.snapshotAccum = 0;
@@ -864,6 +942,7 @@ export class BistroEngine {
 
     if (this.activePointers.size === 1) {
       this.primaryPointerId = ev.pointerId;
+      this.primaryPointerButton = ev.pointerType === 'mouse' ? ev.button : 0;
       this.pointerDownX = ev.clientX;
       this.pointerDownY = ev.clientY;
       this.lastSingleX = ev.clientX;
@@ -874,6 +953,7 @@ export class BistroEngine {
       this.pointerDragged = true;
       const pts = Array.from(this.activePointers.values());
       this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      this.lastPinchAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
       this.lastPinchMidX = (pts[0].x + pts[1].x) * 0.5;
       this.lastPinchMidY = (pts[0].y + pts[1].y) * 0.5;
     }
@@ -886,13 +966,22 @@ export class BistroEngine {
     if (this.activePointers.size >= 2) {
       const pts = Array.from(this.activePointers.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
       const midX = (pts[0].x + pts[1].x) * 0.5;
       const midY = (pts[0].y + pts[1].y) * 0.5;
       if (this.lastPinchDist > 6 && dist > 6) {
         this.camRig.zoomByPinchRatio(dist / this.lastPinchDist);
       }
+      // Two-finger twist rotates camera smoothly (respecting ControlSettings.invertRotate!)
+      let dAng = angle - this.lastPinchAngle;
+      while (dAng > Math.PI) dAng -= Math.PI * 2;
+      while (dAng < -Math.PI) dAng += Math.PI * 2;
+      if (Math.abs(dAng) > 0.008 && Math.abs(dAng) < 0.6) {
+        this.camRig.orbitByRadians(dAng);
+      }
       this.camRig.panByScreenDelta(midX - this.lastPinchMidX, midY - this.lastPinchMidY);
       this.lastPinchDist = dist;
+      this.lastPinchAngle = angle;
       this.lastPinchMidX = midX;
       this.lastPinchMidY = midY;
       return;
@@ -906,7 +995,14 @@ export class BistroEngine {
         }
       }
       if (this.pointerDragged) {
-        this.camRig.panByScreenDelta(ev.clientX - this.lastSingleX, ev.clientY - this.lastSingleY);
+        const dx = ev.clientX - this.lastSingleX;
+        const dy = ev.clientY - this.lastSingleY;
+        if (this.primaryPointerButton === 2) {
+          // Right-mouse drag orbits camera horizontally!
+          this.camRig.orbitByScreenDelta(dx);
+        } else {
+          this.camRig.panByScreenDelta(dx, dy);
+        }
       }
       this.lastSingleX = ev.clientX;
       this.lastSingleY = ev.clientY;
@@ -1018,6 +1114,7 @@ export class BistroEngine {
     this.furnFactory.dispose();
     this.particles.dispose();
     this.post.dispose();
+    this.envRT?.dispose();
     this.renderer.dispose();
     if (dom.parentNode === this.container) {
       this.container.removeChild(dom);

@@ -1,4 +1,4 @@
-import { PORTION_LEVEL_META, QUALITY_TIER_META } from './catalogs';
+import { FURNITURE_BY_TYPE, PORTION_LEVEL_META, QUALITY_TIER_META } from './catalogs';
 import type {
   CustomerArchetype,
   DecorMetrics,
@@ -15,6 +15,16 @@ export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
+const PAINTING_TYPES = new Set([
+  'painting_easel',
+  'painting_starry_night',
+  'painting_mona_lisa',
+  'painting_pearl_earring',
+  'painting_water_lilies',
+  'painting_great_wave',
+  'painting_sunflowers',
+]);
+
 export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCapabilities {
   let burnerSlots = 0;
   let ovenCount = 0;
@@ -26,6 +36,17 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
   let passCount = 0;
   let registerCount = 0;
 
+  let paintingCount = 0;
+  const uniquePaintings = new Set<string>();
+  let rawArtPop = 0;
+  let coffeeMachineCount = 0;
+  let waitingBenchCount = 0;
+  let trashBinCount = 0;
+  let acTowerCount = 0;
+  let vendingCount = 0;
+  let aquariumCount = 0;
+  let jukeboxCount = 0;
+
   for (const f of furniture) {
     burnerSlots += f.burnerSlots;
     if (f.type === 'kitchen_oven') ovenCount += 1;
@@ -36,7 +57,38 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
     else if (f.type === 'wine_bar') barCount += 1;
     else if (f.type === 'kitchen_pass') passCount += 1;
     else if (f.type === 'register') registerCount += 1;
+    else if (PAINTING_TYPES.has(f.type)) {
+      paintingCount += 1;
+      const isNew = !uniquePaintings.has(f.type);
+      uniquePaintings.add(f.type);
+      const basePop = FURNITURE_BY_TYPE[f.type]?.popularityBonus ?? 5;
+      // Full bonus for unique masterpiece, 35% for duplicates
+      rawArtPop += isNew ? basePop : Math.round(basePop * 0.35);
+    } else if (f.type === 'staff_coffee_machine') coffeeMachineCount += 1;
+    else if (f.type === 'waiting_bench') waitingBenchCount += 1;
+    else if (f.type === 'trash_bin') trashBinCount += 1;
+    else if (f.type === 'ac_tower') acTowerCount += 1;
+    else if (f.type === 'dessert_vending') vendingCount += 1;
+    else if (f.type === 'aquarium_display') aquariumCount += 1;
+    else if (f.type === 'jukebox') jukeboxCount += 1;
   }
+
+  const uniquePaintingCount = uniquePaintings.size;
+  // Gallery set bonus: collecting 2+ different masterpieces grants extra prestige popularity!
+  const gallerySetBonus = uniquePaintingCount >= 2 ? (uniquePaintingCount - 1) * 3 : 0;
+  const artPopularityBonus = Math.min(50, rawArtPop + gallerySetBonus);
+  const artVipBoost = Math.min(0.38, uniquePaintingCount * 0.06 + (uniquePaintings.has('painting_mona_lisa') ? 0.08 : 0));
+
+  const otherPop =
+    Math.min(18, aquariumCount * 10) +
+    Math.min(10, jukeboxCount * 5) +
+    Math.min(6, vendingCount * 3);
+  const totalPopularityBonus = Math.min(65, artPopularityBonus + otherPop);
+
+  const patienceSaveMult = Math.max(
+    0.58,
+    1 - barCount * 0.18 - aquariumCount * 0.12 - jukeboxCount * 0.08 - vendingCount * 0.05
+  );
 
   return {
     burnerSlots,
@@ -49,19 +101,35 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
     sinkCount,
     dishwasherCount,
     busSpeedMult: Math.min(2.2, 1 + sinkCount * 0.3 + dishwasherCount * 0.45),
-    dirtReduction: Math.min(0.65, sinkCount * 0.25 + dishwasherCount * 0.4),
-    hygieneBonus: Math.min(28, sinkCount * 10 + dishwasherCount * 18),
+    dirtReduction: Math.min(0.75, sinkCount * 0.25 + dishwasherCount * 0.4 + trashBinCount * 0.2),
+    hygieneBonus: Math.min(36, sinkCount * 10 + dishwasherCount * 18 + trashBinCount * 8),
     prepTableCount,
     cookSpeedMult: Math.min(1.35, 1 + prepTableCount * 0.15),
-    staminaSaveMult: Math.max(0.7, 1 - prepTableCount * 0.12),
+    staminaSaveMult: Math.max(0.55, 1 - prepTableCount * 0.12 - coffeeMachineCount * 0.15 - acTowerCount * 0.06),
     barCount,
     drinkOrderBonus: Math.min(0.32, barCount * 0.18),
-    tipMult: Math.min(1.35, 1 + barCount * 0.15),
-    patienceSaveMult: Math.max(0.72, 1 - barCount * 0.18),
+    tipMult: Math.min(1.45, 1 + barCount * 0.15 + Math.min(0.12, uniquePaintingCount * 0.025)),
+    patienceSaveMult,
     passCount,
     passHoldBonusMins: passCount > 1 ? Math.min(16, (passCount - 1) * 8) : 0,
     registerCount,
     checkoutSpeedMult: registerCount > 1 ? Math.min(1.6, 1 + (registerCount - 1) * 0.25) : 1.0,
+    paintingCount,
+    uniquePaintingCount,
+    artPopularityBonus,
+    artVipBoost,
+    coffeeMachineCount,
+    staffRecoveryBonus: Math.min(0.9, coffeeMachineCount * 0.45),
+    waitingBenchCount,
+    queuePatienceSaveMult: Math.max(0.55, 1 - waitingBenchCount * 0.25),
+    queueCapacityBonus: Math.min(3, waitingBenchCount),
+    trashBinCount,
+    acTowerCount,
+    vendingCount,
+    vendingBonusPerParty: Math.min(190, vendingCount * 95),
+    aquariumCount,
+    jukeboxCount,
+    totalPopularityBonus,
   };
 }
 
@@ -134,7 +202,7 @@ export function calcDecorMetrics(
         ? { lux: 6, trend: 4, atmo: 5 }
         : { lux: 0, trend: 5, atmo: 2 };
 
-  const acBonus = ops.acTemp === 'COMFORT' ? 8 : ops.acTemp === 'NORMAL' ? 2 : -12;
+  const acBonus = (ops.acTemp === 'COMFORT' ? 8 : ops.acTemp === 'NORMAL' ? 2 : -12) + Math.min(14, kitchen.acTowerCount * 6);
   const bgmBonus = ops.bgmStyle === 'AUTO' ? 6 : 4;
 
   const luxury = clamp(
@@ -168,6 +236,8 @@ export interface EntryEvalContext {
   fame: number;
   avgCustomerRating: number;
   adEntryBonus: number;
+  popularityBonus?: number;
+  queueCapacityBonus?: number;
   decor: DecorMetrics;
   weightedMenuPrice: number;
   menuVarietyCount: number;
@@ -181,7 +251,8 @@ export function calcEntryProbability(archetype: CustomerArchetype, ctx: EntryEva
   if (!ctx.acceptingGuests || ctx.minutesUntilClose < 18) return 0;
   if (ctx.menuVarietyCount === 0) return 0;
 
-  const fameFactor = 0.2 + 0.26 * (ctx.fame / 100) + 0.04 * ctx.starRating;
+  const effFame = clamp(ctx.fame + (ctx.popularityBonus ?? 0) * 0.85, 0, 120);
+  const fameFactor = 0.2 + 0.26 * (effFame / 100) + 0.04 * ctx.starRating;
   const ratingMod = clamp((ctx.avgCustomerRating - 180) / 260, -0.22, 0.38);
 
   // Authentic Bistro mechanic: Luxury fit band (+/- 18), too fancy intimidates students!
@@ -204,19 +275,21 @@ export function calcEntryProbability(archetype: CustomerArchetype, ctx: EntryEva
       : 0.45 + 0.55 * (ctx.decor.cleanliness / 50);
 
   let seatMult = 1.0;
+  const maxQueueTol = archetype.maxQueueTolerance + (ctx.queueCapacityBonus ?? 0);
   if (!ctx.hasCompatibleSeat) {
-    if (ctx.waitQueueLength >= archetype.maxQueueTolerance) return 0;
-    seatMult = Math.max(0.2, 0.7 - 0.18 * ctx.waitQueueLength);
+    if (ctx.waitQueueLength >= maxQueueTol) return 0;
+    seatMult = Math.max(0.22, 0.72 - 0.16 * ctx.waitQueueLength);
   }
 
+  const popEntryBoost = Math.min(0.18, (ctx.popularityBonus ?? 0) * 0.003);
   const raw =
-    (fameFactor * (1 + ratingMod) + ctx.adEntryBonus) *
+    (fameFactor * (1 + ratingMod) + ctx.adEntryBonus + popEntryBoost) *
     decorMult *
     priceMult *
     varietyMult *
     cleanMult *
     seatMult;
-  return clamp(raw, 0.04, 0.9);
+  return clamp(raw, 0.04, 0.94);
 }
 
 export function calcDishTasteScore(

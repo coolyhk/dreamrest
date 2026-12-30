@@ -13,7 +13,9 @@ import {
 } from '../sim/gridMath';
 import { listSaveMetas } from '../sim/saveStorage';
 import type {
+  ControlSettings,
   FurnitureType,
+  GraphicsPreset,
   GraphicsSettings,
   HudSnapshot,
   PlotId,
@@ -31,7 +33,105 @@ export type ActivePanel =
   | 'settings';
 
 export type TickerState = 'compact' | 'expanded' | 'minimized';
-export type BuildCategory = 'tables' | 'kitchen' | 'service' | 'decor' | 'surfaces' | 'expand';
+export type BuildCategory = 'tables' | 'kitchen' | 'service' | 'art' | 'decor' | 'surfaces' | 'expand';
+
+const PREFS_KEY = 'dreamrest_prefs_v2';
+
+export const DEFAULT_GRAPHICS: GraphicsSettings = {
+  qualityPreset: 'high',
+  resolutionScale: 1.0,
+  antialiasMode: 'msaa',
+  realisticMaterials: true,
+  showFps: true,
+  tiltShiftEnabled: true,
+  tiltShiftStrength: 0.62,
+  bloomEnabled: true,
+  bloomIntensity: 0.62,
+  shadowQuality: 'high',
+  colorGrade: 'classic_warm',
+  cameraQuarterTurn: 0,
+};
+
+export const DEFAULT_CONTROLS: ControlSettings = {
+  invertPanX: false,
+  invertPanY: false,
+  invertRotate: false,
+  panSensitivity: 1.0,
+  zoomSensitivity: 1.0,
+};
+
+export const GRAPHICS_PRESET_PATCH: Record<GraphicsPreset, Partial<GraphicsSettings>> = {
+  low: {
+    qualityPreset: 'low',
+    resolutionScale: 0.75,
+    antialiasMode: 'off',
+    realisticMaterials: false,
+    shadowQuality: 'low',
+    bloomEnabled: false,
+    tiltShiftEnabled: false,
+  },
+  medium: {
+    qualityPreset: 'medium',
+    resolutionScale: 1.0,
+    antialiasMode: 'fxaa',
+    realisticMaterials: true,
+    shadowQuality: 'medium',
+    bloomEnabled: true,
+    bloomIntensity: 0.5,
+    tiltShiftEnabled: false,
+  },
+  high: {
+    qualityPreset: 'high',
+    resolutionScale: 1.25,
+    antialiasMode: 'msaa',
+    realisticMaterials: true,
+    shadowQuality: 'high',
+    bloomEnabled: true,
+    bloomIntensity: 0.62,
+    tiltShiftEnabled: true,
+    tiltShiftStrength: 0.62,
+  },
+  ultra: {
+    qualityPreset: 'ultra',
+    resolutionScale: 1.5,
+    antialiasMode: 'msaa_smaa',
+    realisticMaterials: true,
+    shadowQuality: 'ultra',
+    bloomEnabled: true,
+    bloomIntensity: 0.68,
+    tiltShiftEnabled: true,
+    tiltShiftStrength: 0.68,
+  },
+};
+
+function loadSavedPrefs(): { graphics: GraphicsSettings; controls: ControlSettings } {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(PREFS_KEY) : null;
+    if (!raw) return { graphics: { ...DEFAULT_GRAPHICS }, controls: { ...DEFAULT_CONTROLS } };
+    const parsed = JSON.parse(raw) as {
+      graphics?: Partial<GraphicsSettings>;
+      controls?: Partial<ControlSettings>;
+    };
+    return {
+      graphics: { ...DEFAULT_GRAPHICS, ...(parsed.graphics ?? {}) },
+      controls: { ...DEFAULT_CONTROLS, ...(parsed.controls ?? {}) },
+    };
+  } catch {
+    return { graphics: { ...DEFAULT_GRAPHICS }, controls: { ...DEFAULT_CONTROLS } };
+  }
+}
+
+function persistPrefs(graphics: GraphicsSettings, controls: ControlSettings): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify({ graphics, controls }));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const initialPrefs = loadSavedPrefs();
 
 // Singleton live simulation instance (kept completely outside React state for 60 FPS!)
 export const simInstance = new BistroSimulation('newyork', 'Paradise', 'standard', true);
@@ -89,6 +189,7 @@ interface GameStore {
   tickerState: TickerState;
   isFullscreenUi: boolean;
   graphics: GraphicsSettings;
+  controls: ControlSettings;
   audio: AudioSettings;
   saveMetas: Record<string, SaveSlotMeta | null>;
   dishDataUrls: Record<string, string>;
@@ -113,6 +214,9 @@ interface GameStore {
   setTickerState: (st: TickerState) => void;
   setFullscreenUi: (on: boolean) => void;
   updateGraphics: (patch: Partial<GraphicsSettings>) => void;
+  applyGraphicsPreset: (preset: GraphicsPreset) => void;
+  updateControls: (patch: Partial<ControlSettings>) => void;
+  resetControls: () => void;
   updateAudio: (patch: Partial<AudioSettings>) => void;
   refreshSaves: () => void;
   setDishDataUrls: (urls: Record<string, string>) => void;
@@ -136,15 +240,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   selectedEntity: null,
   tickerState: 'compact',
   isFullscreenUi: false,
-  graphics: {
-    tiltShiftEnabled: true,
-    tiltShiftStrength: 0.65,
-    bloomEnabled: true,
-    bloomIntensity: 0.62,
-    shadowQuality: 'high',
-    colorGrade: 'classic_warm',
-    cameraQuarterTurn: 0,
-  },
+  graphics: initialPrefs.graphics,
+  controls: initialPrefs.controls,
   audio: audioEngine.getSettings(),
   saveMetas: listSaveMetas(),
   dishDataUrls: {},
@@ -371,7 +468,37 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   updateGraphics: (patch) => {
-    set((s) => ({ graphics: { ...s.graphics, ...patch } }));
+    set((s) => {
+      const next = { ...s.graphics, ...patch };
+      persistPrefs(next, s.controls);
+      return { graphics: next };
+    });
+  },
+
+  applyGraphicsPreset: (preset) => {
+    audioEngine.playSfx('ui_click');
+    set((s) => {
+      const next = { ...s.graphics, ...GRAPHICS_PRESET_PATCH[preset] };
+      persistPrefs(next, s.controls);
+      return { graphics: next };
+    });
+  },
+
+  updateControls: (patch) => {
+    set((s) => {
+      const next = { ...s.controls, ...patch };
+      persistPrefs(s.graphics, next);
+      return { controls: next };
+    });
+  },
+
+  resetControls: () => {
+    audioEngine.playSfx('ui_click');
+    set((s) => {
+      const next = { ...DEFAULT_CONTROLS };
+      persistPrefs(s.graphics, next);
+      return { controls: next };
+    });
   },
 
   updateAudio: (patch) => {

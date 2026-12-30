@@ -164,6 +164,17 @@ export const EntityInspectorCard: React.FC = () => {
   else if (f.type === 'kitchen_pass') effectLines.push(`🛎 出餐保溫樞紐（全店 ${k.passCount} 座${k.passHoldBonusMins > 0 ? ` · 保溫延長 +${k.passHoldBonusMins} 分` : ''}）`);
   else if (f.type === 'register') effectLines.push(`💳 結帳收銀機（全店 ${k.registerCount} 台 · 結帳速度 ${Math.round(k.checkoutSpeedMult * 100)}%）`);
   else if (f.type === 'table_luxury') effectLines.push(`👑 貴賓包廂座：座客小費 +20% · 候餐耐心消耗 -15%`);
+  else if (f.type.startsWith('painting_')) {
+    effectLines.push(
+      `🎨 名畫藝廊（已收藏 ${k.uniquePaintingCount} 幅不重複名作）：全店人氣 +${k.artPopularityBonus} · VIP 出現率 +${Math.round(k.artVipBoost * 100)}%`
+    );
+  } else if (f.type === 'staff_coffee_machine') effectLines.push(`☕ 員工續命咖啡機：待機體力回充 +${Math.round(k.staffRecoveryBonus * 100)}% · 疲勞消耗 -15%`);
+  else if (f.type === 'waiting_bench') effectLines.push(`🛋 候位舒適長椅：排隊耐心消耗 -${Math.round((1 - k.queuePatienceSaveMult) * 100)}% · 排隊上限 +${k.queueCapacityBonus} 組`);
+  else if (f.type === 'trash_bin') effectLines.push(`🗑 感應衛生垃圾桶：髒污累積總減免 -${Math.round(k.dirtReduction * 100)}% · 衛生 +8`);
+  else if (f.type === 'dessert_vending') effectLines.push(`🧁 甜點販賣展示櫃：客人結帳順手加購 +$${k.vendingBonusPerParty}/組 · 人氣 +3`);
+  else if (f.type === 'ac_tower') effectLines.push(`❄️ 恆溫直立空調：全店室內氣氛加成 +${Math.min(14, k.acTowerCount * 6)} · 減緩員工疲勞`);
+  else if (f.type === 'aquarium_display') effectLines.push(`🐠 夢幻珊瑚水族箱：餐廳人氣 +10 · 全場候餐耐心消耗 -12%`);
+  else if (f.type === 'jukebox') effectLines.push(`🎵 復古點唱機：流行度 +18 · 餐廳人氣 +5 · 解悶減緩焦躁`);
 
   return (
     <div className="bistro-hud-panel inspector-card">

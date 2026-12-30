@@ -540,6 +540,7 @@ export class BistroSimulation {
       this.spawnTimer -= dtSimSec;
       if (this.spawnTimer <= 0) {
         const scenario = this.getScenario();
+        const kitchenPop = calcKitchenCapabilities(this.furniture);
         const hr = Math.floor(this.clockMinutes / 60);
         const hMult = HOURLY_TRAFFIC_CURVE[hr] ?? 0.6;
         const isWeekend = this.weekday >= 5;
@@ -549,14 +550,20 @@ export class BistroSimulation {
           const def = MARKETING_CAMPAIGNS.find((m) => m.id === c.id);
           return acc * (def?.trafficMult ?? 1);
         }, 1);
-        const partiesPerRealSec = (scenario.baseFootTraffic * hMult * dayMult * weatherMult * adTrafficMult) / 140;
-        const nextDelay = clamp(1.0 / Math.max(0.18, partiesPerRealSec) * (0.7 + this.rng() * 0.6), 1.4, 5.5);
+        const popTrafficMult = 1 + kitchenPop.totalPopularityBonus * 0.008;
+        const partiesPerRealSec =
+          (scenario.baseFootTraffic * hMult * dayMult * weatherMult * adTrafficMult * popTrafficMult) / 140;
+        const nextDelay = clamp((1.0 / Math.max(0.18, partiesPerRealSec)) * (0.7 + this.rng() * 0.6), 1.2, 5.5);
         this.spawnTimer = nextDelay;
 
         const streetCount = this.customers.filter((p) => p.state === 'PASS_BY').length;
         if (streetCount < 8 && this.customers.length < 24) {
-          const vipBoost = this.activeCampaigns.reduce((a, c) => a + (MARKETING_CAMPAIGNS.find((m) => m.id === c.id)?.vipBoost ?? 0), 0);
-          const spawnVip = this.vipCooldownDays <= 0 && this.rng() < 0.03 + vipBoost * 0.05;
+          const vipBoost =
+            this.activeCampaigns.reduce(
+              (a, c) => a + (MARKETING_CAMPAIGNS.find((m) => m.id === c.id)?.vipBoost ?? 0),
+              0
+            ) + kitchenPop.artVipBoost;
+          const spawnVip = this.vipCooldownDays <= 0 && this.rng() < 0.03 + vipBoost * 0.06;
           const party = this.createParty(spawnVip);
           if (spawnVip) this.vipCooldownDays = 4;
           this.customers.push(party);
@@ -573,14 +580,18 @@ export class BistroSimulation {
     this.tickWaiters(dtSimSec, dSimMin, blocked, congestion);
     this.tickKitchenPass(dSimMin);
 
-    // Light ambient dust & stamina drain (Prep Tables reduce chef fatigue!)
+    // Light ambient dust & stamina drain (Prep Tables, AC Towers & Staff Coffee Machine reduce fatigue & recover stamina!)
     const staffDrainRate = (this.operations.closeHour - this.operations.openHour > 11 ? 1.35 : 1.0) * (dSimMin / 60);
     for (const s of this.staff) {
       if (!s.hired) continue;
       const busy = s.state !== 'IDLE';
-      const roleSave = s.role === 'chef' ? kitchen.staminaSaveMult : 1.0;
-      const drain = (7.2 - 3.2 * (s.stats.endurance / 100)) * (busy ? 1.25 : 0.55) * staffDrainRate * roleSave;
-      s.stamina = clamp(s.stamina - drain, 5, 100);
+      const roleSave = s.role === 'chef' ? kitchen.staminaSaveMult : Math.max(0.7, 1 - kitchen.coffeeMachineCount * 0.15 - kitchen.acTowerCount * 0.06);
+      if (!busy && kitchen.staffRecoveryBonus > 0) {
+        s.stamina = clamp(s.stamina + 4.5 * kitchen.staffRecoveryBonus * (dSimMin / 60), 5, 100);
+      } else {
+        const drain = (7.2 - 3.2 * (s.stats.endurance / 100)) * (busy ? 1.25 : 0.55) * staffDrainRate * roleSave;
+        s.stamina = clamp(s.stamina - drain, 5, 100);
+      }
     }
 
     // Prune departed parties
@@ -736,6 +747,7 @@ export class BistroSimulation {
   ): void {
     const walkSpeed = 1.95 * dtSimSec;
     const decor = calcDecorMetrics(this.furniture, this.surfaces, this.operations, this.floorDirt, this.restroomDirt);
+    const kitchenCaps = calcKitchenCapabilities(this.furniture);
     const mains = this.getInStockMainDishes();
     const weightedPrice =
       mains.length > 0 ? mains.reduce((s, d) => s + d.price, 0) / mains.length : 250;
@@ -768,6 +780,8 @@ export class BistroSimulation {
                     fame: this.fame,
                     avgCustomerRating: this.getAverageEvaluation(),
                     adEntryBonus,
+                    popularityBonus: kitchenCaps.totalPopularityBonus,
+                    queueCapacityBonus: kitchenCaps.queueCapacityBonus,
                     decor,
                     weightedMenuPrice: weightedPrice,
                     menuVarietyCount: mains.length,
@@ -988,7 +1002,9 @@ export class BistroSimulation {
       ? this.furniture.find((f) => f.id === party.assignedTableId)
       : undefined;
     const luxSave = seatedTable?.type === 'table_luxury' ? 0.85 : 1.0;
-    const effectiveAmount = amount * kitchen.patienceSaveMult * luxSave;
+    const isQueueing = party.state === 'WAIT_FOR_HOST' || party.state === 'WAIT_AT_REGISTER';
+    const queueSave = isQueueing ? kitchen.queuePatienceSaveMult : 1.0;
+    const effectiveAmount = amount * kitchen.patienceSaveMult * luxSave * queueSave;
 
     const prevRatio = party.patience / party.maxPatience;
     party.patience = Math.max(0, party.patience - effectiveAmount);
@@ -1105,19 +1121,29 @@ export class BistroSimulation {
     const bill = Math.max(party.billTotal, party.size * 120);
     const baseTip = evalScore >= 245 ? Math.round(bill * (0.04 + (evalScore - 245) / 1350)) : 0;
     const tip = Math.round(baseTip * kitchen.tipMult);
-    const totalPaid = bill + tip;
+    const vendingBonus =
+      kitchen.vendingBonusPerParty > 0 && this.rng() < 0.65
+        ? Math.round(kitchen.vendingBonusPerParty * (0.8 + party.size * 0.15))
+        : 0;
+    const totalPaid = bill + tip + vendingBonus;
 
     this.cash += totalPaid;
     this.todayGuests += party.size;
     this.cumulativeGuests += party.size;
     this.todayTips += tip;
+    if (vendingBonus > 0) this.todayFoodSales += vendingBonus;
     this.todayEvals.push(evalScore);
     this.evalHistory.push(evalScore);
     if (this.evalHistory.length > 60) this.evalHistory.shift();
 
     const dirtMult = 1 - kitchen.dirtReduction;
     this.floorDirt = clamp(this.floorDirt + party.size * (this.weather === 'RAIN' ? 0.55 : 0.36) * dirtMult, 0, 100);
-    this.fame = clamp(this.fame + (evalScore >= 240 ? 0.35 : evalScore < 170 ? -0.35 : 0.08) * arch.ratingWeight, 0, 100);
+    const artFameBonus = kitchen.artPopularityBonus * 0.008;
+    this.fame = clamp(
+      this.fame + ((evalScore >= 240 ? 0.35 : evalScore < 170 ? -0.35 : 0.08) + artFameBonus) * arch.ratingWeight,
+      0,
+      100
+    );
 
     // VIP Critic review!
     if (party.isVip) {
@@ -1136,8 +1162,13 @@ export class BistroSimulation {
       type: 'floating_popup',
       x: party.x,
       z: party.z,
-      text: tip > 0 ? `+$${totalPaid} (含小費$${tip})` : `+$${totalPaid}`,
-      tone: tip > 0 ? 'emerald' : 'gold',
+      text:
+        vendingBonus > 0
+          ? `+$${totalPaid} (甜點+$${vendingBonus})`
+          : tip > 0
+            ? `+$${totalPaid} (含小費$${tip})`
+            : `+$${totalPaid}`,
+      tone: tip > 0 || vendingBonus > 0 ? 'emerald' : 'gold',
     });
 
     party.reaction = evalScore >= 245 ? 'star' : 'heart';

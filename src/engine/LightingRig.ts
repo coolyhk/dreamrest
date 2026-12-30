@@ -149,13 +149,13 @@ export class LightingRig {
     }
   }
 
-  setShadowQuality(q: 'low' | 'medium' | 'high'): void {
+  setShadowQuality(q: 'low' | 'medium' | 'high' | 'ultra'): void {
     if (q === 'low') {
       this.sun.castShadow = false;
       return;
     }
     this.sun.castShadow = true;
-    const sz = q === 'high' ? 2048 : 1024;
+    const sz = q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== sz) {
       this.sun.shadow.mapSize.set(sz, sz);
       this.sun.shadow.map?.dispose();

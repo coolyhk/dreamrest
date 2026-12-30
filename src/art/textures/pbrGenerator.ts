@@ -22,12 +22,20 @@ function toTexture(
   isColor: boolean,
   repeatX = 1,
   repeatY = 1,
-  wrap = true
+  wrap = true,
+  pixelated = false
 ): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
+  if (pixelated) {
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+  } else {
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = 8;
+  }
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   if (wrap) {
     tex.wrapS = THREE.RepeatWrapping;
@@ -616,3 +624,310 @@ export function createFramedPainting(seed: number): THREE.CanvasTexture {
   }
   return toTexture(c, true, 1, 1, false);
 }
+
+export function createWoodGrainPbr(tone: 'walnut' | 'mahogany' | 'oak'): PbrTextureSet {
+  const S = 128;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(tone === 'walnut' ? 910 : tone === 'mahogany' ? 920 : 930);
+
+  const base = tone === 'walnut' ? '#5E3A26' : tone === 'mahogany' ? '#4C241B' : '#9B6C43';
+  const dark = tone === 'walnut' ? '#3B2114' : tone === 'mahogany' ? '#2A120D' : '#6E4828';
+  const light = tone === 'walnut' ? '#7E5338' : tone === 'mahogany' ? '#6D3729' : '#BE8D5C';
+
+  a.fillStyle = base;
+  a.fillRect(0, 0, S, S);
+  r.fillStyle = gray(tone === 'mahogany' ? 98 : 124);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(142);
+  b.fillRect(0, 0, S, S);
+
+  // Flowing realistic wood grain fibers
+  for (let y = 0; y < S; y++) {
+    const wave = Math.sin(y * 0.14) * 0.5 + Math.cos(y * 0.05) * 0.5;
+    a.fillStyle = wave > 0.2 ? light : wave < -0.25 ? dark : base;
+    a.globalAlpha = 0.24 + rand() * 0.16;
+    a.fillRect(0, y, S, 1);
+
+    const rv = Math.round((tone === 'mahogany' ? 88 : 112) + wave * 24 + (rand() - 0.5) * 14);
+    r.fillStyle = gray(rv);
+    r.fillRect(0, y, S, 1);
+
+    const bv = Math.round(145 + wave * 34 + (rand() - 0.5) * 16);
+    b.fillStyle = gray(bv);
+    b.fillRect(0, y, S, 1);
+  }
+  a.globalAlpha = 1;
+
+  // Fine elongated wood pores & subtle satin streaks
+  for (let i = 0; i < 160; i++) {
+    const x = Math.floor(rand() * S);
+    const y = Math.floor(rand() * S);
+    const len = 10 + Math.floor(rand() * 28);
+    a.fillStyle = rand() < 0.55 ? 'rgba(30,14,8,0.28)' : 'rgba(225,180,130,0.14)';
+    a.fillRect(x, y, len, 1);
+    b.fillStyle = gray(95);
+    b.fillRect(x, y, len, 1);
+  }
+
+  return {
+    map: toTexture(ac, true, 1, 1, true),
+    roughnessMap: toTexture(rc, false, 1, 1, true),
+    bumpMap: toTexture(bc, false, 1, 1, true),
+  };
+}
+
+export function createBrushedSteelPbr(): PbrTextureSet {
+  const S = 128;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(940);
+
+  const grad = a.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#B5BEC9');
+  grad.addColorStop(0.5, '#C8D0DA');
+  grad.addColorStop(1, '#9BA5B2');
+  a.fillStyle = grad;
+  a.fillRect(0, 0, S, S);
+  r.fillStyle = gray(74);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(132);
+  b.fillRect(0, 0, S, S);
+
+  // Anisotropic brushed metal micro-lines
+  for (let y = 0; y < S; y++) {
+    const v = rand();
+    a.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(42,50,60,0.11)';
+    a.fillRect(0, y, S, 1);
+    r.fillStyle = gray(54 + Math.floor(v * 46));
+    r.fillRect(0, y, S, 1);
+    b.fillStyle = gray(112 + Math.floor(v * 42));
+    b.fillRect(0, y, S, 1);
+  }
+  return {
+    map: toTexture(ac, true, 1, 1, true),
+    roughnessMap: toTexture(rc, false, 1, 1, true),
+    bumpMap: toTexture(bc, false, 1, 1, true),
+  };
+}
+
+export function createBrushedBrassPbr(): PbrTextureSet {
+  const S = 128;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(950);
+
+  const grad = a.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#CFA04C');
+  grad.addColorStop(0.5, '#E2BA68');
+  grad.addColorStop(1, '#B58334');
+  a.fillStyle = grad;
+  a.fillRect(0, 0, S, S);
+  r.fillStyle = gray(68);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(135);
+  b.fillRect(0, 0, S, S);
+
+  for (let y = 0; y < S; y++) {
+    const v = rand();
+    a.fillStyle = v > 0.5 ? 'rgba(255,244,200,0.14)' : 'rgba(85,54,18,0.12)';
+    a.fillRect(0, y, S, 1);
+    r.fillStyle = gray(48 + Math.floor(v * 44));
+    r.fillRect(0, y, S, 1);
+    b.fillStyle = gray(118 + Math.floor(v * 34));
+    b.fillRect(0, y, S, 1);
+  }
+  return {
+    map: toTexture(ac, true, 1, 1, true),
+    roughnessMap: toTexture(rc, false, 1, 1, true),
+    bumpMap: toTexture(bc, false, 1, 1, true),
+  };
+}
+
+export function createMarblePbr(tone: 'carrara' | 'emerald' = 'carrara'): PbrTextureSet {
+  const S = 128;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(tone === 'carrara' ? 960 : 965);
+
+  a.fillStyle = tone === 'carrara' ? '#EFECE6' : '#1E3D36';
+  a.fillRect(0, 0, S, S);
+  r.fillStyle = gray(42);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(145);
+  b.fillRect(0, 0, S, S);
+
+  // Soft cloudy mineral patches
+  for (let i = 0; i < 24; i++) {
+    const cx = rand() * S;
+    const cy = rand() * S;
+    const rad = 14 + rand() * 26;
+    const g = a.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    g.addColorStop(0, tone === 'carrara' ? 'rgba(198,192,182,0.22)' : 'rgba(65,122,106,0.25)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    a.fillStyle = g;
+    a.beginPath();
+    a.arc(cx, cy, rad, 0, Math.PI * 2);
+    a.fill();
+  }
+
+  // Organic diagonal marble veins
+  for (let v = 0; v < 7; v++) {
+    let x = rand() * S;
+    let y = 0;
+    a.strokeStyle = tone === 'carrara' ? 'rgba(130,126,122,0.34)' : 'rgba(218,236,224,0.32)';
+    a.lineWidth = 1 + rand() * 1.4;
+    b.strokeStyle = gray(118);
+    b.lineWidth = 1.2;
+    a.beginPath();
+    b.beginPath();
+    a.moveTo(x, y);
+    b.moveTo(x, y);
+    for (let step = 0; step < 12; step++) {
+      x += (rand() - 0.35) * 18;
+      y += S / 11;
+      a.lineTo(x, y);
+      b.lineTo(x, y);
+    }
+    a.stroke();
+    b.stroke();
+  }
+
+  return {
+    map: toTexture(ac, true, 1, 1, true),
+    roughnessMap: toTexture(rc, false, 1, 1, true),
+    bumpMap: toTexture(bc, false, 1, 1, true),
+  };
+}
+
+export function createLeatherPbr(tone: 'burgundy' | 'espresso' = 'burgundy'): PbrTextureSet {
+  const S = 128;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(tone === 'burgundy' ? 970 : 975);
+
+  a.fillStyle = tone === 'burgundy' ? '#6E1E28' : '#3C251C';
+  a.fillRect(0, 0, S, S);
+  r.fillStyle = gray(132);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(150);
+  b.fillRect(0, 0, S, S);
+
+  // Subtle pebbled leather grain
+  for (let i = 0; i < 650; i++) {
+    const x = Math.floor(rand() * S);
+    const y = Math.floor(rand() * S);
+    a.fillStyle = rand() < 0.5 ? 'rgba(255,220,200,0.06)' : 'rgba(15,6,6,0.12)';
+    a.fillRect(x, y, 2, 2);
+    b.fillStyle = gray(128 + Math.floor(rand() * 44));
+    b.fillRect(x, y, 2, 2);
+  }
+  // Chesterfield tufted diamond seams
+  a.strokeStyle = 'rgba(24,8,10,0.42)';
+  a.lineWidth = 2;
+  b.strokeStyle = gray(62);
+  b.lineWidth = 2.5;
+  for (let k = -S; k < S * 2; k += 32) {
+    a.beginPath();
+    a.moveTo(k, 0);
+    a.lineTo(k + S, S);
+    a.moveTo(k + S, 0);
+    a.lineTo(k, S);
+    a.stroke();
+    b.beginPath();
+    b.moveTo(k, 0);
+    b.lineTo(k + S, S);
+    b.moveTo(k + S, 0);
+    b.lineTo(k, S);
+    b.stroke();
+  }
+
+  return {
+    map: toTexture(ac, true, 1, 1, true),
+    roughnessMap: toTexture(rc, false, 1, 1, true),
+    bumpMap: toTexture(bc, false, 1, 1, true),
+  };
+}
+
+export function createAquariumBackdrop(): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
+  const W = 192;
+  const H = 96;
+  const [ac, a] = makeCanvas(W, H);
+  const [ec, e] = makeCanvas(W, H);
+
+  const water = a.createLinearGradient(0, 0, 0, H);
+  water.addColorStop(0, '#3FD4E8');
+  water.addColorStop(0.55, '#198DB8');
+  water.addColorStop(1, '#0F4B73');
+  a.fillStyle = water;
+  a.fillRect(0, 0, W, H);
+  e.fillStyle = water;
+  e.fillRect(0, 0, W, H);
+
+  // Shimmering caustic light shafts from top
+  for (let i = 0; i < 6; i++) {
+    const x = 16 + i * 32;
+    const g = a.createLinearGradient(x, 0, x + 12, H * 0.8);
+    g.addColorStop(0, 'rgba(195,250,255,0.45)');
+    g.addColorStop(1, 'rgba(195,250,255,0)');
+    a.fillStyle = g;
+    a.beginPath();
+    a.moveTo(x, 0);
+    a.lineTo(x + 14, 0);
+    a.lineTo(x + 28, H * 0.8);
+    a.lineTo(x + 6, H * 0.8);
+    a.closePath();
+    a.fill();
+  }
+
+  // Sand bed & coral reef silhouettes
+  a.fillStyle = '#D9C28B';
+  a.fillRect(0, H - 14, W, 14);
+  const corals: Array<[number, number, number, string]> = [
+    [28, H - 14, 24, '#F07167'],
+    [66, H - 14, 18, '#F7A072'],
+    [122, H - 14, 26, '#E86A92'],
+    [162, H - 14, 20, '#68D08F'],
+  ];
+  for (const [cx, cy, ch, col] of corals) {
+    a.fillStyle = col;
+    a.beginPath();
+    a.arc(cx, cy - ch * 0.5, ch * 0.48, 0, Math.PI * 2);
+    a.fill();
+  }
+
+  // Bright tropical clownfish & angelfish
+  const fishes: Array<[number, number, string]> = [
+    [42, 34, '#FF9E3D'],
+    [96, 46, '#FFE066'],
+    [146, 30, '#FF6B6B'],
+    [72, 62, '#A2F5E8'],
+  ];
+  for (const [fx, fy, col] of fishes) {
+    a.fillStyle = col;
+    a.beginPath();
+    a.ellipse(fx, fy, 7, 4, 0, 0, Math.PI * 2);
+    a.fill();
+    a.beginPath();
+    a.moveTo(fx - 6, fy);
+    a.lineTo(fx - 12, fy - 4);
+    a.lineTo(fx - 12, fy + 4);
+    a.closePath();
+    a.fill();
+    e.fillStyle = col;
+    e.beginPath();
+    e.ellipse(fx, fy, 7, 4, 0, 0, Math.PI * 2);
+    e.fill();
+  }
+
+  return {
+    map: toTexture(ac, true, 1, 1, false),
+    emissiveMap: toTexture(ec, true, 1, 1, false),
+  };
+}
+

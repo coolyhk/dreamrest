@@ -39,6 +39,7 @@ export const App: React.FC = () => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const bubbleLayerRef = useRef<HTMLDivElement | null>(null);
   const popupLayerRef = useRef<HTMLDivElement | null>(null);
+  const fpsBadgeRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BistroEngine | null>(null);
 
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
@@ -56,6 +57,7 @@ export const App: React.FC = () => {
   const isFullscreenUi = useGameStore((st) => st.isFullscreenUi);
   const setFullscreenUi = useGameStore((st) => st.setFullscreenUi);
   const graphics = useGameStore((st) => st.graphics);
+  const controls = useGameStore((st) => st.controls);
   const toast = useGameStore((st) => st.toast);
 
   // Sync native browser Fullscreen exit (e.g. pressing browser Esc after entering OS fullscreen)
@@ -136,7 +138,8 @@ export const App: React.FC = () => {
     const bubbleNodes = new Map<string, HTMLDivElement>();
     const popupNodes = new Map<string, HTMLDivElement>();
 
-    const engine = new BistroEngine(mount, simInstance, useGameStore.getState().graphics, {
+    const initState = useGameStore.getState();
+    const engine = new BistroEngine(mount, simInstance, initState.graphics, initState.controls, {
       onSimEvent: (ev) => {
         switch (ev.type) {
           case 'door_enter':
@@ -225,6 +228,13 @@ export const App: React.FC = () => {
       },
       onQuarterChange: (turn) => {
         useGameStore.getState().updateGraphics({ cameraQuarterTurn: turn });
+      },
+      onFpsUpdate: (fps, frameMs) => {
+        const el = fpsBadgeRef.current;
+        if (!el) return;
+        const tone = fps >= 50 ? 'good' : fps >= 30 ? 'mid' : 'low';
+        el.dataset.tone = tone;
+        el.textContent = `${fps} FPS · ${frameMs.toFixed(1)}ms`;
       },
       onOverlayFrame: (bubbles: ProjectedBubbleData[], popups: WorldPopupEvent[]) => {
         const bLayer = bubbleLayerRef.current;
@@ -324,6 +334,7 @@ export const App: React.FC = () => {
       },
     });
 
+    engine.setTitleShowcaseMode(initState.showTitleScreen);
     engineRef.current = engine;
     useGameStore.getState().setDishDataUrls(engine.dishBank.dataUrls);
 
@@ -339,6 +350,14 @@ export const App: React.FC = () => {
   useEffect(() => {
     engineRef.current?.setGraphicsSettings(graphics);
   }, [graphics]);
+
+  useEffect(() => {
+    engineRef.current?.setControlSettings(controls);
+  }, [controls]);
+
+  useEffect(() => {
+    engineRef.current?.setTitleShowcaseMode(showTitleScreen);
+  }, [showTitleScreen]);
 
   useEffect(() => {
     engineRef.current?.setBuildState(
@@ -361,7 +380,10 @@ export const App: React.FC = () => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       engineRef.current?.setKeyboardPan(e.code, true);
       const st = useGameStore.getState();
-      if (st.showTitleScreen) return;
+      if (st.showTitleScreen) {
+        if (e.code === 'Escape' && st.activePanel === 'settings') st.openPanel(null);
+        return;
+      }
 
       switch (e.code) {
         case 'KeyQ':
@@ -502,13 +524,27 @@ export const App: React.FC = () => {
       {!showTitleScreen && activePanel === 'staff' && <StaffPanel />}
       {!showTitleScreen && activePanel === 'marketing' && <MarketingPanel />}
       {!showTitleScreen && activePanel === 'finance' && <FinancePanel />}
-      {!showTitleScreen && activePanel === 'settings' && (
-        <SettingsDrawer onRotateCamera={rotateCam} onResetCamera={resetCam} />
-      )}
 
       {/* Daily Settlement & Title Screen Overlays */}
       {!showTitleScreen && <DailySettlementModal />}
       <ScenarioPickerModal />
+
+      {/* Settings Drawer (Accessible both from Main Menu and In-Game!) */}
+      {activePanel === 'settings' && (
+        <SettingsDrawer onRotateCamera={rotateCam} onResetCamera={resetCam} />
+      )}
+
+      {/* Live FPS Performance Counter Pill */}
+      {graphics.showFps && (
+        <div
+          ref={fpsBadgeRef}
+          className={`fps-counter-pill${showTitleScreen ? ' on-title' : ''}`}
+          data-tone="good"
+          aria-label="即時幀數顯示"
+        >
+          60 FPS · 16.7ms
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toast && <div className="toast-pill">{toast}</div>}

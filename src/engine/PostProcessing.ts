@@ -4,8 +4,10 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { TiltShiftGradeShader } from '../shaders/tiltShiftGradeShader';
-import type { GraphicsSettings } from '../sim/types';
+import type { AntialiasMode, GraphicsSettings } from '../sim/types';
 
 const GRADE_PRESETS: Record<
   GraphicsSettings['colorGrade'],
@@ -47,11 +49,21 @@ const GRADE_PRESETS: Record<
 
 export class PostProcessingPipeline {
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
   private readonly isSoftware: boolean;
+
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private tiltPass: ShaderPass | null = null;
+  private fxaaPass: ShaderPass | null = null;
+  private smaaPass: SMAAPass | null = null;
   private renderTarget: THREE.WebGLRenderTarget | null = null;
+
+  private width: number;
+  private height: number;
+  private pixelRatio: number;
+  private currentAaMode: AntialiasMode = 'msaa';
   private failed = false;
 
   constructor(
@@ -59,9 +71,18 @@ export class PostProcessingPipeline {
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
     width: number,
-    height: number
+    height: number,
+    initialAaMode: AntialiasMode = 'msaa',
+    initialPixelRatio = 1
   ) {
     this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.pixelRatio = Math.max(0.5, initialPixelRatio);
+    this.currentAaMode = initialAaMode;
+
     let isSoftware = false;
     try {
       const gl = renderer.getContext();
@@ -69,44 +90,105 @@ export class PostProcessingPipeline {
       const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
       const stdRenderer = String(gl.getParameter(gl.RENDERER) ?? '');
       isSoftware = /swiftshader|llvmpipe|software|subzero/i.test(`${unmasked} ${stdRenderer}`);
+    } catch {
+      isSoftware = false;
+    }
+    this.isSoftware = isSoftware;
+    this.rebuildComposer();
+  }
 
-      this.renderTarget = new THREE.WebGLRenderTarget(Math.max(1, width), Math.max(1, height), {
-        type: isSoftware ? THREE.UnsignedByteType : THREE.HalfFloatType,
-        samples: isSoftware ? 0 : 2,
+  private rebuildComposer(): void {
+    this.disposePasses();
+    this.failed = false;
+
+    const w = Math.max(1, this.width);
+    const h = Math.max(1, this.height);
+    const pr = this.pixelRatio;
+    const mode = this.currentAaMode;
+
+    try {
+      const wantMsaa = mode === 'msaa' || mode === 'msaa_smaa';
+      const samples = wantMsaa && !this.isSoftware ? 4 : 0;
+
+      this.renderTarget = new THREE.WebGLRenderTarget(Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr)), {
+        type: this.isSoftware ? THREE.UnsignedByteType : THREE.HalfFloatType,
+        samples,
       });
-      this.composer = new EffectComposer(renderer, this.renderTarget);
-      this.composer.addPass(new RenderPass(scene, camera));
+
+      this.composer = new EffectComposer(this.renderer, this.renderTarget);
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(w, h);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
 
       // Quarter-res bloom on software WebGL, half-res on hardware for soft Octopath glow!
-      const bloomDiv = isSoftware ? 4 : 2;
+      const bloomDiv = this.isSoftware ? 4 : 2;
       this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(Math.max(1, Math.floor(width / bloomDiv)), Math.max(1, Math.floor(height / bloomDiv))),
-        0.42,
-        0.48,
-        0.88
+        new THREE.Vector2(Math.max(1, Math.floor((w * pr) / bloomDiv)), Math.max(1, Math.floor((h * pr) / bloomDiv))),
+        0.38,
+        0.44,
+        1.08
       );
       this.composer.addPass(this.bloomPass);
 
       this.tiltPass = new ShaderPass(TiltShiftGradeShader);
-      this.tiltPass.uniforms.uResolution.value.set(width, height);
+      this.tiltPass.uniforms.uResolution.value.set(w * pr, h * pr);
       this.composer.addPass(this.tiltPass);
 
       this.composer.addPass(new OutputPass());
+
+      // Post-output anti-aliasing passes
+      if (mode === 'fxaa' || (mode === 'msaa' && this.isSoftware)) {
+        this.fxaaPass = new ShaderPass(FXAAShader);
+        this.fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * pr), 1 / Math.max(1, h * pr));
+        this.composer.addPass(this.fxaaPass);
+      } else if (mode === 'msaa_smaa') {
+        this.smaaPass = new SMAAPass();
+        this.smaaPass.setSize(Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr)));
+        this.composer.addPass(this.smaaPass);
+      }
     } catch {
       this.failed = true;
       this.composer = null;
     }
-    this.isSoftware = isSoftware;
+  }
+
+  setAntialiasMode(mode: AntialiasMode): void {
+    if (mode === this.currentAaMode) return;
+    this.currentAaMode = mode;
+    this.rebuildComposer();
+  }
+
+  setPixelRatio(pr: number): void {
+    const clamped = Math.max(0.5, Math.min(3.0, pr));
+    if (Math.abs(clamped - this.pixelRatio) < 0.01) return;
+    this.pixelRatio = clamped;
+    this.resize(this.width, this.height);
   }
 
   resize(width: number, height: number): void {
-    const w = Math.max(1, width);
-    const h = Math.max(1, height);
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    const w = this.width;
+    const h = this.height;
+    const pr = this.pixelRatio;
     const bloomDiv = this.isSoftware ? 4 : 2;
-    this.composer?.setSize(w, h);
-    this.bloomPass?.resolution.set(Math.max(1, Math.floor(w / bloomDiv)), Math.max(1, Math.floor(h / bloomDiv)));
+
+    if (this.composer) {
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(w, h);
+    }
+    this.bloomPass?.resolution.set(
+      Math.max(1, Math.floor((w * pr) / bloomDiv)),
+      Math.max(1, Math.floor((h * pr) / bloomDiv))
+    );
     if (this.tiltPass) {
-      this.tiltPass.uniforms.uResolution.value.set(w, h);
+      this.tiltPass.uniforms.uResolution.value.set(w * pr, h * pr);
+    }
+    if (this.fxaaPass) {
+      this.fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * pr), 1 / Math.max(1, h * pr));
+    }
+    if (this.smaaPass) {
+      this.smaaPass.setSize(Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr)));
     }
   }
 
@@ -136,9 +218,19 @@ export class PostProcessingPipeline {
     }
   }
 
-  dispose(): void {
+  private disposePasses(): void {
     this.bloomPass?.dispose();
+    this.smaaPass?.dispose();
     this.renderTarget?.dispose();
+    this.bloomPass = null;
+    this.tiltPass = null;
+    this.fxaaPass = null;
+    this.smaaPass = null;
+    this.renderTarget = null;
     this.composer = null;
+  }
+
+  dispose(): void {
+    this.disposePasses();
   }
 }

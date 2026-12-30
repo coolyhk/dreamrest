@@ -1,5 +1,18 @@
 import * as THREE from 'three';
-import { createKitchenSubwayTile, createTablecloth } from '../art/textures/pbrGenerator';
+import {
+  createMasterpieceTextureSet,
+  type MasterpieceType,
+} from '../art/textures/masterpiecePaintings';
+import {
+  createAquariumBackdrop,
+  createBrushedBrassPbr,
+  createBrushedSteelPbr,
+  createKitchenSubwayTile,
+  createLeatherPbr,
+  createMarblePbr,
+  createTablecloth,
+  createWoodGrainPbr,
+} from '../art/textures/pbrGenerator';
 import { getFurnitureWorldCenter, getSeatWorldPositions } from '../sim/gridMath';
 import type { FurnitureType, PlacedFurniture, TableclothStyle } from '../sim/types';
 
@@ -7,8 +20,12 @@ export class FurnitureFactory {
   private readonly clothMats: Record<TableclothStyle, THREE.MeshStandardMaterial>;
   private readonly woodMat: THREE.MeshStandardMaterial;
   private readonly mahoganyMat: THREE.MeshStandardMaterial;
+  private readonly oakMat: THREE.MeshStandardMaterial;
   private readonly brassMat: THREE.MeshStandardMaterial;
   private readonly steelMat: THREE.MeshStandardMaterial;
+  private readonly marbleMat: THREE.MeshStandardMaterial;
+  private readonly leatherMat: THREE.MeshStandardMaterial;
+  private readonly glassMat: THREE.MeshPhysicalMaterial;
   private readonly subwayMat: THREE.MeshStandardMaterial;
   private readonly lampShadeGreen: THREE.MeshStandardMaterial;
   private readonly lampShadeAmber: THREE.MeshStandardMaterial;
@@ -17,6 +34,8 @@ export class FurnitureFactory {
   private readonly plantMat: THREE.MeshStandardMaterial;
   private readonly potMat: THREE.MeshStandardMaterial;
   private readonly dirtyBadgeMat: THREE.MeshBasicMaterial;
+  private readonly aquariumMat: THREE.MeshStandardMaterial;
+  private readonly masterpieceMats = new Map<MasterpieceType, { mat: THREE.MeshStandardMaterial; aspect: number }>();
   private readonly disposables: Array<{ dispose: () => void }> = [];
 
   private currentCloth: TableclothStyle = 'peach';
@@ -26,26 +45,109 @@ export class FurnitureFactory {
     const ivory = createTablecloth('ivory');
     const burgundy = createTablecloth('burgundy');
     const subway = createKitchenSubwayTile();
-    for (const t of [peach, ivory, burgundy, subway]) {
+    const walnut = createWoodGrainPbr('walnut');
+    const mahogany = createWoodGrainPbr('mahogany');
+    const oak = createWoodGrainPbr('oak');
+    const brass = createBrushedBrassPbr();
+    const steel = createBrushedSteelPbr();
+    const marble = createMarblePbr('carrara');
+    const leather = createLeatherPbr('burgundy');
+    const aqua = createAquariumBackdrop();
+
+    for (const t of [peach, ivory, burgundy, subway, walnut, mahogany, oak, brass, steel, marble, leather]) {
       this.disposables.push(t.map, t.roughnessMap, t.bumpMap);
     }
+    this.disposables.push(aqua.map, aqua.emissiveMap);
 
     this.clothMats = {
-      peach: this.reg(new THREE.MeshStandardMaterial({ ...peach, bumpScale: 0.03, roughness: 0.85 })),
-      ivory: this.reg(new THREE.MeshStandardMaterial({ ...ivory, bumpScale: 0.03, roughness: 0.85 })),
-      burgundy: this.reg(new THREE.MeshStandardMaterial({ ...burgundy, bumpScale: 0.03, roughness: 0.85 })),
+      peach: this.reg(new THREE.MeshStandardMaterial({ ...peach, bumpScale: 0.032, roughness: 0.86 })),
+      ivory: this.reg(new THREE.MeshStandardMaterial({ ...ivory, bumpScale: 0.032, roughness: 0.86 })),
+      burgundy: this.reg(new THREE.MeshStandardMaterial({ ...burgundy, bumpScale: 0.032, roughness: 0.84 })),
     };
-    this.woodMat = this.reg(new THREE.MeshStandardMaterial({ color: '#543322', roughness: 0.72 }));
-    this.mahoganyMat = this.reg(new THREE.MeshStandardMaterial({ color: '#422219', roughness: 0.48, metalness: 0.08 }));
-    this.brassMat = this.reg(new THREE.MeshStandardMaterial({ color: '#C99A49', roughness: 0.32, metalness: 0.8 }));
-    this.steelMat = this.reg(new THREE.MeshStandardMaterial({ color: '#A5AEBA', roughness: 0.3, metalness: 0.82 }));
-    this.subwayMat = this.reg(new THREE.MeshStandardMaterial({ ...subway, roughness: 0.38, bumpScale: 0.02 }));
+    this.woodMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...walnut,
+        bumpScale: 0.025,
+        roughness: 0.68,
+        metalness: 0.05,
+        envMapIntensity: 0.75,
+      })
+    );
+    this.mahoganyMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...mahogany,
+        bumpScale: 0.022,
+        roughness: 0.42,
+        metalness: 0.1,
+        envMapIntensity: 1.0,
+      })
+    );
+    this.oakMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...oak,
+        bumpScale: 0.026,
+        roughness: 0.62,
+        metalness: 0.04,
+        envMapIntensity: 0.75,
+      })
+    );
+    this.brassMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...brass,
+        bumpScale: 0.014,
+        roughness: 0.28,
+        metalness: 0.88,
+        envMapIntensity: 1.35,
+      })
+    );
+    this.steelMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...steel,
+        bumpScale: 0.015,
+        roughness: 0.26,
+        metalness: 0.86,
+        envMapIntensity: 1.25,
+      })
+    );
+    this.marbleMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...marble,
+        bumpScale: 0.012,
+        roughness: 0.22,
+        metalness: 0.06,
+        envMapIntensity: 1.15,
+      })
+    );
+    this.leatherMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        ...leather,
+        bumpScale: 0.035,
+        roughness: 0.56,
+        metalness: 0.06,
+        envMapIntensity: 0.85,
+      })
+    );
+    this.glassMat = this.reg(
+      new THREE.MeshPhysicalMaterial({
+        color: '#D8F3FF',
+        roughness: 0.08,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.38,
+        reflectivity: 0.9,
+        envMapIntensity: 1.4,
+      })
+    );
+    this.subwayMat = this.reg(
+      new THREE.MeshStandardMaterial({ ...subway, roughness: 0.32, bumpScale: 0.022, envMapIntensity: 1.0 })
+    );
     this.lampShadeGreen = this.reg(
       new THREE.MeshStandardMaterial({
         color: '#2A8A5C',
         emissive: '#38B574',
         emissiveIntensity: 0.85,
-        roughness: 0.35,
+        roughness: 0.26,
+        envMapIntensity: 1.1,
       })
     );
     this.lampShadeAmber = this.reg(
@@ -53,7 +155,8 @@ export class FurnitureFactory {
         color: '#F5C469',
         emissive: '#FFA940',
         emissiveIntensity: 1.5,
-        roughness: 0.3,
+        roughness: 0.24,
+        envMapIntensity: 1.1,
       })
     );
     this.lampBulbMat = this.reg(
@@ -70,9 +173,45 @@ export class FurnitureFactory {
         emissiveIntensity: 2.4,
       })
     );
-    this.plantMat = this.reg(new THREE.MeshStandardMaterial({ color: '#2F7A48', roughness: 0.85 }));
-    this.potMat = this.reg(new THREE.MeshStandardMaterial({ color: '#8F4D34', roughness: 0.82 }));
+    this.plantMat = this.reg(new THREE.MeshStandardMaterial({ color: '#2F7A48', roughness: 0.82 }));
+    this.potMat = this.reg(new THREE.MeshStandardMaterial({ color: '#9E563B', roughness: 0.72, envMapIntensity: 0.6 }));
     this.dirtyBadgeMat = this.reg(new THREE.MeshBasicMaterial({ color: '#8F6A48' }));
+    this.aquariumMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        map: aqua.map,
+        emissiveMap: aqua.emissiveMap,
+        emissive: '#6CE5F7',
+        emissiveIntensity: 0.88,
+        roughness: 0.14,
+        metalness: 0.1,
+      })
+    );
+
+    const artTypes: MasterpieceType[] = [
+      'painting_easel',
+      'painting_starry_night',
+      'painting_mona_lisa',
+      'painting_pearl_earring',
+      'painting_water_lilies',
+      'painting_great_wave',
+      'painting_sunflowers',
+    ];
+    for (const at of artTypes) {
+      const set = createMasterpieceTextureSet(at);
+      this.disposables.push(set.map, set.bumpMap, set.roughnessMap);
+      const mat = this.reg(
+        new THREE.MeshStandardMaterial({
+          map: set.map,
+          bumpMap: set.bumpMap,
+          bumpScale: 0.028,
+          roughnessMap: set.roughnessMap,
+          roughness: 0.58,
+          metalness: 0.04,
+          envMapIntensity: 0.8,
+        })
+      );
+      this.masterpieceMats.set(at, { mat, aspect: set.aspect });
+    }
   }
 
   setTableclothStyle(style: TableclothStyle): void {
@@ -85,6 +224,7 @@ export class FurnitureFactory {
     this.lampShadeGreen.emissiveIntensity = 0.45 + lampFactor * 0.9;
     this.lampShadeAmber.emissiveIntensity = 0.65 + lampFactor * 1.25;
     this.stoveFlameMat.emissiveIntensity = 1.65 + 0.95 * f;
+    this.aquariumMat.emissiveIntensity = 0.78 + Math.sin(elapsedSec * 2.4) * 0.14 + lampFactor * 0.25;
   }
 
   buildMesh(item: PlacedFurniture): THREE.Group {
@@ -454,48 +594,271 @@ export class FurnitureFactory {
         break;
       }
 
-      case 'painting_easel': {
-        const stand = new THREE.Mesh(this.box(0.12, 1.45, 0.12), this.woodMat);
-        stand.position.y = 0.725;
-        stand.rotation.x = -0.15;
-        stand.castShadow = true;
-        inner.add(stand);
-        const canvas = new THREE.Mesh(this.box(0.66, 0.56, 0.06), this.clothMats.ivory);
-        canvas.position.set(0, 1.05, 0.08);
-        canvas.rotation.x = -0.15;
-        canvas.castShadow = true;
-        inner.add(canvas);
-        const frame = new THREE.Mesh(this.box(0.72, 0.62, 0.04), this.brassMat);
-        frame.position.set(0, 1.05, 0.06);
-        frame.rotation.x = -0.15;
-        inner.add(frame);
+      case 'painting_easel':
+      case 'painting_starry_night':
+      case 'painting_mona_lisa':
+      case 'painting_pearl_earring':
+      case 'painting_water_lilies':
+      case 'painting_great_wave':
+      case 'painting_sunflowers': {
+        const art = this.masterpieceMats.get(item.type as MasterpieceType);
+        const isWide = w >= 2;
+        const canvasW = isWide ? 1.52 : 0.72;
+        const canvasH = isWide ? 0.94 : 0.88;
+
+        // Walnut gallery pedestal / easel base
+        const plinth = new THREE.Mesh(this.box(isWide ? 1.72 : 0.78, 0.22, 0.42), this.mahoganyMat);
+        plinth.position.set(0, 0.11, -0.05);
+        plinth.castShadow = true;
+        plinth.receiveShadow = true;
+        inner.add(plinth);
+        const plinthTrim = new THREE.Mesh(this.box(isWide ? 1.76 : 0.82, 0.04, 0.46), this.brassMat);
+        plinthTrim.position.set(0, 0.23, -0.05);
+        inner.add(plinthTrim);
+
+        // Twin upright display posts
+        const postXs = isWide ? [-0.62, 0.62] : [-0.26, 0.26];
+        for (const px of postXs) {
+          const post = new THREE.Mesh(this.box(0.08, 1.32, 0.08), this.woodMat);
+          post.position.set(px, 0.86, -0.08);
+          post.castShadow = true;
+          inner.add(post);
+        }
+
+        // Ornate carved Baroque golden frame backing
+        const frameOuter = new THREE.Mesh(this.box(canvasW + 0.14, canvasH + 0.14, 0.07), this.brassMat);
+        frameOuter.position.set(0, 1.18, 0.02);
+        frameOuter.rotation.x = -0.1;
+        frameOuter.castShadow = true;
+        inner.add(frameOuter);
+
+        // Masterpiece oil canvas facing +Z
+        const artMesh = new THREE.Mesh(
+          this.reg(new THREE.PlaneGeometry(canvasW, canvasH)),
+          art ? art.mat : this.clothMats.ivory
+        );
+        artMesh.position.set(0, 1.18, 0.064);
+        artMesh.rotation.x = -0.1;
+        inner.add(artMesh);
+
+        // Overhead museum brass picture light bar
+        const arm = new THREE.Mesh(this.box(0.05, 0.05, 0.24), this.brassMat);
+        arm.position.set(0, 1.18 + canvasH / 2 + 0.1, 0.08);
+        inner.add(arm);
+        const lightTube = new THREE.Mesh(this.box(isWide ? 0.62 : 0.34, 0.045, 0.06), this.lampBulbMat);
+        lightTube.position.set(0, 1.18 + canvasH / 2 + 0.08, 0.19);
+        inner.add(lightTube);
+
+        // Brass gallery nameplate on plinth front
+        const plaque = new THREE.Mesh(this.box(0.32, 0.08, 0.03), this.brassMat);
+        plaque.position.set(0, 0.14, 0.17);
+        inner.add(plaque);
         break;
       }
 
       case 'statue_antique': {
-        const ped = new THREE.Mesh(this.box(0.55, 0.72, 0.55), this.subwayMat);
+        const ped = new THREE.Mesh(this.box(0.58, 0.72, 0.58), this.marbleMat);
         ped.position.y = 0.36;
         ped.castShadow = true;
+        ped.receiveShadow = true;
         inner.add(ped);
-        const bust = new THREE.Mesh(this.cyl(0.16, 0.22, 0.68), this.clothMats.ivory);
-        bust.position.y = 1.06;
+        const cap = new THREE.Mesh(this.box(0.64, 0.06, 0.64), this.brassMat);
+        cap.position.y = 0.74;
+        inner.add(cap);
+        const bust = new THREE.Mesh(this.cyl(0.16, 0.23, 0.66), this.marbleMat);
+        bust.position.y = 1.08;
         bust.castShadow = true;
         inner.add(bust);
-        const head = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.18, 10, 10)), this.clothMats.ivory);
-        head.position.y = 1.54;
+        const head = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.18, 14, 14)), this.marbleMat);
+        head.position.y = 1.56;
+        head.castShadow = true;
         inner.add(head);
         break;
       }
 
       case 'jukebox': {
-        const body = new THREE.Mesh(this.box(0.68, 1.18, 0.48), this.mahoganyMat);
+        const body = new THREE.Mesh(this.box(0.7, 1.18, 0.5), this.mahoganyMat);
         body.position.y = 0.59;
         body.castShadow = true;
+        body.receiveShadow = true;
         inner.add(body);
-        const arch = new THREE.Mesh(this.cyl(0.32, 0.32, 0.46), this.lampShadeAmber);
+        const arch = new THREE.Mesh(this.cyl(0.34, 0.34, 0.48), this.lampShadeAmber);
         arch.rotation.x = Math.PI / 2;
         arch.position.set(0, 1.18, 0);
         inner.add(arch);
+        // Chrome speaker grille & neon side tubes
+        const grille = new THREE.Mesh(this.box(0.42, 0.44, 0.05), this.brassMat);
+        grille.position.set(0, 0.55, 0.25);
+        inner.add(grille);
+        for (const sx of [-0.32, 0.32]) {
+          const neon = new THREE.Mesh(this.cyl(0.03, 0.03, 0.96), this.lampShadeGreen);
+          neon.position.set(sx, 0.62, 0.24);
+          inner.add(neon);
+        }
+        break;
+      }
+
+      case 'staff_coffee_machine': {
+        // Two Point iconic espresso / staff energy station!
+        const cab = new THREE.Mesh(this.box(0.72, 0.84, 0.62), this.mahoganyMat);
+        cab.position.y = 0.42;
+        cab.castShadow = true;
+        cab.receiveShadow = true;
+        inner.add(cab);
+        const slab = new THREE.Mesh(this.box(0.76, 0.06, 0.66), this.marbleMat);
+        slab.position.y = 0.87;
+        inner.add(slab);
+        const machine = new THREE.Mesh(this.box(0.54, 0.58, 0.42), this.steelMat);
+        machine.position.set(0, 1.19, -0.04);
+        machine.castShadow = true;
+        inner.add(machine);
+        const topRail = new THREE.Mesh(this.box(0.56, 0.06, 0.44), this.brassMat);
+        topRail.position.set(0, 1.5, -0.04);
+        inner.add(topRail);
+        const led = new THREE.Mesh(this.box(0.18, 0.06, 0.03), this.lampShadeGreen);
+        led.position.set(-0.12, 1.34, 0.18);
+        inner.add(led);
+        // Porcelain mugs waiting under brew head
+        for (const mx of [-0.1, 0.12]) {
+          const mug = new THREE.Mesh(this.cyl(0.055, 0.05, 0.11), this.marbleMat);
+          mug.position.set(mx, 0.96, 0.14);
+          inner.add(mug);
+        }
+        break;
+      }
+
+      case 'waiting_bench': {
+        // Two Point queue comfort velvet/leather bench facing +Z
+        const base = new THREE.Mesh(this.box(w - 0.16, 0.14, 0.56), this.woodMat);
+        base.position.y = 0.34;
+        base.castShadow = true;
+        inner.add(base);
+        for (const lx of [-(w / 2 - 0.2), w / 2 - 0.2]) {
+          for (const lz of [-0.22, 0.22]) {
+            const leg = new THREE.Mesh(this.cyl(0.04, 0.03, 0.32), this.brassMat);
+            leg.position.set(lx, 0.16, lz);
+            inner.add(leg);
+          }
+          const arm = new THREE.Mesh(this.box(0.1, 0.26, 0.58), this.mahoganyMat);
+          arm.position.set(lx, 0.54, 0);
+          arm.castShadow = true;
+          inner.add(arm);
+        }
+        const cushion = new THREE.Mesh(this.box(w - 0.24, 0.14, 0.52), this.leatherMat);
+        cushion.position.set(0, 0.46, 0.02);
+        cushion.castShadow = true;
+        cushion.receiveShadow = true;
+        inner.add(cushion);
+        const backrest = new THREE.Mesh(this.box(w - 0.22, 0.48, 0.14), this.leatherMat);
+        backrest.position.set(0, 0.72, -0.22);
+        backrest.castShadow = true;
+        inner.add(backrest);
+        break;
+      }
+
+      case 'trash_bin': {
+        // Sleek stainless & brass sensor hygiene bin
+        const body = new THREE.Mesh(this.cyl(0.24, 0.21, 0.72), this.steelMat);
+        body.position.y = 0.36;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        inner.add(body);
+        const ring = new THREE.Mesh(this.cyl(0.26, 0.26, 0.08), this.brassMat);
+        ring.position.y = 0.72;
+        inner.add(ring);
+        const dome = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.23, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)), this.steelMat);
+        dome.position.y = 0.74;
+        inner.add(dome);
+        const sensor = new THREE.Mesh(this.box(0.09, 0.035, 0.03), this.lampShadeGreen);
+        sensor.position.set(0, 0.73, 0.25);
+        inner.add(sensor);
+        break;
+      }
+
+      case 'dessert_vending': {
+        // Illuminated Parisian patisserie display / impulse vending showcase
+        const lower = new THREE.Mesh(this.box(0.84, 0.62, 0.68), this.mahoganyMat);
+        lower.position.y = 0.31;
+        lower.castShadow = true;
+        lower.receiveShadow = true;
+        inner.add(lower);
+        const marbleBase = new THREE.Mesh(this.box(0.88, 0.06, 0.72), this.marbleMat);
+        marbleBase.position.y = 0.65;
+        inner.add(marbleBase);
+        // Glass display vitrine with cakes & macarons inside
+        const vitrine = new THREE.Mesh(this.box(0.8, 0.74, 0.6), this.glassMat);
+        vitrine.position.y = 1.05;
+        inner.add(vitrine);
+        const topTrim = new THREE.Mesh(this.box(0.86, 0.08, 0.66), this.brassMat);
+        topTrim.position.y = 1.44;
+        inner.add(topTrim);
+        const cakeColors = ['#F29CB0', '#F5D378', '#8C4E32', '#F8EFE0'];
+        for (let i = 0; i < 4; i++) {
+          const cx = i % 2 === 0 ? -0.18 : 0.18;
+          const cy = i < 2 ? 0.8 : 1.12;
+          const cake = new THREE.Mesh(
+            this.cyl(0.11, 0.11, 0.1),
+            this.reg(new THREE.MeshStandardMaterial({ color: cakeColors[i], roughness: 0.45 }))
+          );
+          cake.position.set(cx, cy, 0.04);
+          inner.add(cake);
+        }
+        const shelf = new THREE.Mesh(this.box(0.74, 0.03, 0.5), this.steelMat);
+        shelf.position.y = 1.04;
+        inner.add(shelf);
+        break;
+      }
+
+      case 'ac_tower': {
+        // Retro vintage brass-trimmed standing climate control unit
+        const body = new THREE.Mesh(this.box(0.62, 1.56, 0.44), this.marbleMat);
+        body.position.y = 0.78;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        inner.add(body);
+        const trimTop = new THREE.Mesh(this.box(0.66, 0.07, 0.48), this.brassMat);
+        trimTop.position.y = 1.58;
+        inner.add(trimTop);
+        // Cool airflow louver vents on front (+Z)
+        for (let vy = 0.96; vy <= 1.38; vy += 0.1) {
+          const vent = new THREE.Mesh(this.box(0.46, 0.035, 0.04), this.steelMat);
+          vent.position.set(0, vy, 0.22);
+          inner.add(vent);
+        }
+        const tempLed = new THREE.Mesh(
+          this.box(0.16, 0.07, 0.03),
+          this.reg(new THREE.MeshStandardMaterial({ color: '#8BE9FD', emissive: '#34C8F2', emissiveIntensity: 1.6 }))
+        );
+        tempLed.position.set(0, 0.74, 0.22);
+        inner.add(tempLed);
+        break;
+      }
+
+      case 'aquarium_display': {
+        // Two Point luxury glowing tropical coral reef aquarium!
+        const stand = new THREE.Mesh(this.box(w - 0.12, 0.68, 0.64), this.mahoganyMat);
+        stand.position.y = 0.34;
+        stand.castShadow = true;
+        stand.receiveShadow = true;
+        inner.add(stand);
+        const brassMid = new THREE.Mesh(this.box(w - 0.06, 0.06, 0.68), this.brassMat);
+        brassMid.position.y = 0.71;
+        inner.add(brassMid);
+        // Glowing water & fish core
+        const tankCore = new THREE.Mesh(this.box(w - 0.18, 0.88, 0.52), this.aquariumMat);
+        tankCore.position.y = 1.18;
+        inner.add(tankCore);
+        // Reflective glass outer shell
+        const tankGlass = new THREE.Mesh(this.box(w - 0.12, 0.92, 0.58), this.glassMat);
+        tankGlass.position.y = 1.18;
+        inner.add(tankGlass);
+        const hood = new THREE.Mesh(this.box(w - 0.06, 0.12, 0.66), this.mahoganyMat);
+        hood.position.y = 1.7;
+        hood.castShadow = true;
+        inner.add(hood);
+        const hoodRim = new THREE.Mesh(this.box(w - 0.04, 0.04, 0.68), this.brassMat);
+        hoodRim.position.y = 1.64;
+        inner.add(hoodRim);
         break;
       }
 
@@ -503,13 +866,13 @@ export class FurnitureFactory {
         const chain = new THREE.Mesh(this.cyl(0.03, 0.03, 0.9), this.brassMat);
         chain.position.y = 3.1;
         inner.add(chain);
-        const ring = new THREE.Mesh(this.reg(new THREE.TorusGeometry(0.45, 0.04, 6, 12)), this.brassMat);
+        const ring = new THREE.Mesh(this.reg(new THREE.TorusGeometry(0.45, 0.04, 8, 18)), this.brassMat);
         ring.rotation.x = Math.PI / 2;
         ring.position.y = 2.68;
         inner.add(ring);
         for (let i = 0; i < 6; i++) {
           const ang = (i / 6) * Math.PI * 2;
-          const bulb = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.08, 6, 6)), this.lampBulbMat);
+          const bulb = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.08, 8, 8)), this.lampBulbMat);
           bulb.position.set(Math.cos(ang) * 0.45, 2.75, Math.sin(ang) * 0.45);
           inner.add(bulb);
         }
@@ -622,11 +985,14 @@ export class FurnitureFactory {
 
   private buildChair(): THREE.Group {
     const ch = new THREE.Group();
-    const seat = new THREE.Mesh(this.box(0.36, 0.06, 0.34), this.woodMat);
-    seat.position.y = 0.36;
-    seat.castShadow = true;
-    ch.add(seat);
-    const back = new THREE.Mesh(this.box(0.36, 0.42, 0.06), this.woodMat);
+    const frame = new THREE.Mesh(this.box(0.38, 0.05, 0.36), this.oakMat);
+    frame.position.y = 0.35;
+    frame.castShadow = true;
+    ch.add(frame);
+    const cushion = new THREE.Mesh(this.box(0.34, 0.045, 0.32), this.leatherMat);
+    cushion.position.y = 0.39;
+    ch.add(cushion);
+    const back = new THREE.Mesh(this.box(0.38, 0.44, 0.06), this.woodMat);
     back.position.set(0, 0.6, -0.15);
     back.castShadow = true;
     ch.add(back);
@@ -638,7 +1004,7 @@ export class FurnitureFactory {
   }
 
   private cyl(rt: number, rb: number, h: number): THREE.CylinderGeometry {
-    return this.reg(new THREE.CylinderGeometry(rt, rb, h, 8));
+    return this.reg(new THREE.CylinderGeometry(rt, rb, h, 14));
   }
 
   private reg<T extends { dispose: () => void }>(d: T): T {
