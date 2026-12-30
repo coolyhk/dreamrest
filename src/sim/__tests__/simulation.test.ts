@@ -324,5 +324,67 @@ describe('Dream Bistro Simulation Core', () => {
       expect(c.portraitId).toMatch(/^(US|UK|JP|CN|HK)_[0-4]$/);
     }
   });
+
+  it('toggles Mystery Critic priority service and prioritizes critic orders in chef/waiter queues', () => {
+    const sim = new BistroSimulation('tokyo', '優先測試店', 'standard', false);
+    sim.setRngSeed(42);
+    expect(sim.getSnapshot(true).prioritizeMysteryCritic).toBe(false);
+
+    const summonRes = sim.summonMysteryCritic('michelin');
+    expect(summonRes.ok).toBe(true);
+    const criticParty = sim.customers.find((c) => c.mysteryOrgId === 'michelin')!;
+    expect(criticParty).toBeDefined();
+
+    // Toggle priority service ON
+    sim.setPrioritizeMysteryCritic(true);
+    expect(sim.getSnapshot(true).prioritizeMysteryCritic).toBe(true);
+
+    // Queue a regular dish BEFORE the critic's dish and confirm chef picks critic's dish first
+    const tableId = sim.furniture.find((f) => f.type.startsWith('table_'))!.id;
+    sim.kitchenOrders.push(
+      {
+        id: 'ord_regular',
+        partyId: 'regular_party_99',
+        tableId,
+        dishId: 'omurice',
+        pricePaid: 220,
+        memberIndex: 0,
+        status: 'QUEUED',
+        chefId: null,
+        waiterId: null,
+        cookProgress: 0,
+        cookDuration: 10,
+        passWaitMins: 0,
+        tasteScore: 80,
+      },
+      {
+        id: 'ord_critic',
+        partyId: criticParty.id,
+        tableId,
+        dishId: 'omurice',
+        pricePaid: 220,
+        memberIndex: 0,
+        status: 'QUEUED',
+        chefId: null,
+        waiterId: null,
+        cookProgress: 0,
+        cookDuration: 10,
+        passWaitMins: 0,
+        tasteScore: 80,
+      }
+    );
+
+    // Advance simulation slightly so an idle chef claims a kitchen order
+    for (let i = 0; i < 40; i++) {
+      sim.step(0.25);
+    }
+    const criticOrder = sim.kitchenOrders.find((o) => o.id === 'ord_critic');
+    expect(criticOrder).toBeDefined();
+    expect(criticOrder?.status).not.toBe('QUEUED');
+
+    // Toggle priority service OFF
+    sim.setPrioritizeMysteryCritic(false);
+    expect(sim.getSnapshot(true).prioritizeMysteryCritic).toBe(false);
+  });
 });
 

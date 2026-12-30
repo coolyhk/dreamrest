@@ -53,37 +53,37 @@ export const StaffPanel: React.FC = () => {
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
           <button
             className="btn-parchment"
-            style={{ justifyContent: 'space-between', padding: '4px 8px', fontSize: 11, textAlign: 'left' }}
+            style={{ justifyContent: 'space-between', padding: '4px 7px', fontSize: 11, textAlign: 'left' }}
             onClick={() =>
               setEquipPicker(
                 isPickingHere && equipPicker?.slot === 'tool' ? null : { staffId: m.id, slot: 'tool' }
               )
             }
           >
-            <span>
-              <Shield size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-              {toolDef ? `${toolDef.icon} ${toolDef.name}` : '主手工具：空'}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <Shield size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
+              {toolDef ? `${toolDef.icon} ${toolDef.name}` : '工具：空'}
             </span>
-            <span style={{ fontSize: 10, color: '#7d5d2e' }}>{toolDef ? '更換' : '裝備'}</span>
+            <span style={{ fontSize: 10, color: '#7d5d2e', flexShrink: 0 }}>{toolDef ? '換' : '+'}</span>
           </button>
 
           <button
             className="btn-parchment"
-            style={{ justifyContent: 'space-between', padding: '4px 8px', fontSize: 11, textAlign: 'left' }}
+            style={{ justifyContent: 'space-between', padding: '4px 7px', fontSize: 11, textAlign: 'left' }}
             onClick={() =>
               setEquipPicker(
                 isPickingHere && equipPicker?.slot === 'attire' ? null : { staffId: m.id, slot: 'attire' }
               )
             }
           >
-            <span>
-              <Sparkles size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
-              {attireDef ? `${attireDef.icon} ${attireDef.name}` : '服飾配備：空'}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <Sparkles size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
+              {attireDef ? `${attireDef.icon} ${attireDef.name}` : '服飾：空'}
             </span>
-            <span style={{ fontSize: 10, color: '#7d5d2e' }}>{attireDef ? '更換' : '裝備'}</span>
+            <span style={{ fontSize: 10, color: '#7d5d2e', flexShrink: 0 }}>{attireDef ? '換' : '+'}</span>
           </button>
         </div>
 
@@ -93,14 +93,14 @@ export const StaffPanel: React.FC = () => {
               background: '#fdf4e2',
               border: '1px solid #c89b54',
               borderRadius: 8,
-              padding: 8,
+              padding: 7,
               display: 'flex',
               flexDirection: 'column',
               gap: 5,
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 700 }}>
-              <span>選擇{equipPicker.slot === 'tool' ? '主手工具' : '服飾配備'}</span>
+              <span>{equipPicker.slot === 'tool' ? '主手工具' : '服飾配備'}</span>
               <div style={{ display: 'flex', gap: 5 }}>
                 {((equipPicker.slot === 'tool' && toolOwned) || (equipPicker.slot === 'attire' && attireOwned)) && (
                   <button
@@ -126,9 +126,7 @@ export const StaffPanel: React.FC = () => {
               </div>
             </div>
             {availableForSlot.length === 0 ? (
-              <div style={{ fontSize: 11, color: '#634f42' }}>
-                暫無此部位裝備，請前往「🎁 工坊」抽盲盒取得強力裝備！
-              </div>
+              <div style={{ fontSize: 11, color: '#634f42' }}>尚無裝備，請到「🎁 盲盒」抽取</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {availableForSlot.map((owned) => {
@@ -154,15 +152,15 @@ export const StaffPanel: React.FC = () => {
                           audioEngine.playSfx('customer_happy');
                           syncSnapshot();
                           setEquipPicker(null);
-                          showToast(`已為 ${m.name} 裝備「${def.name}」！`);
+                          showToast(`${m.name} 裝備「${def.name}」`);
                         }
                       }}
                     >
                       <span>
-                        [{def.rarity}] {def.icon} <strong>{def.name}</strong> · {def.description}
+                        [{def.rarity}] {def.icon} <strong>{def.name}</strong>
                       </span>
                       <span style={{ fontSize: 10, color: isMine ? '#246b42' : '#7d5d2e', whiteSpace: 'nowrap' }}>
-                        {isMine ? '已裝備' : holder ? `(${holder.name}配戴中)` : '點此裝備'}
+                        {isMine ? '已裝備' : holder ? `${holder.name}配戴` : '裝備'}
                       </span>
                     </button>
                   );
@@ -180,7 +178,7 @@ export const StaffPanel: React.FC = () => {
     if (staffBooks.length === 0) return null;
     return (
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', marginTop: 2 }}>
-        <span style={{ fontSize: 10, color: '#634f42', fontWeight: 700 }}>使用秘笈：</span>
+        <span style={{ fontSize: 10, color: '#634f42', fontWeight: 700 }}>秘笈：</span>
         {staffBooks.map(([cid, qty]) => {
           const def = CONSUMABLE_BY_ID[cid];
           if (!def) return null;
@@ -195,7 +193,7 @@ export const StaffPanel: React.FC = () => {
                 if (res.ok) {
                   audioEngine.playSfx('star_upgrade');
                   syncSnapshot();
-                  showToast(`${m.name} 使用了「${def.name}」，屬性永久上升！`);
+                  showToast(`${m.name} 使用「${def.name}」屬性提升！`);
                 }
               }}
             >
@@ -214,9 +212,9 @@ export const StaffPanel: React.FC = () => {
       <div className="bistro-parchment folio-modal" onClick={(e) => e.stopPropagation()}>
         <div className="folio-header">
           <div className="folio-title-group">
-            <h2 className="folio-title">人事管理、員工裝備與國際招募</h2>
+            <h2 className="folio-title">人事與裝備</h2>
             <span className="folio-subtitle">
-              主廚 {hiredChefs.length} 名 · 侍應 {hiredWaiters.length} 名 · 裝備庫 {s.ownedEquipment.length} 件 ｜ 配戴裝備與研讀秘笈全面強化團隊
+              主廚 {hiredChefs.length} · 侍應 {hiredWaiters.length} · 裝備 {s.ownedEquipment.length}
             </span>
           </div>
           <button className="hud-icon-btn" onClick={() => openPanel(null)}>
@@ -224,46 +222,52 @@ export const StaffPanel: React.FC = () => {
           </button>
         </div>
 
-        <div className="folio-tabs" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button className={`btn-parchment ${tab === 'chef' ? 'active' : ''}`} onClick={() => setTab('chef')}>
-              內場主廚 ({hiredChefs.length})
-            </button>
-            <button className={`btn-parchment ${tab === 'waiter' ? 'active' : ''}`} onClick={() => setTab('waiter')}>
-              外場服務生 ({hiredWaiters.length})
-            </button>
-            <button className={`btn-parchment ${tab === 'recruit' ? 'active' : ''}`} onClick={() => setTab('recruit')}>
-              國際隨機招募 ({candidates.length})
-            </button>
-          </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {teamElixirQty > 0 && (
-              <button
-                className="btn-brass"
-                style={{ padding: '4px 10px', fontSize: 12 }}
-                onClick={() => {
-                  const res = simInstance.useConsumable('elixir_team_energy');
-                  if (res.ok) {
-                    audioEngine.playSfx('star_upgrade');
-                    syncSnapshot();
-                    showToast('全體員工瞬間恢復 100% 體力並士氣大振！');
-                  }
-                }}
-              >
-                ⚡ 全體提神特飲 (×{teamElixirQty})
-              </button>
-            )}
-            <button
-              className="btn-parchment"
-              style={{ fontSize: 12 }}
-              onClick={() => openPanel('workshop')}
-            >
-              🎁 前往盲盒抽裝備
-            </button>
-          </div>
+        <div className="folio-tabs">
+          <button className={`btn-parchment ${tab === 'chef' ? 'active' : ''}`} onClick={() => setTab('chef')}>
+            主廚 ({hiredChefs.length})
+          </button>
+          <button className={`btn-parchment ${tab === 'waiter' ? 'active' : ''}`} onClick={() => setTab('waiter')}>
+            侍應 ({hiredWaiters.length})
+          </button>
+          <button className={`btn-parchment ${tab === 'recruit' ? 'active' : ''}`} onClick={() => setTab('recruit')}>
+            國際招募 ({candidates.length})
+          </button>
         </div>
 
         <div className="folio-body folio-scroll">
+          {tab !== 'recruit' && (
+            <div className="folio-utility-strip">
+              <span style={{ fontSize: 11, color: '#634f42' }}>
+                裝備庫 <strong>{s.ownedEquipment.length}</strong> 件 · 盲盒券 <strong>{s.blindBoxTickets}</strong>
+              </span>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {teamElixirQty > 0 && (
+                  <button
+                    className="btn-brass"
+                    style={{ padding: '3px 9px', fontSize: 11 }}
+                    onClick={() => {
+                      const res = simInstance.useConsumable('elixir_team_energy');
+                      if (res.ok) {
+                        audioEngine.playSfx('star_upgrade');
+                        syncSnapshot();
+                        showToast('全體體力 100% 恢復！');
+                      }
+                    }}
+                  >
+                    ⚡ 全體提神 ×{teamElixirQty}
+                  </button>
+                )}
+                <button
+                  className="btn-parchment"
+                  style={{ padding: '3px 9px', fontSize: 11 }}
+                  onClick={() => openPanel('workshop')}
+                >
+                  🎁 抽盲盒裝備
+                </button>
+              </div>
+            </div>
+          )}
+
           {tab === 'chef' && (
             <div className="card-grid-2">
               {hiredChefs.map((m) => {
@@ -271,23 +275,26 @@ export const StaffPanel: React.FC = () => {
                 const nat = m.nationality ? NATIONALITY_META[m.nationality] : null;
                 return (
                   <div key={m.id} className="parchment-card">
-                    <div style={{ display: 'flex', gap: 12 }}>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                       <img src={getStaffPortrait(m)} alt={m.name} className="staff-portrait" />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <strong style={{ fontSize: 15 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                          <strong style={{ fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {nat ? `${nat.flag} ` : ''}
                             {m.name} <span style={{ fontSize: 11, color: '#634f42' }}>Lv.{m.level}</span>
                           </strong>
-                          <span title={`士氣 ${Math.round(m.morale)}`}>{moraleIcon(m.morale)} {Math.round(m.morale)}</span>
+                          <span style={{ fontSize: 12, flexShrink: 0 }} title={`士氣 ${Math.round(m.morale)}`}>
+                            {moraleIcon(m.morale)} {Math.round(m.morale)}
+                          </span>
                         </div>
-                        <div style={{ fontSize: 11, color: '#634f42', marginTop: 2 }}>{m.bio}</div>
                         <div style={{ display: 'flex', gap: 4, marginTop: 5, flexWrap: 'wrap' }}>
-                          {m.traits.map((t) => <span key={t} className="tag-pill tag-fair">{t}</span>)}
+                          {m.traits.slice(0, 3).map((t) => (
+                            <span key={t} className="tag-pill tag-fair">{t}</span>
+                          ))}
                         </div>
                       </div>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
                       <StatBar label="廚藝" value={eff.technique} bonus={eff.technique - m.stats.technique} />
                       <StatBar label="機動" value={eff.mobility} bonus={eff.mobility - m.stats.mobility} />
                       <StatBar label="穩定" value={eff.stability} bonus={eff.stability - m.stats.stability} />
@@ -295,24 +302,25 @@ export const StaffPanel: React.FC = () => {
                     </div>
                     {renderEquipSlots(m)}
                     {renderConsumableBar(m)}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTop: '1px dashed rgba(125,93,46,0.3)' }}>
-                      <span className="tabular" style={{ fontSize: 12 }}>
-                        日薪：<strong>${m.dailyWage}</strong>（行情 ${calcFairDailyWage(m)}）
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingTop: 6, borderTop: '1px dashed rgba(125,93,46,0.3)' }}>
+                      <span className="tabular" style={{ fontSize: 11.5 }}>
+                        <strong>${m.dailyWage}</strong>/日 <span style={{ color: '#7a6552' }}>(行${calcFairDailyWage(m)})</span>
                       </span>
-                      <div style={{ display: 'flex', gap: 5 }}>
+                      <div style={{ display: 'flex', gap: 4 }}>
                         <button
                           className="btn-parchment"
+                          style={{ padding: '3px 7px', fontSize: 11 }}
                           onClick={() => {
                             simInstance.updateStaffWage(m.id, m.dailyWage + 50);
                             audioEngine.playSfx('ui_click');
                             syncSnapshot();
                           }}
                         >
-                          加薪+50
+                          +$50
                         </button>
                         <button
                           className="btn-brass"
-                          style={{ padding: '4px 9px', fontSize: 12 }}
+                          style={{ padding: '3px 8px', fontSize: 11 }}
                           onClick={() => {
                             if (simInstance.trainStaff(m.id)) {
                               audioEngine.playSfx('customer_happy');
@@ -320,14 +328,15 @@ export const StaffPanel: React.FC = () => {
                               showToast(`${m.name} 完成特訓！`);
                             } else {
                               audioEngine.playSfx('build_invalid');
-                              showToast('資金不足（特訓需 $2,500）');
+                              showToast('資金不足（需 $2,500）');
                             }
                           }}
                         >
-                          <Award size={12} /> 特訓 $2,500
+                          <Award size={11} /> 特訓 $2,500
                         </button>
                         <button
                           className="btn-parchment"
+                          style={{ padding: '3px 6px' }}
                           onClick={() => {
                             if (simInstance.fireStaff(m.id)) {
                               audioEngine.playSfx('ui_click');
@@ -338,7 +347,7 @@ export const StaffPanel: React.FC = () => {
                           }}
                           title="解雇"
                         >
-                          <UserMinus size={13} />
+                          <UserMinus size={12} />
                         </button>
                       </div>
                     </div>
@@ -355,21 +364,25 @@ export const StaffPanel: React.FC = () => {
                 const nat = m.nationality ? NATIONALITY_META[m.nationality] : null;
                 return (
                   <div key={m.id} className="parchment-card">
-                    <div style={{ display: 'flex', gap: 12 }}>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                       <img src={getStaffPortrait(m)} alt={m.name} className="staff-portrait" />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <strong style={{ fontSize: 15 }}>
-                            <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: m.badgeColor, marginRight: 6 }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                          <strong style={{ fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: m.badgeColor, marginRight: 5 }} />
                             {nat ? `${nat.flag} ` : ''}
                             {m.name} <span style={{ fontSize: 11, color: '#634f42' }}>Lv.{m.level}</span>
                           </strong>
-                          <span>{moraleIcon(m.morale)} {Math.round(m.morale)}</span>
+                          <span style={{ fontSize: 12, flexShrink: 0 }}>{moraleIcon(m.morale)} {Math.round(m.morale)}</span>
                         </div>
-                        <div style={{ fontSize: 11, color: '#634f42', marginTop: 2 }}>{m.bio}</div>
+                        <div style={{ display: 'flex', gap: 4, marginTop: 5, flexWrap: 'wrap' }}>
+                          {m.traits.slice(0, 3).map((t) => (
+                            <span key={t} className="tag-pill tag-fair">{t}</span>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
                       <StatBar label="機動" value={eff.mobility} bonus={eff.mobility - m.stats.mobility} />
                       <StatBar label="觀察" value={eff.observation} bonus={eff.observation - m.stats.observation} />
                       <StatBar label="魅力" value={eff.charm} bonus={eff.charm - m.stats.charm} />
@@ -377,8 +390,7 @@ export const StaffPanel: React.FC = () => {
                     </div>
                     {renderEquipSlots(m)}
                     {renderConsumableBar(m)}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, background: '#f5ebd8', padding: '6px 8px', borderRadius: 6 }}>
-                      <strong>職責：</strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, background: '#f5ebd8', padding: '5px 8px', borderRadius: 6, flexWrap: 'wrap' }}>
                       {([
                         ['host', '帶位'],
                         ['cashier', '收銀'],
@@ -399,12 +411,12 @@ export const StaffPanel: React.FC = () => {
                         </label>
                       ))}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <span className="tabular" style={{ fontSize: 12 }}>日薪：<strong>${m.dailyWage}</strong></span>
-                      <div style={{ display: 'flex', gap: 5 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <span className="tabular" style={{ fontSize: 11.5 }}><strong>${m.dailyWage}</strong>/日</span>
+                      <div style={{ display: 'flex', gap: 4 }}>
                         <button
                           className="btn-brass"
-                          style={{ padding: '4px 9px', fontSize: 12 }}
+                          style={{ padding: '3px 8px', fontSize: 11 }}
                           onClick={() => {
                             if (simInstance.trainStaff(m.id)) {
                               audioEngine.playSfx('customer_happy');
@@ -413,16 +425,17 @@ export const StaffPanel: React.FC = () => {
                             } else showToast('資金不足（$2,500）');
                           }}
                         >
-                          <Award size={12} /> 特訓 $2,500
+                          <Award size={11} /> 特訓 $2,500
                         </button>
                         <button
                           className="btn-parchment"
+                          style={{ padding: '3px 6px' }}
                           onClick={() => {
                             if (simInstance.fireStaff(m.id)) syncSnapshot();
-                            else showToast('至少須保留 1 位服務生！');
+                            else showToast('至少須保留 1 位侍應！');
                           }}
                         >
-                          <UserMinus size={13} />
+                          <UserMinus size={12} />
                         </button>
                       </div>
                     </div>
@@ -433,39 +446,25 @@ export const StaffPanel: React.FC = () => {
           )}
 
           {tab === 'recruit' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  background: '#fdf4e2',
-                  border: '1px solid rgba(180,136,70,0.45)',
-                  borderRadius: 8,
-                  padding: '8px 12px',
-                  gap: 8,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <span style={{ fontSize: 12, color: '#4a382b' }}>
-                  🌍 每次開局隨機生成來自 <strong>🇺🇸美 🇬🇧英 🇯🇵日 🇨🇳中 🇭🇰港</strong> 五國的人材，隨時可重新刊登招募刷新候選人！
-                </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              <div className="folio-utility-strip" style={{ marginBottom: 0 }}>
+                <span style={{ fontSize: 12 }}>🌍 🇺🇸 🇬🇧 🇯🇵 🇨🇳 🇭🇰 隨機人材</span>
                 <button
                   className="btn-brass"
-                  style={{ padding: '5px 11px', fontSize: 12 }}
+                  style={{ padding: '4px 10px', fontSize: 11.5 }}
                   onClick={() => {
                     const res = simInstance.refreshCandidates(true);
                     if (res.ok) {
                       audioEngine.playSfx('ui_panel', { variant: 'open' });
                       syncSnapshot();
-                      showToast('已刷新新一輪國際應徵名單！');
+                      showToast('已刷新國際名單！');
                     } else {
                       audioEngine.playSfx('build_invalid');
                       showToast(res.reason ?? '刷新失敗');
                     }
                   }}
                 >
-                  <RefreshCw size={13} /> 刷新應徵名單 ({s.gameMode === 'sandbox' ? '免費' : '$1,200'})
+                  <RefreshCw size={12} /> 刷新 ({s.gameMode === 'sandbox' ? '免費' : '$1,200'})
                 </button>
               </div>
 
@@ -476,33 +475,34 @@ export const StaffPanel: React.FC = () => {
                   const rar = RARITY_LABELS[m.rarity ?? 'common'] ?? RARITY_LABELS.common;
                   return (
                     <div key={m.id} className="parchment-card" style={{ opacity: locked ? 0.62 : 1 }}>
-                      <div style={{ display: 'flex', gap: 12 }}>
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                         <img src={getStaffPortrait(m)} alt={m.name} className="staff-portrait" />
-                        <div style={{ flex: 1 }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                            <strong>
+                            <strong style={{ fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {nat ? `${nat.flag} ` : ''}
                               {m.name}
                             </strong>
-                            <div style={{ display: 'flex', gap: 4 }}>
+                            <div style={{ display: 'flex', gap: 3, flexShrink: 0 }}>
                               <span
                                 className="tag-pill"
-                                style={{ background: rar.bg, color: rar.fg, fontWeight: 700 }}
+                                style={{ background: rar.bg, color: rar.fg, fontWeight: 700, fontSize: 10 }}
                               >
                                 {rar.text}
                               </span>
-                              <span className={`tag-pill ${m.role === 'chef' ? 'tag-high' : 'tag-bargain'}`}>
-                                {m.role === 'chef' ? '主廚' : '服務生'}
+                              <span className={`tag-pill ${m.role === 'chef' ? 'tag-high' : 'tag-bargain'}`} style={{ fontSize: 10 }}>
+                                {m.role === 'chef' ? '主廚' : '侍應'}
                               </span>
                             </div>
                           </div>
-                          <div style={{ fontSize: 12, color: '#4a382b', margin: '4px 0' }}>「{m.bio}」</div>
-                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                            {m.traits.map((t) => <span key={t} className="tag-pill tag-fair">{t}</span>)}
+                          <div style={{ display: 'flex', gap: 4, marginTop: 5, flexWrap: 'wrap' }}>
+                            {m.traits.slice(0, 3).map((t) => (
+                              <span key={t} className="tag-pill tag-fair">{t}</span>
+                            ))}
                           </div>
                         </div>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
                         {m.role === 'chef' ? (
                           <>
                             <StatBar label="廚藝" value={m.stats.technique} />
@@ -516,12 +516,12 @@ export const StaffPanel: React.FC = () => {
                         )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, borderTop: '1px dashed rgba(125,93,46,0.3)' }}>
-                        <span className="tabular" style={{ fontSize: 12 }}>
-                          簽約金：<strong>${m.signingFee.toLocaleString()}</strong> · 日薪 ${m.dailyWage}
+                        <span className="tabular" style={{ fontSize: 11.5 }}>
+                          簽約 <strong>${m.signingFee.toLocaleString()}</strong> · ${m.dailyWage}/日
                         </span>
                         <button
                           className="btn-brass"
-                          style={{ padding: '5px 11px', fontSize: 12 }}
+                          style={{ padding: '4px 10px', fontSize: 11.5 }}
                           disabled={locked || s.cash < m.signingFee}
                           onClick={() => {
                             if (simInstance.hireStaff(m.id)) {
@@ -531,7 +531,7 @@ export const StaffPanel: React.FC = () => {
                             }
                           }}
                         >
-                          <UserPlus size={13} /> {locked ? `需 ${m.unlockStar}★` : '錄用聘請'}
+                          <UserPlus size={12} /> {locked ? `需 ${m.unlockStar}★` : '錄用'}
                         </button>
                       </div>
                     </div>

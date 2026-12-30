@@ -35,8 +35,8 @@ export const FinancePanel: React.FC = () => {
       <div className="bistro-parchment folio-modal" onClick={(e) => e.stopPropagation()}>
         <div className="folio-header">
           <div className="folio-title-group">
-            <h2 className="folio-title">經營報表與星級進度</h2>
-            <span className="folio-subtitle">雜誌排行 第 {s.magazineRank} 名 ｜ 累積招待 {s.cumulativeGuests} 人</span>
+            <h2 className="folio-title">經營報表</h2>
+            <span className="folio-subtitle">第 {s.magazineRank} 名 · 招待 {s.cumulativeGuests} 人</span>
           </div>
           <button className="hud-icon-btn" onClick={() => openPanel(null)}>
             <X size={16} />
@@ -45,13 +45,13 @@ export const FinancePanel: React.FC = () => {
 
         <div className="folio-tabs">
           <button className={`btn-parchment ${tab === 'overview' ? 'active' : ''}`} onClick={() => setTab('overview')}>
-            今日損益與趨勢
+            今日損益
           </button>
           <button className={`btn-parchment ${tab === 'dishes' ? 'active' : ''}`} onClick={() => setTab('dishes')}>
-            菜色銷售排行
+            菜色銷量
           </button>
           <button className={`btn-parchment ${tab === 'stars' ? 'active' : ''}`} onClick={() => setTab('stars')}>
-            星級晉升條件 ({s.starRating}★)
+            升星 ({s.starRating}★)
           </button>
         </div>
 

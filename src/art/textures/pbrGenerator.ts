@@ -777,14 +777,14 @@ export function createBrushedSteelPbr(): PbrTextureSet {
   b.fillStyle = gray(132);
   b.fillRect(0, 0, S, S);
 
-  // Anisotropic brushed metal micro-lines
+  // Silky brushed stainless micro-lines (subtle, no heavy zebra banding!)
   for (let y = 0; y < S; y++) {
     const v = rand();
-    a.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(42,50,60,0.11)';
+    a.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.038)' : 'rgba(42,50,60,0.032)';
     a.fillRect(0, y, S, 1);
-    r.fillStyle = gray(54 + Math.floor(v * 46));
+    r.fillStyle = gray(62 + Math.floor(v * 20));
     r.fillRect(0, y, S, 1);
-    b.fillStyle = gray(112 + Math.floor(v * 42));
+    b.fillStyle = gray(122 + Math.floor(v * 14));
     b.fillRect(0, y, S, 1);
   }
   return {

@@ -765,6 +765,7 @@ export interface HudSnapshot {
   activeMarketPriceIndex: number;
   activeEventBanner: string | null;
   activeMysteryCritic: ActiveMysteryCritic | null;
+  prioritizeMysteryCritic: boolean;
   mysteryCriticsPassed: number;
   kairoPoints: KairoPoints;
   blindBoxTickets: number;

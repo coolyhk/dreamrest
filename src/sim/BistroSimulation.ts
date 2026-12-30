@@ -155,6 +155,7 @@ export class BistroSimulation {
   unlockedAppealThemes: string[] = [];
   unlockedBlueprints: FurnitureType[] = [];
   mysteryCriticsPassed = 0;
+  prioritizeMysteryCritic = false;
 
   surfaces: SurfaceTheme = {
     floorStyle: 'terrazzo',
@@ -289,6 +290,7 @@ export class BistroSimulation {
         ? ['decor_koi_pond', 'decor_grand_piano', 'decor_sushi_bar', 'decor_imperial_chandelier']
         : [];
     this.mysteryCriticsPassed = 0;
+    this.prioritizeMysteryCritic = false;
 
     this.surfaces = {
       floorStyle: scenario.floorStyle,
@@ -1576,6 +1578,10 @@ export class BistroSimulation {
 
     const maxConcurrent = Math.min(burnerSlots, chefs.length * 2);
 
+    const activeCritic = this.prioritizeMysteryCritic
+      ? this.customers.find((p) => p.isVip && p.state !== 'LEAVING' && p.state !== 'LEAVE_ANGRY')
+      : undefined;
+
     // Progress cooking orders (Prep Tables speed up all dishes; Ovens supercharge grill/dessert/dream!)
     for (const ord of this.kitchenOrders) {
       if (ord.status !== 'COOKING') continue;
@@ -1585,7 +1591,13 @@ export class BistroSimulation {
       const isOvenDish = dish ? dish.category === 'GRILL_FRIED' || dish.category === 'DESSERT' || dish.category === 'DREAM' : false;
       const fatigue = chef.stamina < 25 ? 0.68 : 1.0;
       const ovenBoost = isOvenDish ? kitchen.ovenSpeedMult : 1.0;
-      const speedMult = (0.78 + 0.65 * (effChef.mobility / 100)) * fatigue * kitchen.cookSpeedMult * ovenBoost;
+      const isVipFocus = Boolean(activeCritic && ord.partyId === activeCritic.id);
+      const speedMult =
+        (0.78 + 0.65 * (effChef.mobility / 100)) *
+        fatigue *
+        kitchen.cookSpeedMult *
+        ovenBoost *
+        (isVipFocus ? 1.15 : 1.0);
       ord.cookProgress += (dSimMin * speedMult) / Math.max(1.8, ord.cookDuration);
       if (ord.cookProgress >= 1) {
         ord.status = 'READY_ON_PASS';
@@ -1593,7 +1605,10 @@ export class BistroSimulation {
         const party = this.customers.find((p) => p.id === ord.partyId);
         if (dish && party) {
           const equipTaste =
-            kitchen.freshnessTasteBonus + (isOvenDish ? kitchen.ovenTasteBonus : 0) + traitMods.tasteBonus;
+            kitchen.freshnessTasteBonus +
+            (isOvenDish ? kitchen.ovenTasteBonus : 0) +
+            traitMods.tasteBonus +
+            (isVipFocus ? 5 : 0);
           ord.tasteScore = calcDishTasteScore(
             dish,
             chef,
@@ -1616,7 +1631,7 @@ export class BistroSimulation {
       }
     }
 
-    // Update chef visual states & pick new orders
+    // Update chef visual states & pick new orders (Priority 0: Mystery Critic when Priority Service is ON!)
     let activeCooking = this.kitchenOrders.filter((o) => o.status === 'COOKING').length;
     const primaryKitchenStations = cookStations.filter(
       (f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven' || f.type === 'decor_sushi_bar'
@@ -1625,7 +1640,10 @@ export class BistroSimulation {
     for (const chef of chefs) {
       const myOrders = this.kitchenOrders.filter((o) => o.status === 'COOKING' && o.chefId === chef.id);
       if (myOrders.length < 2 && activeCooking < maxConcurrent) {
-        const queued = this.kitchenOrders.find((o) => o.status === 'QUEUED');
+        const vipQueued = activeCritic
+          ? this.kitchenOrders.find((o) => o.status === 'QUEUED' && o.partyId === activeCritic.id)
+          : undefined;
+        const queued = vipQueued ?? this.kitchenOrders.find((o) => o.status === 'QUEUED');
         if (queued) {
           queued.status = 'COOKING';
           queued.chefId = chef.id;
@@ -1732,6 +1750,54 @@ export class BistroSimulation {
       w.targetZ = targetW.z;
       w.state = 'WALKING';
     };
+
+    // Priority 0: Mystery Critic VIP Priority Service (when player toggled Priority ON!)
+    if (this.prioritizeMysteryCritic) {
+      const critic = this.customers.find((p) => p.isVip && p.state !== 'LEAVING' && p.state !== 'LEAVE_ANGRY');
+      if (critic) {
+        if (critic.state === 'WAIT_AT_REGISTER' && !critic.waiterAssignedId && reg) {
+          const tile = findAdjacentWalkableTile(reg, blocked, wTile);
+          if (tile) {
+            critic.waiterAssignedId = w.id;
+            goTo(tile, `cash:${critic.id}`, 1.9 / kitchen.checkoutSpeedMult, getFurnitureWorldCenter(reg));
+            return;
+          }
+        }
+        const criticReady = this.kitchenOrders.find(
+          (o) => o.partyId === critic.id && o.status === 'READY_ON_PASS' && !o.waiterId
+        );
+        if (criticReady && pass) {
+          const tile = findAdjacentWalkableTile(pass, blocked, wTile);
+          if (tile) {
+            criticReady.waiterId = w.id;
+            goTo(tile, `pickup:${criticReady.id}`, 0.85, getFurnitureWorldCenter(pass));
+            return;
+          }
+        }
+        if (critic.state === 'WAIT_FOR_WAITER_ORDER' && !critic.waiterAssignedId) {
+          const table = this.furniture.find((f) => f.id === critic.assignedTableId);
+          const tile = table ? findAdjacentWalkableTile(table, blocked, wTile) : null;
+          if (table && tile) {
+            critic.waiterAssignedId = w.id;
+            goTo(tile, `order:${critic.id}`, 1.6, getFurnitureWorldCenter(table));
+            return;
+          }
+        }
+        if (critic.state === 'WAIT_FOR_HOST' && !critic.waiterAssignedId) {
+          const table = this.findCompatibleTable(critic.size);
+          if (table) {
+            critic.waiterAssignedId = w.id;
+            table.occupiedByPartyId = critic.id;
+            critic.assignedTableId = table.id;
+            goTo(worldToTile(critic.x, critic.z), `seat:${critic.id}`, 1.1, {
+              x: critic.x,
+              z: critic.z,
+            });
+            return;
+          }
+        }
+      }
+    }
 
     // Priority 1: Cashier (extra registers accelerate checkout!)
     const regParty = this.customers.find((p) => p.state === 'WAIT_AT_REGISTER' && !p.waiterAssignedId);
@@ -2715,6 +2781,16 @@ export class BistroSimulation {
     return { ok: true, orgName: org.name };
   }
 
+  /** Toggle VIP Priority Service for the currently visiting Mystery Critic! */
+  setPrioritizeMysteryCritic(enabled: boolean): void {
+    this.prioritizeMysteryCritic = enabled;
+    if (enabled) {
+      this.pushTicker('vip', '⚡ 已開啟「優先服務神秘食客」！全體主廚與侍應將優先款待評審！');
+    } else {
+      this.pushTicker('info', '已恢復一般出餐與服務順序。');
+    }
+  }
+
   updateWaiterDuties(staffId: string, duties: Partial<StaffMember['duties']>): void {
     const s = this.staff.find((m) => m.id === staffId && m.role === 'waiter');
     if (!s) return;
@@ -2969,6 +3045,11 @@ export class BistroSimulation {
     const lastMonthProfit = this.ledgerHistory.slice(0, 28).reduce((s, l) => s + l.netProfit, 0);
     const lastMonthRevenue = this.ledgerHistory.slice(0, 28).reduce((s, l) => s + l.totalRevenue, 0);
 
+    const activeCritic = this.getActiveMysteryCritic();
+    if (!activeCritic && this.prioritizeMysteryCritic) {
+      this.prioritizeMysteryCritic = false;
+    }
+
     return {
       initialized,
       scenarioId: this.scenarioId,
@@ -3026,7 +3107,8 @@ export class BistroSimulation {
       pathWarningText: this.pathWarningText,
       activeMarketPriceIndex: this.marketPriceIndex,
       activeEventBanner: this.activeEventBanner,
-      activeMysteryCritic: this.getActiveMysteryCritic(),
+      activeMysteryCritic: activeCritic,
+      prioritizeMysteryCritic: this.prioritizeMysteryCritic,
       mysteryCriticsPassed: this.mysteryCriticsPassed,
       kairoPoints: { ...this.kairoPoints },
       blindBoxTickets: this.blindBoxTickets,

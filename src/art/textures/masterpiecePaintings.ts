@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { seededRand } from '../palette';
+import { MASTERPIECE_PAINTING_DATA } from './masterpiecePaintingAssets';
 import type { FurnitureType } from '../../sim/types';
 
 export type MasterpieceType =
@@ -607,22 +608,30 @@ function drawMasterpieceToContext(ctx: CanvasRenderingContext2D, type: Masterpie
   }
 }
 
+const PAINTING_ASSET_KEY: Record<MasterpieceType, string> = {
+  painting_easel: 'easel_bistro',
+  painting_starry_night: 'starry_night',
+  painting_mona_lisa: 'mona_lisa',
+  painting_pearl_earring: 'pearl_earring',
+  painting_water_lilies: 'water_lilies',
+  painting_great_wave: 'great_wave',
+  painting_sunflowers: 'sunflowers',
+};
+
 export function createMasterpieceTextureSet(type: MasterpieceType): MasterpieceTextureSet {
   const isLandscape = type === 'painting_water_lilies' || type === 'painting_great_wave';
-  const w = isLandscape ? 224 : 144;
-  const h = isLandscape ? 136 : 180;
+  const w = isLandscape ? 512 : 384;
+  const h = isLandscape ? 320 : 480;
 
   const [ac, a] = createCanvas(w, h);
+  // Instant warm canvas underpainting before oil painting finishes decoding
+  a.fillStyle = '#2c2017';
+  a.fillRect(0, 0, w, h);
   drawMasterpieceToContext(a, type, w, h);
 
-  // Subtle gilded inner bevel border
-  a.strokeStyle = 'rgba(70, 44, 18, 0.65)';
-  a.lineWidth = 4;
-  a.strokeRect(2, 2, w - 4, h - 4);
-
   const { bump, rough } = paintCanvasWeaveAndImpasto(
-    w,
-    h,
+    256,
+    256,
     type.length * 137,
     type === 'painting_starry_night' || type === 'painting_sunflowers'
   );
@@ -633,13 +642,44 @@ export function createMasterpieceTextureSet(type: MasterpieceType): MasterpieceT
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
-    tex.anisotropy = 4;
+    tex.anisotropy = 8;
     tex.needsUpdate = true;
     return tex;
   };
 
+  const mapTex = mkTex(ac, true);
+
+  // Decode inlined museum-grade oil painting artwork directly onto canvas (zero network / zero 403)
+  if (typeof Image !== 'undefined') {
+    const dataUrl = MASTERPIECE_PAINTING_DATA[PAINTING_ASSET_KEY[type]];
+    if (dataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        const srcAspect = img.width / Math.max(1, img.height);
+        const dstAspect = w / h;
+        let sx = 0;
+        let sy = 0;
+        let sw = img.width;
+        let sh = img.height;
+        if (srcAspect > dstAspect) {
+          sw = img.height * dstAspect;
+          sx = (img.width - sw) * 0.5;
+        } else {
+          sh = img.width / dstAspect;
+          sy = (img.height - sh) * 0.5;
+        }
+        a.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        a.strokeStyle = 'rgba(32, 18, 8, 0.55)';
+        a.lineWidth = 8;
+        a.strokeRect(4, 4, w - 8, h - 8);
+        mapTex.needsUpdate = true;
+      };
+      img.src = dataUrl;
+    }
+  }
+
   return {
-    map: mkTex(ac, true),
+    map: mapTex,
     bumpMap: mkTex(bump, false),
     roughnessMap: mkTex(rough, false),
     aspect: w / h,

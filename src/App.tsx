@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Crosshair, Minimize2 } from 'lucide-react';
+import { Crosshair, Minimize2, Zap } from 'lucide-react';
 import { audioEngine } from './audio/AudioEngine';
 import { BistroEngine, type ProjectedBubbleData, type WorldPopupEvent } from './engine/BistroEngine';
 import { GRID_H, GRID_W, PLOT_BY_ID } from './sim/gridMath';
@@ -61,7 +61,10 @@ export const App: React.FC = () => {
   const controls = useGameStore((st) => st.controls);
   const toast = useGameStore((st) => st.toast);
   const activeMysteryCritic = useGameStore((st) => st.snapshot.activeMysteryCritic);
+  const prioritizeMysteryCritic = useGameStore((st) => st.snapshot.prioritizeMysteryCritic);
   const setSelectedEntity = useGameStore((st) => st.setSelectedEntity);
+  const syncSnapshot = useGameStore((st) => st.syncSnapshot);
+  const showToast = useGameStore((st) => st.showToast);
 
   // Sync native browser Fullscreen exit (e.g. pressing browser Esc after entering OS fullscreen)
   useEffect(() => {
@@ -500,19 +503,33 @@ export const App: React.FC = () => {
               />
               <LiveEventTicker onFocusTarget={focusTarget} />
               {activeMysteryCritic && (
-                <div className="mystery-critic-banner" role="status">
-                  <span className="mystery-critic-badge">⚠️ 神秘食客現身：{activeMysteryCritic.badge}</span>
-                  <span className="mystery-critic-sub">{activeMysteryCritic.orgName} 匿名評鑑進行中！</span>
-                  <button
-                    className="btn-brass mystery-critic-focus-btn"
-                    onClick={() => {
-                      audioEngine.playSfx('ui_click');
-                      focusTarget(activeMysteryCritic.x, activeMysteryCritic.z);
-                      setSelectedEntity({ type: 'customer', id: activeMysteryCritic.partyId });
-                    }}
-                  >
-                    <Crosshair size={12} /> 定位評審
-                  </button>
+                <div className={`mystery-critic-banner${prioritizeMysteryCritic ? ' priority-on' : ''}`} role="status">
+                  <span className="mystery-critic-badge">⚠️ {activeMysteryCritic.badge}</span>
+                  <span className="mystery-critic-sub">{activeMysteryCritic.orgName}</span>
+                  <div className="mystery-critic-actions">
+                    <button
+                      className={`mystery-critic-priority-btn${prioritizeMysteryCritic ? ' active' : ''}`}
+                      onClick={() => {
+                        const next = !prioritizeMysteryCritic;
+                        simInstance.setPrioritizeMysteryCritic(next);
+                        syncSnapshot();
+                        audioEngine.playSfx(next ? 'customer_happy' : 'ui_click');
+                        showToast(next ? '⚡ 全員已切換優先服務神秘食客！' : '已恢復一般出餐順序');
+                      }}
+                    >
+                      <Zap size={12} /> {prioritizeMysteryCritic ? '優先中' : '優先服務'}
+                    </button>
+                    <button
+                      className="btn-brass mystery-critic-focus-btn"
+                      onClick={() => {
+                        audioEngine.playSfx('ui_click');
+                        focusTarget(activeMysteryCritic.x, activeMysteryCritic.z);
+                        setSelectedEntity({ type: 'customer', id: activeMysteryCritic.partyId });
+                      }}
+                    >
+                      <Crosshair size={12} /> 定位
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -557,8 +574,8 @@ export const App: React.FC = () => {
         <SettingsDrawer onRotateCamera={rotateCam} onResetCamera={resetCam} />
       )}
 
-      {/* Live FPS Performance Counter Pill */}
-      {graphics.showFps && (
+      {/* Live FPS Performance Counter Pill (auto-hidden when modals or Build Mode are open so it never overlaps buttons) */}
+      {graphics.showFps && !activePanel && !isBuildMode && (
         <div
           ref={fpsBadgeRef}
           className={`fps-counter-pill${showTitleScreen ? ' on-title' : ''}`}

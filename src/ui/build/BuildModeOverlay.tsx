@@ -154,17 +154,17 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
 
       {!showConfirmBar && cat === 'expand' && (
         <div className="bistro-hud-panel build-hint-pill">
-          🏗 雙點式園區擴建（目前面積 {ownedArea} / 360 格）：選擇相鄰地塊立即打通牆面擴大規模！
+          🏗 版圖擴建（{ownedArea} / 360 格）· 點相鄰地塊解鎖
         </div>
       )}
 
       {!showConfirmBar && cat !== 'surfaces' && cat !== 'expand' && (
         <div className="bistro-hud-panel build-hint-pill">
           {tool === 'move'
-            ? '👆 點選場上任意傢俬即可搬動，金色箭嘴代表正面方向（單指拖曳、雙指縮放）'
+            ? '👆 點選傢俬移動 · 金箭＝正面'
             : tool === 'delete'
-              ? '🗑 點選場上任意傢俬即可售出並回收資金'
-              : '👆 點選下方傢俬後，點擊地板挑選位置，金色箭嘴為物件正面'}
+              ? '🗑 點選傢俬售出回收資金'
+              : '👆 選下方傢俬再點地板 · 金箭＝正面'}
         </div>
       )}
 

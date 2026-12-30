@@ -61,88 +61,87 @@ export const WorkshopPanel: React.FC = () => {
       <div className="bistro-parchment folio-modal" onClick={(e) => e.stopPropagation()}>
         <div className="folio-header">
           <div className="folio-title-group">
-            <h2 className="folio-title">🎁 盲盒抽獎與開羅工坊</h2>
-            <span className="folio-subtitle">
-              定期累積三色工坊點數與盲盒券：抽取員工神裝、永久特性、解鎖限定外觀與絕版傢俬！
-            </span>
+            <h2 className="folio-title">🎁 盲盒工坊</h2>
           </div>
           <button className="hud-icon-btn" onClick={() => openPanel(null)}>
             <X size={16} />
           </button>
         </div>
 
-        {/* Live Kairosoft 3-Point + Ticket Ribbon */}
+        {/* Compact 4-Column Point + Ticket Ribbon */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
-            gap: 8,
-            padding: '8px 16px',
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gap: 5,
+            padding: '6px 10px',
             background: '#f5ead4',
             borderBottom: '1px solid rgba(125,93,46,0.28)',
+            flexShrink: 0,
           }}
         >
-          <div className="kpi-pill-light">
-            <span>🎟 盲盒抽獎券</span>
-            <strong className="tabular" style={{ color: '#a84718' }}>{s.blindBoxTickets} 張</strong>
+          <div className="kpi-pill-light" style={{ flexDirection: 'column', alignItems: 'center', gap: 1, padding: '4px 4px', fontSize: 10.5 }}>
+            <span style={{ whiteSpace: 'nowrap' }}>🎟 盲盒券</span>
+            <strong className="tabular" style={{ color: '#a84718', fontSize: 13 }}>{s.blindBoxTickets}</strong>
           </div>
-          <div className="kpi-pill-light">
-            <span>🍳 廚研點 (CP)</span>
-            <strong className="tabular" style={{ color: '#8a5514' }}>{s.kairoPoints.culinary}</strong>
+          <div className="kpi-pill-light" style={{ flexDirection: 'column', alignItems: 'center', gap: 1, padding: '4px 4px', fontSize: 10.5 }}>
+            <span style={{ whiteSpace: 'nowrap' }}>🍳 廚研</span>
+            <strong className="tabular" style={{ color: '#8a5514', fontSize: 13 }}>{s.kairoPoints.culinary}</strong>
           </div>
-          <div className="kpi-pill-light">
-            <span>✨ 外觀點 (AP)</span>
-            <strong className="tabular" style={{ color: '#6b3fa0' }}>{s.kairoPoints.appeal}</strong>
+          <div className="kpi-pill-light" style={{ flexDirection: 'column', alignItems: 'center', gap: 1, padding: '4px 4px', fontSize: 10.5 }}>
+            <span style={{ whiteSpace: 'nowrap' }}>✨ 外觀</span>
+            <strong className="tabular" style={{ color: '#6b3fa0', fontSize: 13 }}>{s.kairoPoints.appeal}</strong>
           </div>
-          <div className="kpi-pill-light">
-            <span>🏛 傢俬點 (FP)</span>
-            <strong className="tabular" style={{ color: '#1d6b52' }}>{s.kairoPoints.craft}</strong>
+          <div className="kpi-pill-light" style={{ flexDirection: 'column', alignItems: 'center', gap: 1, padding: '4px 4px', fontSize: 10.5 }}>
+            <span style={{ whiteSpace: 'nowrap' }}>🏛 傢俬</span>
+            <strong className="tabular" style={{ color: '#1d6b52', fontSize: 13 }}>{s.kairoPoints.craft}</strong>
           </div>
         </div>
 
         <div className="folio-tabs">
           <button className={`btn-parchment ${tab === 'gacha' ? 'active' : ''}`} onClick={() => setTab('gacha')}>
-            🎁 開啟盲盒 ({s.blindBoxTickets})
+            🎁 盲盒 ({s.blindBoxTickets})
           </button>
           <button className={`btn-parchment ${tab === 'appeal' ? 'active' : ''}`} onClick={() => setTab('appeal')}>
-            ✨ 限定外觀 ({s.unlockedAppealThemes.length}/{APPEAL_THEMES_CATALOG.length})
+            ✨ 外觀 ({s.unlockedAppealThemes.length}/{APPEAL_THEMES_CATALOG.length})
           </button>
           <button className={`btn-parchment ${tab === 'blueprints' ? 'active' : ''}`} onClick={() => setTab('blueprints')}>
-            🏛 限定傢俬 ({s.unlockedBlueprints.length}/{limitedFurniture.length})
+            🏛 傢俬 ({s.unlockedBlueprints.length}/{limitedFurniture.length})
           </button>
           <button className={`btn-parchment ${tab === 'vault' ? 'active' : ''}`} onClick={() => setTab('vault')}>
-            🏅 特性與裝備庫 ({s.activeTraitIds.length}特性 · {s.ownedEquipment.length}裝備)
+            🏅 特性 ({s.activeTraitIds.length})
           </button>
         </div>
 
         <div className="folio-body folio-scroll">
           {tab === 'gacha' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="parchment-card" style={{ background: 'linear-gradient(155deg, #fff8e7, #f5e2ba)', borderColor: '#c89b54', textAlign: 'center', padding: 18 }}>
-                <div style={{ fontSize: 44, lineHeight: 1.1, transform: shaking ? 'scale(1.18) rotate(-8deg)' : 'none', transition: 'transform 160ms ease' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="parchment-card" style={{ background: 'linear-gradient(155deg, #fff8e7, #f5e2ba)', borderColor: '#c89b54', textAlign: 'center', padding: 14 }}>
+                <div style={{ fontSize: 38, lineHeight: 1.05, transform: shaking ? 'scale(1.18) rotate(-8deg)' : 'none', transition: 'transform 160ms ease' }}>
                   🎁
                 </div>
-                <h3 style={{ margin: '6px 0 4px', fontSize: 18, color: '#3b2412' }}>夢幻餐廳神秘盲盒</h3>
-                <p style={{ margin: '0 0 12px', fontSize: 12, color: '#5c4330' }}>
-                  可抽中 <strong>SSR/SR 員工裝備</strong>（廚刀、銀托盤、高帽）、<strong>永久餐廳特性</strong>（客流/小費/降成本/美味強化）與<strong>員工屬性秘笈</strong>！
-                </p>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 5, flexWrap: 'wrap', margin: '4px 0 8px' }}>
+                  <span className="tag-pill tag-vip">SSR 裝備</span>
+                  <span className="tag-pill tag-bargain">永久特性</span>
+                  <span className="tag-pill tag-fair">能力秘笈</span>
+                </div>
 
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     className="btn-brass"
-                    style={{ padding: '9px 22px', fontSize: 14 }}
+                    style={{ padding: '8px 18px', fontSize: 13.5 }}
                     disabled={s.blindBoxTickets <= 0 || shaking}
                     onClick={handleOpenBlindBox}
                   >
-                    <Gift size={16} />
-                    {shaking ? '開箱中…' : `開啟盲盒（剩餘 ${s.blindBoxTickets} 張券）`}
+                    <Gift size={15} />
+                    {shaking ? '開箱中…' : `抽盲盒（🎟 ${s.blindBoxTickets}）`}
                   </button>
                   <button
                     className="btn-parchment"
                     style={{ fontSize: 12 }}
                     onClick={() => openPanel('menu')}
                   >
-                    🍳 用廚研點升級/研發菜式
+                    🍳 菜式研發
                   </button>
                 </div>
 
@@ -150,18 +149,18 @@ export const WorkshopPanel: React.FC = () => {
                   <div
                     className="blindbox-reveal-card"
                     style={{
-                      marginTop: 14,
-                      padding: '12px 14px',
+                      marginTop: 10,
+                      padding: '10px 12px',
                       borderRadius: 10,
                       border: `2px solid ${RARITY_STYLES[latestReward.rarity].border}`,
                       background: RARITY_STYLES[latestReward.rarity].bg,
                       textAlign: 'left',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 12,
+                      gap: 10,
                     }}
                   >
-                    <div style={{ fontSize: 34 }}>{latestReward.icon}</div>
+                    <div style={{ fontSize: 30 }}>{latestReward.icon}</div>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
                         <span
@@ -176,9 +175,9 @@ export const WorkshopPanel: React.FC = () => {
                         >
                           {RARITY_STYLES[latestReward.rarity].label}
                         </span>
-                        <strong style={{ fontSize: 14, color: '#261a14' }}>{latestReward.title}</strong>
+                        <strong style={{ fontSize: 13.5, color: '#261a14' }}>{latestReward.title}</strong>
                       </div>
-                      <div style={{ fontSize: 12, color: '#4a382b' }}>{latestReward.subtitle}</div>
+                      <div style={{ fontSize: 11.5, color: '#4a382b' }}>{latestReward.subtitle}</div>
                     </div>
                   </div>
                 )}
@@ -187,18 +186,13 @@ export const WorkshopPanel: React.FC = () => {
               {/* Mystery Critic Challenge Section */}
               <div className="parchment-card" style={{ background: '#fcf4e3' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <div>
-                    <strong style={{ fontSize: 14 }}>
-                      <Star size={14} style={{ verticalAlign: 'middle', color: '#c88a1e', marginRight: 4 }} />
-                      神秘食客評鑑機構（已通過 {s.mysteryCriticsPassed} 次暗訪）
-                    </strong>
-                    <div style={{ fontSize: 11, color: '#634f42', marginTop: 2 }}>
-                      營業期間五大食評機構會不定時暗訪；款待達標即贈高額獎金、三色點數與盲盒券！
-                    </div>
-                  </div>
+                  <strong style={{ fontSize: 13.5 }}>
+                    <Star size={13} style={{ verticalAlign: 'middle', color: '#c88a1e', marginRight: 4 }} />
+                    神秘食客（過關 {s.mysteryCriticsPassed} 次）
+                  </strong>
                   <button
                     className="btn-brass"
-                    style={{ padding: '5px 12px', fontSize: 12 }}
+                    style={{ padding: '4px 11px', fontSize: 11.5 }}
                     disabled={Boolean(s.activeMysteryCritic) || s.dayPhase !== 'OPEN'}
                     onClick={() => {
                       const res = simInstance.summonMysteryCritic();
@@ -206,17 +200,17 @@ export const WorkshopPanel: React.FC = () => {
                         audioEngine.playSfx('vip_arrival');
                         syncSnapshot();
                         openPanel(null);
-                        showToast(`⚠️ ${res.orgName} 神秘食客已現身門前！`);
+                        showToast(`⚠️ ${res.orgName} 神秘食客現身！`);
                       } else {
                         audioEngine.playSfx('build_invalid');
                         showToast(res.reason ?? '目前無法邀請');
                       }
                     }}
                   >
-                    <Sparkles size={13} /> {s.activeMysteryCritic ? '評審暗訪中' : '主動邀請神秘食客試菜'}
+                    <Sparkles size={12} /> {s.activeMysteryCritic ? '評審在店內' : '邀請評審試菜'}
                   </button>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 6, marginTop: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6, marginTop: 2 }}>
                   {MYSTERY_ORG_LIST.map((org) => (
                     <div
                       key={org.id}
@@ -225,12 +219,12 @@ export const WorkshopPanel: React.FC = () => {
                         background: '#fffaf0',
                         border: '1px solid rgba(160,120,60,0.3)',
                         borderRadius: 6,
-                        padding: '6px 8px',
+                        padding: '5px 8px',
                       }}
                     >
                       <div style={{ fontWeight: 700, color: '#3b2412' }}>{org.badge}</div>
-                      <div style={{ color: '#634f42', marginTop: 2 }}>
-                        門檻 {org.minEvalForPass}分 · 賞 ${org.cashReward.toLocaleString()} + 🎟{org.ticketReward}
+                      <div className="tabular" style={{ color: '#634f42', marginTop: 2 }}>
+                        ≥{org.minEvalForPass}分 · ${(org.cashReward / 1000).toFixed(0)}k + 🎟{org.ticketReward}
                       </div>
                     </div>
                   ))}
@@ -246,31 +240,30 @@ export const WorkshopPanel: React.FC = () => {
                 const canAfford = s.kairoPoints.appeal >= theme.costAp;
                 return (
                   <div key={theme.id} className="parchment-card" style={{ background: unlocked ? '#f3faef' : undefined }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong style={{ fontSize: 14 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <strong style={{ fontSize: 13.5 }}>
                         {theme.icon} {theme.name}
                       </strong>
                       <span className={`tag-pill ${unlocked ? 'tag-bargain' : 'tag-high'}`}>
-                        {unlocked ? '已解鎖生效' : `✨ ${theme.costAp} 外觀點`}
+                        {unlocked ? '已解鎖' : `✨ ${theme.costAp} AP`}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12, color: '#4a382b' }}>{theme.description}</div>
-                    <div style={{ display: 'flex', gap: 8, fontSize: 11, color: '#246b42', fontWeight: 700 }}>
-                      <span>人氣 +{theme.popularityBonus}</span>
-                      <span>高級 +{theme.luxuryBonus}</span>
-                      <span>氣氛 +{theme.atmosphereBonus}</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 6, fontSize: 11, color: '#246b42', fontWeight: 700 }}>
+                        <span>人氣+{theme.popularityBonus}</span>
+                        <span>高級+{theme.luxuryBonus}</span>
+                        <span>氣氛+{theme.atmosphereBonus}</span>
+                      </div>
                       <button
                         className={unlocked ? 'btn-parchment' : 'btn-brass'}
-                        style={{ padding: '5px 12px', fontSize: 12 }}
+                        style={{ padding: '4px 10px', fontSize: 11.5 }}
                         disabled={!unlocked && !canAfford}
                         onClick={() => {
                           const res = simInstance.unlockAppealTheme(theme.id);
                           if (res.ok) {
                             audioEngine.playSfx('star_upgrade');
                             syncSnapshot();
-                            showToast(unlocked ? `已重新套用「${theme.name}」外觀！` : `✨ 成功解鎖「${theme.name}」！`);
+                            showToast(unlocked ? `已套用「${theme.name}」` : `✨ 解鎖「${theme.name}」！`);
                           } else {
                             audioEngine.playSfx('build_invalid');
                             showToast(res.reason ?? '外觀點不足');
@@ -279,11 +272,11 @@ export const WorkshopPanel: React.FC = () => {
                       >
                         {unlocked ? (
                           <>
-                            <Check size={12} /> {theme.applyFloor || theme.applyWall ? '重新套用裝潢' : '永久生效中'}
+                            <Check size={12} /> {theme.applyFloor || theme.applyWall ? '套用' : '生效中'}
                           </>
                         ) : (
                           <>
-                            {canAfford ? <Sparkles size={12} /> : <Lock size={12} />} 解鎖限定外觀
+                            {canAfford ? <Sparkles size={12} /> : <Lock size={12} />} 解鎖
                           </>
                         )}
                       </button>
@@ -302,24 +295,23 @@ export const WorkshopPanel: React.FC = () => {
                 const canAfford = s.kairoPoints.craft >= costFp;
                 return (
                   <div key={item.type} className="parchment-card" style={{ background: unlocked ? '#f3faef' : undefined }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong style={{ fontSize: 14 }}>{item.name}</strong>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <strong style={{ fontSize: 13.5 }}>{item.name}</strong>
                       <span className={`tag-pill ${unlocked ? 'tag-bargain' : 'tag-high'}`}>
-                        {unlocked ? '藍圖已解鎖' : `🏛 ${costFp} 傢俬點`}
+                        {unlocked ? '已解鎖' : `🏛 ${costFp} FP`}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12, color: '#4a382b' }}>{item.description}</div>
-                    <div style={{ display: 'flex', gap: 8, fontSize: 11, color: '#634f42' }}>
-                      <span>尺寸 {item.width}×{item.depth}</span>
-                      <span>高級 +{item.luxury}</span>
-                      <span>氣氛 +{item.atmosphere}</span>
-                      <span className="tabular">造價 ${item.cost.toLocaleString()}</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, paddingTop: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 7, fontSize: 11, color: '#634f42', flexWrap: 'wrap' }}>
+                        <span>{item.width}×{item.depth}</span>
+                        <span>高級+{item.luxury}</span>
+                        <span>氣氛+{item.atmosphere}</span>
+                        <span className="tabular">${item.cost.toLocaleString()}</span>
+                      </div>
                       {unlocked ? (
                         <button
                           className="btn-brass"
-                          style={{ padding: '5px 12px', fontSize: 12 }}
+                          style={{ padding: '4px 10px', fontSize: 11.5 }}
                           onClick={() => {
                             openPanel(null);
                             setBuildCategory(item.category);
@@ -327,26 +319,26 @@ export const WorkshopPanel: React.FC = () => {
                             toggleBuildMode(true);
                           }}
                         >
-                          立即前往裝修擺放
+                          擺放
                         </button>
                       ) : (
                         <button
                           className="btn-brass"
-                          style={{ padding: '5px 12px', fontSize: 12 }}
+                          style={{ padding: '4px 10px', fontSize: 11.5 }}
                           disabled={!canAfford}
                           onClick={() => {
                             const res = simInstance.unlockFurnitureBlueprint(item.type);
                             if (res.ok) {
                               audioEngine.playSfx('star_upgrade');
                               syncSnapshot();
-                              showToast(`🏛 成功解鎖「${item.name}」藍圖！`);
+                              showToast(`🏛 解鎖「${item.name}」！`);
                             } else {
                               audioEngine.playSfx('build_invalid');
                               showToast(res.reason ?? '傢俬點不足');
                             }
                           }}
                         >
-                          {canAfford ? <Sparkles size={12} /> : <Lock size={12} />} 解鎖限定藍圖
+                          {canAfford ? <Sparkles size={12} /> : <Lock size={12} />} 解鎖
                         </button>
                       )}
                     </div>
@@ -357,10 +349,10 @@ export const WorkshopPanel: React.FC = () => {
           )}
 
           {tab === 'vault' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div>
-                <h4 style={{ margin: '0 0 6px', fontSize: 13, color: '#4a382b' }}>
-                  🏅 餐廳永久特性（{s.activeTraitIds.length}/{TRAIT_CATALOG.length} 已激活）
+                <h4 style={{ margin: '0 0 6px', fontSize: 12.5, color: '#4a382b' }}>
+                  🏅 餐廳特性 ({s.activeTraitIds.length}/{TRAIT_CATALOG.length})
                 </h4>
                 <div className="card-grid-2">
                   {TRAIT_CATALOG.map((tr) => {
@@ -369,12 +361,12 @@ export const WorkshopPanel: React.FC = () => {
                       <div
                         key={tr.id}
                         className="parchment-card"
-                        style={{ opacity: active ? 1 : 0.55, background: active ? '#f3faef' : undefined }}
+                        style={{ opacity: active ? 1 : 0.55, background: active ? '#f3faef' : undefined, padding: '8px 10px' }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <strong>{tr.icon} {tr.name}</strong>
+                          <strong style={{ fontSize: 13 }}>{tr.icon} {tr.name}</strong>
                           <span className={`tag-pill ${active ? 'tag-bargain' : 'tag-fair'}`}>
-                            {active ? '已生效' : '盲盒獲得'}
+                            {active ? '生效中' : '盲盒'}
                           </span>
                         </div>
                         <div style={{ fontSize: 11, color: '#4a382b' }}>{tr.description}</div>
@@ -386,11 +378,11 @@ export const WorkshopPanel: React.FC = () => {
 
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <h4 style={{ margin: 0, fontSize: 13, color: '#4a382b' }}>
-                    🛡️ 已持有員工裝備（{s.ownedEquipment.length} 件）與能力秘笈（{consumableList.reduce((a, [, q]) => a + q, 0)} 件）
+                  <h4 style={{ margin: 0, fontSize: 12.5, color: '#4a382b' }}>
+                    🛡️ 裝備 ({s.ownedEquipment.length}) · 秘笈 ({consumableList.reduce((a, [, q]) => a + q, 0)})
                   </h4>
-                  <button className="btn-brass" style={{ padding: '4px 10px', fontSize: 11 }} onClick={() => openPanel('staff')}>
-                    前往人事面板裝備／使用
+                  <button className="btn-brass" style={{ padding: '3px 9px', fontSize: 11 }} onClick={() => openPanel('staff')}>
+                    前往裝備
                   </button>
                 </div>
                 <div className="card-grid-2">

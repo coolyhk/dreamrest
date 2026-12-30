@@ -45,9 +45,9 @@ export const MenuPanel: React.FC = () => {
       <div className="bistro-parchment folio-modal" onClick={(e) => e.stopPropagation()}>
         <div className="folio-header">
           <div className="folio-title-group">
-            <h2 className="folio-title">菜單設定、菜式升級與主廚研發</h2>
+            <h2 className="folio-title">菜單與研發</h2>
             <span className="folio-subtitle">
-              🍳 廚研點：<strong className="tabular">{s.kairoPoints.culinary} CP</strong> ｜ 升級菜式 Lv.1→Lv.5 拉高美味與定價，或派主廚研發限定新菜單！
+              🍳 廚研點 <strong className="tabular">{s.kairoPoints.culinary} CP</strong> · 上架 {researchedDishes.filter((d) => d.enabled).length} 品
             </span>
           </div>
           <button className="hud-icon-btn" onClick={() => openPanel(null)}>
@@ -57,14 +57,14 @@ export const MenuPanel: React.FC = () => {
 
         <div className="folio-tabs">
           <button className={`btn-parchment ${cat === 'ALL' ? 'active' : ''}`} onClick={() => setCat('ALL')}>
-            全部菜色 ({researchedDishes.length})
+            全部 ({researchedDishes.length})
           </button>
           <button
             className={`btn-parchment ${cat === 'RESEARCH' ? 'active' : ''}`}
             style={{ borderColor: '#c89b54', fontWeight: 700 }}
             onClick={() => setCat('RESEARCH')}
           >
-            👨‍🍳 主廚研發 ({researchDishes.length - unresearchedCount}/{researchDishes.length})
+            👨‍🍳 研發 ({researchDishes.length - unresearchedCount}/{researchDishes.length})
           </button>
           {(Object.keys(DISH_CATEGORY_LABELS) as DishCategory[]).map((c) => (
             <button key={c} className={`btn-parchment ${cat === c ? 'active' : ''}`} onClick={() => setCat(c)}>
@@ -75,29 +75,15 @@ export const MenuPanel: React.FC = () => {
 
         <div className="folio-body folio-scroll">
           {cat === 'RESEARCH' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  background: '#fdf4e2',
-                  border: '1px solid #c89b54',
-                  borderRadius: 8,
-                  padding: '8px 12px',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                }}
-              >
-                <div style={{ fontSize: 12, color: '#3b2b1e' }}>
-                  <ChefHat size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                  <strong>指派研發主廚：</strong>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="folio-utility-strip" style={{ marginBottom: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <ChefHat size={14} />
                   <select
                     value={activeChef?.id ?? ''}
                     onChange={(e) => setSelectedChefId(e.target.value)}
                     style={{
-                      marginLeft: 6,
-                      padding: '3px 8px',
+                      padding: '3px 7px',
                       borderRadius: 6,
                       border: '1px solid #b89152',
                       background: '#fffaf0',
@@ -106,17 +92,15 @@ export const MenuPanel: React.FC = () => {
                   >
                     {hiredChefs.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}（廚藝 {c.stats.technique} · 專長 {c.specialtyCategory ? DISH_CATEGORY_LABELS[c.specialtyCategory] : '全能'}）
+                        {c.name} · 廚{c.stats.technique} ({c.specialtyCategory ? DISH_CATEGORY_LABELS[c.specialtyCategory] : '全能'})
                       </option>
                     ))}
                   </select>
-                  <span style={{ marginLeft: 8, fontSize: 11, color: '#246b42' }}>
-                    專長相符享 8 折廚研點優惠！
-                  </span>
+                  <span className="tag-pill tag-bargain">專長8折</span>
                 </div>
-                <div className="tabular" style={{ fontSize: 13, fontWeight: 700, color: '#8a5514' }}>
-                  目前持有：🍳 {s.kairoPoints.culinary} 廚研點
-                </div>
+                <strong className="tabular" style={{ fontSize: 12.5, color: '#8a5514' }}>
+                  🍳 {s.kairoPoints.culinary} CP
+                </strong>
               </div>
 
               <div className="card-grid-2">
@@ -128,57 +112,48 @@ export const MenuPanel: React.FC = () => {
                   const canAfford = s.kairoPoints.culinary >= finalCost;
                   return (
                     <div key={d.id} className="parchment-card" style={{ background: d.researched ? '#f4f9ef' : undefined }}>
-                      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                      <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
                         {dishDataUrls[d.id] && (
-                          <img src={dishDataUrls[d.id]} alt={d.name} className="ledger-dish-icon" style={{ width: 42, height: 42 }} />
+                          <img src={dishDataUrls[d.id]} alt={d.name} className="ledger-dish-icon" style={{ width: 38, height: 38 }} />
                         )}
-                        <div style={{ flex: 1 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <strong style={{ fontSize: 14 }}>{d.name}</strong>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                            <strong style={{ fontSize: 13.5 }}>{d.name}</strong>
                             <span className={`tag-pill ${d.researched ? 'tag-bargain' : 'tag-high'}`}>
-                              {d.researched ? `已研發 · Lv.${d.dishLevel}` : '限定秘製'}
+                              {d.researched ? `Lv.${d.dishLevel}` : `🍳 ${finalCost} CP`}
                             </span>
                           </div>
                           <div style={{ fontSize: 11, color: '#634f42', marginTop: 2 }}>
-                            {DISH_CATEGORY_LABELS[d.category]} · 建議售價 ${calcFairPrice(d, s.starRating, scenario)} · 人氣 {d.baseAppeal}
+                            {DISH_CATEGORY_LABELS[d.category]} · 建議 ${calcFairPrice(d, s.starRating, scenario)} · 人氣 {d.baseAppeal}
                           </div>
                         </div>
                       </div>
-                      <div style={{ fontSize: 11, color: '#4a382b' }}>
-                        💡 {d.researchHint ?? '主廚靈感創作的限定名菜。'}
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1px dashed rgba(125,93,46,0.3)' }}>
-                        <span className="tabular" style={{ fontSize: 12, color: matchSpec ? '#246b42' : '#5e4a3a' }}>
-                          {d.researched
-                            ? '已加入菜單，可繼續升級至 Lv.5！'
-                            : `需 🍳 ${finalCost} 廚研點${matchSpec ? '（專長8折！）' : ''}`}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 5, borderTop: '1px dashed rgba(125,93,46,0.3)' }}>
+                        <span style={{ fontSize: 11, color: matchSpec ? '#246b42' : '#5e4a3a' }}>
+                          {d.researched ? '✓ 已上架' : matchSpec ? '專長 8 折' : '限定新菜'}
                         </span>
                         {d.researched ? (
-                          <button
-                            className="btn-parchment"
-                            style={{ fontSize: 11 }}
-                            onClick={() => setCat('ALL')}
-                          >
-                            前往菜單管理
+                          <button className="btn-parchment" style={{ fontSize: 11, padding: '3px 9px' }} onClick={() => setCat('ALL')}>
+                            管理
                           </button>
                         ) : (
                           <button
                             className="btn-brass"
-                            style={{ padding: '4px 11px', fontSize: 12 }}
+                            style={{ padding: '4px 10px', fontSize: 11.5 }}
                             disabled={!canAfford || !activeChef}
                             onClick={() => {
                               const res = simInstance.researchChefDish(d.id, activeChef?.id);
                               if (res.ok) {
                                 audioEngine.playSfx('star_upgrade');
                                 syncSnapshot();
-                                showToast(`🎉 主廚成功創作新菜單「${d.name}」！`);
+                                showToast(`🎉 研發新菜「${d.name}」！`);
                               } else {
                                 audioEngine.playSfx('build_invalid');
                                 showToast(res.reason ?? '廚研點不足');
                               }
                             }}
                           >
-                            {canAfford ? <Sparkles size={12} /> : <Lock size={12} />} 立即研發
+                            {canAfford ? <Sparkles size={11} /> : <Lock size={11} />} 研發
                           </button>
                         )}
                       </div>
@@ -190,18 +165,18 @@ export const MenuPanel: React.FC = () => {
           ) : (
             <>
               {editing && (
-                <div className="parchment-card" style={{ marginBottom: 12, background: '#fdf4e2', borderColor: '#c89b54' }}>
+                <div className="parchment-card" style={{ marginBottom: 10, background: '#fdf4e2', borderColor: '#c89b54' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                       {dishDataUrls[editing.id] && <img src={dishDataUrls[editing.id]} alt={editing.name} className="ledger-dish-icon" />}
-                      <strong>{editing.name} (Lv.{editing.dishLevel ?? 1}) · 經典料理微調</strong>
-                      <span style={{ fontSize: 11, color: '#634f42' }}>最佳調理時間：{editing.idealCookTime} 分鐘</span>
+                      <strong>{editing.name} Lv.{editing.dishLevel ?? 1}</strong>
+                      <span style={{ fontSize: 11, color: '#634f42' }}>最佳 {editing.idealCookTime}分</span>
                     </div>
-                    <button className="btn-parchment" onClick={() => setEditingId(null)}>收起</button>
+                    <button className="btn-parchment" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setEditingId(null)}>收起</button>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
                     <label className="slider-row" style={{ color: '#261a14' }}>
-                      <span>食材等級：{QUALITY_TIER_META[editing.qualityTier].label}</span>
+                      <span>食材：{QUALITY_TIER_META[editing.qualityTier].label}</span>
                       <input
                         type="range"
                         min={1}
@@ -221,7 +196,7 @@ export const MenuPanel: React.FC = () => {
                       />
                     </label>
                     <label className="slider-row" style={{ color: '#261a14' }}>
-                      <span>濃淡度：{editing.richness}/5</span>
+                      <span>濃淡：{editing.richness}/5</span>
                       <input
                         type="range"
                         min={1}
@@ -231,7 +206,7 @@ export const MenuPanel: React.FC = () => {
                       />
                     </label>
                     <label className="slider-row" style={{ color: '#261a14' }}>
-                      <span>油膩度：{editing.oiliness}/5</span>
+                      <span>油度：{editing.oiliness}/5</span>
                       <input
                         type="range"
                         min={1}
@@ -251,7 +226,7 @@ export const MenuPanel: React.FC = () => {
                       />
                     </label>
                     <label className="slider-row" style={{ color: '#261a14' }}>
-                      <span>調理時間：{editing.configuredCookTime}分</span>
+                      <span>火候：{editing.configuredCookTime}分</span>
                       <input
                         type="range"
                         min={1}
@@ -268,12 +243,10 @@ export const MenuPanel: React.FC = () => {
                 <thead>
                   <tr>
                     <th>上架</th>
-                    <th>菜色與等級</th>
-                    <th>成本</th>
-                    <th>售價（$圓）</th>
-                    <th>評價 / 毛利</th>
+                    <th>菜色</th>
+                    <th>售價 / 毛利</th>
                     <th>庫存</th>
-                    <th>菜式升級</th>
+                    <th>升級</th>
                     <th>調味</th>
                   </tr>
                 </thead>
@@ -301,7 +274,7 @@ export const MenuPanel: React.FC = () => {
                           <div className="ledger-dish-cell">
                             {dishDataUrls[d.id] && <img src={dishDataUrls[d.id]} alt={d.name} className="ledger-dish-icon" />}
                             <div>
-                              <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
+                              <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
                                 {d.name}
                                 <span
                                   className="tag-pill"
@@ -314,43 +287,35 @@ export const MenuPanel: React.FC = () => {
                                   Lv.{lv}
                                 </span>
                               </div>
-                              <div style={{ fontSize: 11, color: '#634f42' }}>
-                                {locked
-                                  ? `需 ${d.unlockStar}★ 解鎖`
-                                  : `${DISH_CATEGORY_LABELS[d.category]} · 今日售 ${d.soldToday} 份`}
+                              <div style={{ fontSize: 10.5, color: '#634f42' }}>
+                                {locked ? `需 ${d.unlockStar}★` : `成本$${cost} · 售${d.soldToday}`}
                               </div>
                             </div>
                           </div>
                         </td>
-                        <td className="tabular">${cost}</td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                             <button
                               className="btn-parchment"
-                              style={{ padding: '2px 7px' }}
+                              style={{ padding: '2px 6px' }}
                               disabled={locked}
                               onClick={() => update(d.id, { price: Math.max(30, d.price - 15) })}
                             >
                               −
                             </button>
-                            <span className="tabular" style={{ minWidth: 46, textAlign: 'center', fontWeight: 700 }}>
+                            <span className="tabular" style={{ minWidth: 42, textAlign: 'center', fontWeight: 700 }}>
                               ${d.price}
                             </span>
                             <button
                               className="btn-parchment"
-                              style={{ padding: '2px 7px' }}
+                              style={{ padding: '2px 6px' }}
                               disabled={locked}
                               onClick={() => update(d.id, { price: d.price + 15 })}
                             >
                               ＋
                             </button>
+                            <span className={`tag-pill tag-${perc.tone}`} style={{ fontSize: 10 }}>{perc.label} {margin}%</span>
                           </div>
-                        </td>
-                        <td>
-                          <span className={`tag-pill tag-${perc.tone}`}>{perc.label}</span>
-                          <span className="tabular" style={{ marginLeft: 6, fontSize: 12, color: margin >= 45 ? '#246b42' : '#634f42' }}>
-                            {margin}%
-                          </span>
                         </td>
                         <td className="tabular" style={{ fontWeight: 700, color: d.remainingStock === 0 && d.enabled ? '#b83b32' : '#261a14' }}>
                           {d.remainingStock}
@@ -361,28 +326,29 @@ export const MenuPanel: React.FC = () => {
                           ) : (
                             <button
                               className="btn-brass"
-                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              style={{ padding: '3px 7px', fontSize: 11 }}
                               disabled={!canUpgrade}
-                              title={`消耗 ${upCost} 廚研點：美味 +5、建議定價 +12%`}
+                              title={`美味 +5、建議價 +12%`}
                               onClick={() => {
                                 const res = simInstance.upgradeDishLevel(d.id);
                                 if (res.ok) {
                                   audioEngine.playSfx('star_upgrade');
                                   syncSnapshot();
-                                  showToast(`「${d.name}」升級至 Lv.${lv + 1}！`);
+                                  showToast(`「${d.name}」Lv.${lv + 1}！`);
                                 } else {
                                   audioEngine.playSfx('build_invalid');
                                   showToast(res.reason ?? '廚研點不足');
                                 }
                               }}
                             >
-                              <ArrowUpCircle size={11} /> 升級 {upCost}CP
+                              <ArrowUpCircle size={11} /> {upCost}CP
                             </button>
                           )}
                         </td>
                         <td>
                           <button
                             className="btn-parchment"
+                            style={{ padding: '3px 7px', fontSize: 11 }}
                             disabled={locked}
                             onClick={() => setEditingId(editingId === d.id ? null : d.id)}
                           >

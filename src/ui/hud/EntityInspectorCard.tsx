@@ -1,10 +1,11 @@
 import React from 'react';
-import { Move, Sparkles, X } from 'lucide-react';
+import { Move, Sparkles, X, Zap } from 'lucide-react';
 import { getCustomerPortrait, getNationPortrait } from '../../art/customerPortraits';
 import { SHOWCASE_ART } from '../../art/showcaseAssets';
+import { audioEngine } from '../../audio/AudioEngine';
 import { CUSTOMER_ARCHETYPES, FURNITURE_BY_TYPE } from '../../sim/catalogs';
 import { EQUIPMENT_BY_ID, MYSTERY_ORGANIZATIONS, NATIONALITY_META } from '../../sim/expansionCatalogs';
-import { useGameStore } from '../../store/gameStore';
+import { simInstance, useGameStore } from '../../store/gameStore';
 
 const STATE_LABELS: Record<string, string> = {
   PASS_BY: '路過門口',
@@ -43,6 +44,8 @@ export const EntityInspectorCard: React.FC = () => {
   const snapshot = useGameStore((st) => st.snapshot);
   const openPanel = useGameStore((st) => st.openPanel);
   const startMovingFurniture = useGameStore((st) => st.startMovingFurniture);
+  const syncSnapshot = useGameStore((st) => st.syncSnapshot);
+  const showToast = useGameStore((st) => st.showToast);
 
   if (!sel) return null;
 
@@ -53,6 +56,7 @@ export const EntityInspectorCard: React.FC = () => {
     const pRatio = Math.round((party.patience / Math.max(1, party.maxPatience)) * 100);
     const nat = party.nationality ? NATIONALITY_META[party.nationality] : null;
     const org = party.mysteryOrgId ? MYSTERY_ORGANIZATIONS[party.mysteryOrgId] : null;
+    const isPriority = snapshot.prioritizeMysteryCritic && party.isVip;
 
     return (
       <div className="bistro-hud-panel inspector-card">
@@ -70,7 +74,7 @@ export const EntityInspectorCard: React.FC = () => {
                 {org ? org.badge : arch.name}（{party.size}位）
               </div>
               <div style={{ fontSize: 11, color: '#bba896' }}>
-                {nat ? `${nat.label}食客 · ` : ''}
+                {nat ? `${nat.label} · ` : ''}
                 {STATE_LABELS[party.state] ?? party.state}
               </div>
             </div>
@@ -83,6 +87,10 @@ export const EntityInspectorCard: React.FC = () => {
         {org && (
           <div
             style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
               fontSize: 11,
               color: '#ffe29a',
               background: 'rgba(218,165,32,0.16)',
@@ -90,10 +98,24 @@ export const EntityInspectorCard: React.FC = () => {
               borderRadius: 6,
               padding: '5px 8px',
               marginBottom: 7,
-              lineHeight: 1.4,
             }}
           >
-            🏆 {org.name} 暗訪評鑑！達標評價 ≥ {org.minEvalForPass} 分即賞 ${org.cashReward.toLocaleString()} + 三色工坊點數 + 盲盒券！
+            <span>門檻 {org.minEvalForPass}分 · 賞 ${org.cashReward.toLocaleString()}</span>
+            {party.state !== 'LEAVING' && party.state !== 'LEAVE_ANGRY' && (
+              <button
+                className={isPriority ? 'btn-brass' : 'btn-walnut'}
+                style={{ padding: '3px 8px', fontSize: 11, whiteSpace: 'nowrap' }}
+                onClick={() => {
+                  const next = !snapshot.prioritizeMysteryCritic;
+                  audioEngine.playSfx(next ? 'star_upgrade' : 'ui_click');
+                  simInstance.setPrioritizeMysteryCritic(next);
+                  syncSnapshot();
+                  showToast(next ? '⚡ 已開啟優先服務神秘食客！' : '已取消優先服務');
+                }}
+              >
+                <Zap size={11} /> {isPriority ? '優先中' : '優先服務'}
+              </button>
+            )}
           </div>
         )}
 
