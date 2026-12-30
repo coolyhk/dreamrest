@@ -8,7 +8,16 @@ import {
   calcFairPrice,
   calcKitchenCapabilities,
 } from '../formulas';
-import { buildBlockedGrid, canPlaceFurniture, findPath, GRID_H, GRID_W, validateLayoutReachability } from '../gridMath';
+import {
+  buildBlockedGrid,
+  canPlaceFurniture,
+  findFurnitureSideTile,
+  findPath,
+  GRID_H,
+  GRID_W,
+  PLOT_BY_ID,
+  validateLayoutReachability,
+} from '../gridMath';
 
 describe('Dream Bistro Simulation Core', () => {
   it('validates starter layout reachability and detects blocked layouts', () => {
@@ -386,5 +395,85 @@ describe('Dream Bistro Simulation Core', () => {
     sim.setPrioritizeMysteryCritic(false);
     expect(sim.getSnapshot(true).prioritizeMysteryCritic).toBe(false);
   });
+
+  it('actively auto-restocks low or sold-out dishes immediately and during business hours in SMART_FORECAST mode', () => {
+    const sim = new BistroSimulation('tokyo', '夢幻洋食屋', 'standard', false);
+    const enabledDishes = sim.dishes.filter((d) => d.enabled);
+    expect(enabledDishes.length).toBeGreaterThan(0);
+
+    // Drain stock to 1 on first enabled dish and 0 on second
+    enabledDishes[0].remainingStock = 1;
+    if (enabledDishes[1]) enabledDishes[1].remainingStock = 0;
+
+    // Turning on SMART_FORECAST must immediately top up low dishes
+    const restockedNow = sim.setAutoRestockMode('SMART_FORECAST');
+    expect(restockedNow).toBeGreaterThanOrEqual(1);
+    expect(enabledDishes[0].remainingStock).toBeGreaterThanOrEqual(9);
+    if (enabledDishes[1]) expect(enabledDishes[1].remainingStock).toBeGreaterThanOrEqual(8);
+
+    // Drain again during business hours and step simulation -> midday smart restock tops it up automatically
+    enabledDishes[0].remainingStock = 2;
+    sim.setSpeed(1);
+    for (let i = 0; i < 40; i++) {
+      sim.step(0.5);
+    }
+    expect(enabledDishes[0].remainingStock).toBeGreaterThan(2);
+  });
+
+  it('relocates the entire kitchen zone cleanly to an unlocked expanded wing and persists kitchenPlotId', () => {
+    const sim = new BistroSimulation('newyork', 'Paradise', 'sandbox', false);
+    expect(sim.kitchenPlotId).toBe('main');
+    expect(sim.relocateKitchenToPlot('east_wing').ok).toBe(false); // locked plot rejected
+
+    expect(sim.unlockPlot('east_wing').ok).toBe(true);
+    const moveRes = sim.relocateKitchenToPlot('east_wing');
+    expect(moveRes.ok).toBe(true);
+    expect(sim.kitchenPlotId).toBe('east_wing');
+    expect(sim.getSnapshot(true).kitchenPlotId).toBe('east_wing');
+
+    const eastPlot = PLOT_BY_ID.east_wing;
+    const kitchenItems = sim.furniture.filter((f) =>
+      ['kitchen_stove', 'kitchen_oven', 'kitchen_fridge', 'kitchen_sink', 'kitchen_prep_table', 'kitchen_dishwasher', 'kitchen_pass'].includes(f.type)
+    );
+    expect(kitchenItems.length).toBeGreaterThan(0);
+    for (const k of kitchenItems) {
+      expect(k.tileX).toBeGreaterThanOrEqual(eastPlot.x0);
+      expect(k.tileX).toBeLessThan(eastPlot.x1);
+      expect(k.tileZ).toBeGreaterThanOrEqual(eastPlot.z0);
+      expect(k.tileZ).toBeLessThan(eastPlot.z1);
+    }
+    expect(validateLayoutReachability(sim.furniture, sim.unlockedPlots).ok).toBe(true);
+
+    // Serialize & deserialize preserves kitchenPlotId
+    const saved = sim.serialize();
+    const restored = new BistroSimulation('newyork', 'Paradise', 'sandbox', false);
+    restored.deserialize(saved);
+    expect(restored.kitchenPlotId).toBe('east_wing');
+  });
+
+  it('positions customers in front (+Z) and waiters behind (-Z) the cash register across rotations', () => {
+    const sim = new BistroSimulation('newyork', 'Paradise', 'standard', false);
+    const reg = sim.furniture.find((f) => f.type === 'register')!;
+    expect(reg).toBeDefined();
+    // Place register in open space in center so both front and back sides are walkable
+    const moved = sim.moveFurniture(reg.id, 6, 5, 0);
+    expect(moved.ok).toBe(true);
+    const blocked = buildBlockedGrid(sim.furniture, undefined, sim.unlockedPlots);
+
+    // Rotation 0: front is +Z (tz = 6), back is -Z (tz = 4)
+    const front0 = findFurnitureSideTile(reg, 'front', blocked);
+    const back0 = findFurnitureSideTile(reg, 'back', blocked);
+    expect(front0?.tz).toBe(reg.tileZ + 1);
+    expect(back0?.tz).toBe(reg.tileZ - 1);
+
+    // Rotation 2 (180 deg): front flips to -Z (tz = 4), back flips to +Z (tz = 6)
+    reg.rotation = 2;
+    const blocked2 = buildBlockedGrid(sim.furniture, undefined, sim.unlockedPlots);
+    const front2 = findFurnitureSideTile(reg, 'front', blocked2);
+    const back2 = findFurnitureSideTile(reg, 'back', blocked2);
+    expect(front2?.tz).toBe(reg.tileZ - 1);
+    expect(back2?.tz).toBe(reg.tileZ + 1);
+  });
 });
+
 

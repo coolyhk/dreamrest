@@ -53,6 +53,7 @@ import {
   canPlaceFurniture,
   canUnlockPlot,
   findAdjacentWalkableTile,
+  findFurnitureSideTile,
   findPath,
   getFurnitureWorldCenter,
   getRotatedFootprint,
@@ -145,6 +146,8 @@ export class BistroSimulation {
   floorDirt = 8;
   restroomDirt = 12;
   unlockedPlots: PlotId[] = [...DEFAULT_UNLOCKED_PLOTS];
+  kitchenPlotId: PlotId = 'main';
+  private smartRestockTimer = 0;
 
   // Kairosoft-style points, Blind Box Gacha, Equipment, Consumables, Permanent Traits & Mystery Critics!
   kairoPoints: KairoPoints = { culinary: 24, appeal: 18, craft: 16 };
@@ -291,6 +294,8 @@ export class BistroSimulation {
         : [];
     this.mysteryCriticsPassed = 0;
     this.prioritizeMysteryCritic = false;
+    this.kitchenPlotId = 'main';
+    this.smartRestockTimer = 0;
 
     this.surfaces = {
       floorStyle: scenario.floorStyle,
@@ -711,6 +716,7 @@ export class BistroSimulation {
     this.tickChefs(dSimMin);
     this.tickWaiters(dtSimSec, dSimMin, blocked, congestion);
     this.tickKitchenPass(dSimMin);
+    this.tickSmartMiddayRestock(dSimMin);
 
     // Light ambient dust & stamina drain (Prep Tables, AC Towers & Staff Coffee Machine reduce fatigue & recover stamina!)
     const staffDrainRate = (this.operations.closeHour - this.operations.openHour > 11 ? 1.35 : 1.0) * (dSimMin / 60);
@@ -1257,7 +1263,7 @@ export class BistroSimulation {
         (Math.abs(b.tileX - pTile.tx) + Math.abs(b.tileZ - pTile.tz))
     );
     const reg = regs[0];
-    const targetTile = findAdjacentWalkableTile(reg, blocked, pTile) ?? DOOR_TILES[0];
+    const targetTile = findFurnitureSideTile(reg, 'front', blocked, pTile) ?? DOOR_TILES[0];
     party.path = findPath(blocked, pTile, targetTile, congestion);
     party.state = 'GO_TO_REGISTER';
     party.thoughtText = '準備去結帳。';
@@ -1756,7 +1762,7 @@ export class BistroSimulation {
       const critic = this.customers.find((p) => p.isVip && p.state !== 'LEAVING' && p.state !== 'LEAVE_ANGRY');
       if (critic) {
         if (critic.state === 'WAIT_AT_REGISTER' && !critic.waiterAssignedId && reg) {
-          const tile = findAdjacentWalkableTile(reg, blocked, wTile);
+          const tile = findFurnitureSideTile(reg, 'back', blocked, wTile);
           if (tile) {
             critic.waiterAssignedId = w.id;
             goTo(tile, `cash:${critic.id}`, 1.9 / kitchen.checkoutSpeedMult, getFurnitureWorldCenter(reg));
@@ -1799,10 +1805,10 @@ export class BistroSimulation {
       }
     }
 
-    // Priority 1: Cashier (extra registers accelerate checkout!)
+    // Priority 1: Cashier (staff stands behind the register counter, guest in front!)
     const regParty = this.customers.find((p) => p.state === 'WAIT_AT_REGISTER' && !p.waiterAssignedId);
     if (regParty && reg && (w.duties.cashier || this.noOtherDutyWaiter('cashier', w.id))) {
-      const tile = findAdjacentWalkableTile(reg, blocked, wTile);
+      const tile = findFurnitureSideTile(reg, 'back', blocked, wTile);
       if (tile) {
         regParty.waiterAssignedId = w.id;
         goTo(tile, `cash:${regParty.id}`, 2.5 / kitchen.checkoutSpeedMult, getFurnitureWorldCenter(reg));
@@ -2373,18 +2379,21 @@ export class BistroSimulation {
     const mode = this.operations.autoRestockMode;
     if (mode === 'MANUAL') return;
     const traitMods = calcTraitModifiers(this.activeTraitIds);
+    let totalUnits = 0;
+    let totalCost = 0;
     for (const d of this.dishes) {
       if (!d.enabled || !d.researched) continue;
-      let target = d.prepStock || d.starterStock || 15;
+      let target = d.prepStock || d.starterStock || 12;
       if (mode === 'REPEAT_YESTERDAY') {
-        target = Math.max(10, this.yesterdaySoldMap[d.id] ?? target);
+        target = Math.max(6, this.yesterdaySoldMap[d.id] ?? target);
       } else if (mode === 'SMART_FORECAST') {
         const avg =
           this.recentSalesHistory.length > 0
             ? this.recentSalesHistory.reduce((s, m) => s + (m[d.id] ?? 0), 0) / this.recentSalesHistory.length
-            : d.starterStock || 18;
-        const weekendMult = this.weekday >= 5 ? 1.25 : 1.05;
-        target = Math.max(12, Math.ceil(avg * weekendMult * 1.15));
+            : Math.min(16, d.starterStock || 12);
+        const weekendMult = this.weekday >= 5 ? 1.22 : 1.05;
+        const soldOutBump = d.soldOutWarned ? 1.25 : 1.0;
+        target = Math.max(6, Math.ceil(avg * weekendMult * soldOutBump * 1.15));
       }
       const need = Math.max(0, target - d.remainingStock);
       if (need > 0) {
@@ -2394,9 +2403,61 @@ export class BistroSimulation {
           this.todayIngredientSpent += cost;
           d.remainingStock += need;
           d.prepStock = d.remainingStock;
+          d.lowStockWarned = false;
+          d.soldOutWarned = false;
+          totalUnits += need;
+          totalCost += cost;
         }
       }
     }
+    if (totalUnits > 0) {
+      this.pushTicker(
+        'info',
+        `${mode === 'SMART_FORECAST' ? '🤖 智慧預測' : '📦 自動備料'}已採購 ${totalUnits} 份食材（$${totalCost.toLocaleString()}）`
+      );
+    }
+  }
+
+  private tickSmartMiddayRestock(dSimMin: number): void {
+    if (this.operations.autoRestockMode !== 'SMART_FORECAST') return;
+    if (this.dayPhase !== 'OPEN') return;
+    // Don't auto-buy perishable stock right before closing time (prevents end-of-day waste!)
+    if (this.clockMinutes >= this.operations.closeHour * 60 - 45) return;
+    this.smartRestockTimer += dSimMin;
+    if (this.smartRestockTimer < 10) return;
+    this.smartRestockTimer = 0;
+    this.runSmartMiddayRestock();
+  }
+
+  /** Actively tops up critically low dishes (<=3 portions) at wholesale cost when Smart Restock is enabled */
+  runSmartMiddayRestock(): number {
+    if (this.operations.autoRestockMode !== 'SMART_FORECAST') return 0;
+    const traitMods = calcTraitModifiers(this.activeTraitIds);
+    let dishesRestocked = 0;
+    let totalCost = 0;
+    for (const d of this.dishes) {
+      if (!d.enabled || !d.researched) continue;
+      if (d.remainingStock > 3) continue;
+      const batch = d.perishable ? 8 : 12;
+      const cost = batch * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction);
+      if (this.cash >= cost) {
+        this.cash -= cost;
+        this.todayIngredientSpent += cost;
+        d.remainingStock += batch;
+        d.prepStock = Math.max(d.prepStock, d.remainingStock);
+        d.lowStockWarned = false;
+        d.soldOutWarned = false;
+        dishesRestocked++;
+        totalCost += cost;
+      }
+    }
+    if (dishesRestocked > 0) {
+      this.pushTicker(
+        'positive',
+        `🤖 智慧補貨自動補充了 ${dishesRestocked} 道快售罄菜色（$${totalCost.toLocaleString()}，免加價）`
+      );
+    }
+    return dishesRestocked;
   }
 
   // --- Player Management Actions ---
@@ -2862,8 +2923,144 @@ export class BistroSimulation {
     this.operations = { ...this.operations, ...patch };
   }
 
-  setAutoRestockMode(mode: AutoRestockMode): void {
+  setAutoRestockMode(mode: AutoRestockMode): number {
     this.operations.autoRestockMode = mode;
+    if (mode === 'SMART_FORECAST') {
+      return this.runSmartMiddayRestock();
+    }
+    return 0;
+  }
+
+  /**
+   * Relocate ALL kitchen equipment (stoves, ovens, fridges, sinks, prep tables, dishwashers, pass counters)
+   * together as a tidy, walkable commercial kitchen into any unlocked plot & move the kitchen tile floor zone!
+   */
+  relocateKitchenToPlot(plotId: PlotId): { ok: boolean; movedCount: number; reason?: string } {
+    if (!this.unlockedPlots.includes(plotId)) {
+      return { ok: false, movedCount: 0, reason: '請先解鎖該擴建地塊！' };
+    }
+    const plot = PLOT_BY_ID[plotId];
+    if (!plot) return { ok: false, movedCount: 0, reason: '未知地塊' };
+
+    const KITCHEN_TYPES: ReadonlySet<FurnitureType> = new Set([
+      'kitchen_stove',
+      'kitchen_oven',
+      'kitchen_fridge',
+      'kitchen_sink',
+      'kitchen_prep_table',
+      'kitchen_dishwasher',
+      'kitchen_pass',
+    ]);
+
+    const kitchenItems = this.furniture.filter((f) => KITCHEN_TYPES.has(f.type));
+    const nonKitchen = this.furniture.filter((f) => !KITCHEN_TYPES.has(f.type));
+
+    // Define preferred kitchen zone bounds per plot so chefs get a neat back-row + front-pass layout
+    const zone =
+      plotId === 'main'
+        ? { x0: 9, x1: 14, z0: 6, z1: 12, backWall: 'east' as const }
+        : plotId === 'east_wing'
+          ? { x0: 15, x1: 20, z0: 1, z1: 11, backWall: 'east' as const }
+          : plotId === 'north_wing'
+            ? { x0: 1, x1: 13, z0: -6, z1: -1, backWall: 'north' as const }
+            : { x0: 14, x1: 20, z0: -6, z1: -1, backWall: 'north' as const };
+
+    // Sort equipment: heavy cookline against back wall first, pass counters / prep tables along dining-facing edge!
+    const backEquip = kitchenItems.filter((f) => f.type !== 'kitchen_pass' && f.type !== 'kitchen_prep_table');
+    const frontEquip = kitchenItems.filter((f) => f.type === 'kitchen_pass' || f.type === 'kitchen_prep_table');
+    const ordered = [...backEquip, ...frontEquip];
+
+    const simulated: PlacedFurniture[] = nonKitchen.map((f) => ({ ...f }));
+    const placements: Array<{ item: PlacedFurniture; tx: number; tz: number; rot: 0 | 1 | 2 | 3 }> = [];
+
+    const tryFindSlot = (
+      item: PlacedFurniture,
+      isFront: boolean
+    ): { tx: number; tz: number; rot: 0 | 1 | 2 | 3 } | null => {
+      const preferredRots: Array<0 | 1 | 2 | 3> =
+        zone.backWall === 'north' ? [0, 2, 1, 3] : [3, 1, 0, 2];
+
+      // Build ordered scan coordinates inside the chosen kitchen zone first, then full plot fallback
+      const scanBounds = [zone, { x0: plot.x0, x1: plot.x1, z0: plot.z0, z1: plot.z1 }];
+      for (const b of scanBounds) {
+        const xs: number[] = [];
+        const zs: number[] = [];
+        if (zone.backWall === 'north') {
+          for (let z = isFront ? b.z1 - 1 : b.z0; isFront ? z >= b.z0 : z < b.z1; z += isFront ? -1 : 1) zs.push(z);
+          for (let x = b.x0; x < b.x1; x++) xs.push(x);
+        } else {
+          for (let x = isFront ? b.x0 : b.x1 - 1; isFront ? x < b.x1 : x >= b.x0; x += isFront ? 1 : -1) xs.push(x);
+          for (let z = b.z0; z < b.z1; z++) zs.push(z);
+        }
+
+        for (const rot of preferredRots) {
+          for (const z of zs) {
+            for (const x of xs) {
+              // Leave a 1-tile walkable aisle between back cookline and front pass counter when possible
+              const check = canPlaceFurniture(
+                simulated,
+                item.type,
+                item.width,
+                item.depth,
+                x,
+                z,
+                rot,
+                undefined,
+                this.unlockedPlots
+              );
+              if (check.valid) {
+                return { tx: x, tz: z, rot };
+              }
+            }
+          }
+        }
+      }
+      return null;
+    };
+
+    for (const item of ordered) {
+      const isFront = item.type === 'kitchen_pass' || item.type === 'kitchen_prep_table';
+      const slot = tryFindSlot(item, isFront);
+      if (!slot) {
+        return {
+          ok: false,
+          movedCount: 0,
+          reason: `「${plot.name}」目前擺放太多物件，請先清出空間再搬遷廚房！`,
+        };
+      }
+      const placed: PlacedFurniture = { ...item, tileX: slot.tx, tileZ: slot.tz, rotation: slot.rot };
+      simulated.push(placed);
+      placements.push({ item, tx: slot.tx, tz: slot.tz, rot: slot.rot });
+    }
+
+    // Commit all placements atomically!
+    for (const p of placements) {
+      p.item.tileX = p.tx;
+      p.item.tileZ = p.tz;
+      p.item.rotation = p.rot;
+    }
+    this.kitchenPlotId = plotId;
+
+    // Move chefs smoothly into their new kitchen station and reset stale paths
+    const newStove = this.furniture.find((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven');
+    const blocked = buildBlockedGrid(this.furniture, undefined, this.unlockedPlots);
+    for (const s of this.staff) {
+      if (!s.hired) continue;
+      s.path = [];
+      if (s.role === 'chef' && newStove) {
+        const adj = findAdjacentWalkableTile(newStove, blocked);
+        if (adj) {
+          const wPos = tileToWorld(adj.tx, adj.tz);
+          s.x = wPos.x;
+          s.z = wPos.z;
+        }
+      }
+    }
+
+    this.recheckPathWarning();
+    this.pendingEvents.push({ type: 'build_change' });
+    this.pushTicker('positive', `🍳 已將整組廚房（${placements.length} 件設備）遷移至「${plot.name}」！`);
+    return { ok: true, movedCount: placements.length };
   }
 
   placeFurniture(type: FurnitureType, tileX: number, tileZ: number, rotation: 0 | 1 | 2 | 3): { ok: boolean; reason?: string } {
@@ -3093,6 +3290,7 @@ export class BistroSimulation {
       decor,
       kitchen,
       unlockedPlots: [...this.unlockedPlots],
+      kitchenPlotId: this.kitchenPlotId,
       surfaces: { ...this.surfaces },
       operations: { ...this.operations },
       dishes: this.dishes.map((d) => ({ ...d })),
@@ -3148,6 +3346,7 @@ export class BistroSimulation {
       floorDirt: this.floorDirt,
       restroomDirt: this.restroomDirt,
       unlockedPlots: [...this.unlockedPlots],
+      kitchenPlotId: this.kitchenPlotId,
       kairoPoints: { ...this.kairoPoints },
       blindBoxTickets: this.blindBoxTickets,
       ownedEquipment: this.ownedEquipment.map((e) => ({ ...e })),
@@ -3192,6 +3391,7 @@ export class BistroSimulation {
     this.floorDirt = data.floorDirt;
     this.restroomDirt = data.restroomDirt;
     this.unlockedPlots = data.unlockedPlots && data.unlockedPlots.length > 0 ? [...data.unlockedPlots] : [...DEFAULT_UNLOCKED_PLOTS];
+    this.kitchenPlotId = data.kitchenPlotId ?? 'main';
     this.kairoPoints = data.kairoPoints ? { ...data.kairoPoints } : { culinary: 26, appeal: 20, craft: 18 };
     this.blindBoxTickets = data.blindBoxTickets ?? 2;
     this.ownedEquipment = data.ownedEquipment ? data.ownedEquipment.map((e) => ({ ...e })) : [];

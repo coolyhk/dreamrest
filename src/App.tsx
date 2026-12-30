@@ -21,12 +21,42 @@ import { StaffPanel } from './ui/panels/StaffPanel';
 import { WorkshopPanel } from './ui/panels/WorkshopPanel';
 
 const REACTION_SYMBOL: Record<string, string> = {
-  heart: '❤️',
-  star: '⭐',
+  heart: '😍',
+  star: '🤩',
   sparkle: '✨',
   anger: '💢',
-  sweat: '💦',
+  sweat: '😅',
 };
+
+function resolveGuestStateEmoji(b: ProjectedBubbleData): string {
+  const lowPatience = b.patienceRatio !== null && b.patienceRatio < 0.35;
+  const midPatience = b.patienceRatio !== null && b.patienceRatio < 0.6;
+  switch (b.state) {
+    case 'WAIT_FOR_HOST':
+      return lowPatience ? '😤' : midPatience ? '⏳' : '🪑';
+    case 'SEATED_DECIDING':
+      return '📖';
+    case 'WAIT_FOR_WAITER_ORDER':
+      return lowPatience ? '😤' : '🙋';
+    case 'ORDERED_WAIT_FOOD':
+      return lowPatience ? '😤' : '🍽️';
+    case 'EATING':
+      return '😋';
+    case 'POST_MEAL_CHAT':
+      return '😊';
+    case 'USE_RESTROOM':
+      return '🚻';
+    case 'GO_TO_REGISTER':
+    case 'WAIT_AT_REGISTER':
+      return lowPatience ? '😤' : '💳';
+    case 'PAYING':
+      return '💰';
+    case 'LEAVE_ANGRY':
+      return '😡';
+    default:
+      return b.isMysteryCritic ? '🕵️' : b.isVip ? '👑' : '😊';
+  }
+}
 
 type WebkitDoc = Document & {
   webkitFullscreenElement?: Element | null;
@@ -260,17 +290,20 @@ export const App: React.FC = () => {
                 bLayer.appendChild(el);
                 bubbleNodes.set(b.id, el);
               }
-              el.className = `world-bubble${b.isVip ? ' vip' : ''}`;
+              const isUrgent = b.patienceRatio !== null && b.patienceRatio < 0.3;
+              el.className = `world-bubble${b.isVip || b.isMysteryCritic ? ' vip' : ''}${isUrgent ? ' urgent' : ''}`;
               el.style.transform = `translate3d(${b.screenX}px, ${b.screenY}px, 0) translate(-50%, -100%)`;
               const dishUrl = b.dishId ? dishUrls[b.dishId] : null;
-              const contentKey = `${b.reaction ?? ''}|${b.dishId ?? ''}|${b.patienceRatio !== null ? Math.round(b.patienceRatio * 10) : -1}`;
+              const stateEmoji = resolveGuestStateEmoji(b);
+              const contentKey = `${b.state}|${b.reaction ?? ''}|${b.dishId ?? ''}|${b.isMysteryCritic ? 1 : 0}|${b.patienceRatio !== null ? Math.round(b.patienceRatio * 10) : -1}`;
               if (el.dataset.k !== contentKey) {
                 el.dataset.k = contentKey;
+                const criticPrefix = b.isMysteryCritic ? `<span class="world-bubble-badge">🕵️</span>` : '';
                 const inner = b.reaction
-                  ? `<span class="world-bubble-reaction">${REACTION_SYMBOL[b.reaction] ?? '✨'}</span>`
-                  : dishUrl
-                    ? `<img src="${dishUrl}" class="world-bubble-dish" alt="" />`
-                    : `<span class="world-bubble-reaction">${b.isVip ? '👑' : '💬'}</span>`;
+                  ? `<div class="world-bubble-row">${criticPrefix}<span class="world-bubble-reaction">${REACTION_SYMBOL[b.reaction] ?? '✨'}</span></div>`
+                  : dishUrl && b.state === 'ORDERED_WAIT_FOOD'
+                    ? `<div class="world-bubble-row">${criticPrefix}<img src="${dishUrl}" class="world-bubble-dish" alt="" /><span class="world-bubble-badge">${isUrgent ? '😤' : '⏳'}</span></div>`
+                    : `<div class="world-bubble-row">${criticPrefix}<span class="world-bubble-reaction">${stateEmoji}</span></div>`;
                 const barColor =
                   b.patienceRatio !== null
                     ? b.patienceRatio > 0.5

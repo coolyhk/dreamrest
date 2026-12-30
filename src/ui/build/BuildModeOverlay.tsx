@@ -154,11 +154,24 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
 
       {!showConfirmBar && cat === 'expand' && (
         <div className="bistro-hud-panel build-hint-pill">
-          🏗 版圖擴建（{ownedArea} / 360 格）· 點相鄰地塊解鎖
+          🏗 版圖擴建與廚房規劃（{ownedArea} / 360 格）· 可一鍵遷移整組廚房至已擴建廳區
         </div>
       )}
 
-      {!showConfirmBar && cat !== 'surfaces' && cat !== 'expand' && (
+      {!showConfirmBar && cat === 'kitchen' && unlockedPlots.length > 1 && (
+        <div className="bistro-hud-panel build-hint-pill" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span>🍳 想搬移成個廚房去新擴建區？</span>
+          <button
+            className="btn-brass"
+            style={{ padding: '2px 8px', fontSize: 11 }}
+            onClick={() => setCat('expand')}
+          >
+            前往一鍵遷移廚房 →
+          </button>
+        </div>
+      )}
+
+      {!showConfirmBar && cat !== 'surfaces' && cat !== 'expand' && !(cat === 'kitchen' && unlockedPlots.length > 1) && (
         <div className="bistro-hud-panel build-hint-pill">
           {tool === 'move'
             ? '👆 點選傢俬移動 · 金箭＝正面'
@@ -216,6 +229,7 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
           <div className="build-items-strip folio-scroll">
             {PLOT_CATALOG.map((plot) => {
               const owned = unlockedPlots.includes(plot.id);
+              const isKitchen = simInstance.kitchenPlotId === plot.id;
               const check = canUnlockPlot(plot.id, unlockedPlots);
               const affordable = gameMode === 'sandbox' || funds >= plot.cost;
               const isHighlighted = highlightedPlotId === plot.id;
@@ -229,7 +243,11 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                     <span className="build-card-name">{plot.name}</span>
-                    {owned && <span className="build-plot-badge owned">已擁有</span>}
+                    {owned && (
+                      <span className="build-plot-badge owned">
+                        {isKitchen ? '🍳 廚房區' : '已擁有'}
+                      </span>
+                    )}
                     {!owned && !check.ok && (
                       <span className="build-plot-badge locked">
                         <Lock size={10} /> 鎖定
@@ -239,9 +257,30 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
                   <span className="build-card-meta">{plot.subtitle}</span>
                   <span className="build-plot-desc">{plot.description}</span>
                   {owned ? (
-                    <span className="build-card-price" style={{ color: '#7ae3a2' }}>
-                      ✓ 已併入營業版圖
-                    </span>
+                    isKitchen ? (
+                      <span className="build-card-price" style={{ color: '#7ae3a2' }}>
+                        ✓ 目前廚房規劃區
+                      </span>
+                    ) : (
+                      <button
+                        className="btn-brass build-plot-buy-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const res = simInstance.relocateKitchenToPlot(plot.id);
+                          if (res.ok) {
+                            audioEngine.playSfx('build_place');
+                            syncSnapshot();
+                            onFocusPlot?.(plot.id);
+                            showToast(`🍳 已一鍵遷移整組廚房（${res.movedCount} 件設備）至「${plot.name}」！`);
+                          } else {
+                            audioEngine.playSfx('build_invalid');
+                            showToast(res.reason ?? '遷移廚房失敗');
+                          }
+                        }}
+                      >
+                        🍳 一鍵遷移廚房到此
+                      </button>
+                    )
                   ) : (
                     <button
                       className="btn-brass build-plot-buy-btn"

@@ -147,11 +147,11 @@ export class DioramaBuilder {
   private campusSunShafts: THREE.Mesh[] = [];
 
   constructor() {
-    // Pre-build swappable floor & wall PBR materials
-    const tTerr = createFloorTerrazzo(7, 6);
-    const tCheck = createFloorChecker(7, 6);
-    const tParq = createFloorParquet(7, 6);
-    const tTatami = createFloorTatamiHinoki(7, 6);
+    // Pre-build swappable floor & wall PBR materials (1x1 base repeat so world-space UVs align seamlessly across all 4 expanded wings!)
+    const tTerr = createFloorTerrazzo(1, 1);
+    const tCheck = createFloorChecker(1, 1);
+    const tParq = createFloorParquet(1, 1);
+    const tTatami = createFloorTatamiHinoki(1, 1);
     this.floorCache = {
       terrazzo: this.regMat(new THREE.MeshStandardMaterial({ ...tTerr, bumpScale: 0.04, roughness: 0.85, metalness: 0.05 })),
       checker: this.regMat(new THREE.MeshStandardMaterial({ ...tCheck, bumpScale: 0.04, roughness: 0.72, metalness: 0.08 })),
@@ -160,10 +160,10 @@ export class DioramaBuilder {
     };
     this.floorMat = this.floorCache.terrazzo;
 
-    const wBrick = createWallTexture('brick_walnut', 4);
-    const wParis = createWallTexture('paris_cream', 4);
-    const wTimber = createWallTexture('timber_warm', 4);
-    const wShoji = createWallTexture('kyoto_shoji', 4);
+    const wBrick = createWallTexture('brick_walnut', 1);
+    const wParis = createWallTexture('paris_cream', 1);
+    const wTimber = createWallTexture('timber_warm', 1);
+    const wShoji = createWallTexture('kyoto_shoji', 1);
     this.wallCache = {
       brick_walnut: this.regMat(new THREE.MeshStandardMaterial({ ...wBrick, bumpScale: 0.06, roughness: 0.9 })),
       paris_cream: this.regMat(new THREE.MeshStandardMaterial({ ...wParis, bumpScale: 0.04, roughness: 0.88 })),
@@ -201,15 +201,10 @@ export class DioramaBuilder {
     trim.position.set(3.0, -0.06, -1.7);
     this.root.add(trim);
 
-    // Distinct glossy subway-tile starter kitchen zone floor inlay (x=10..13, z=7..11)
+    // Commercial subway-tile kitchen zone floor material (dynamically placed in syncUnlockedPlots by kitchenPlotId!)
     const kTex = createKitchenSubwayTile();
     this.disposables.push(kTex.map, kTex.roughnessMap, kTex.bumpMap);
     this.kFloorMat = this.regMat(new THREE.MeshStandardMaterial({ ...kTex, color: '#EAE2D7', roughness: 0.65, bumpScale: 0.02 }));
-    const kFloor = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(4.0, 5.0)), this.kFloorMat);
-    kFloor.rotation.x = -Math.PI / 2;
-    kFloor.position.set(5.0, 0.004, 3.5);
-    kFloor.receiveShadow = true;
-    this.root.add(kFloor);
 
     // Subtle checkered restroom floor inlay (x=12..13, z=0..1)
     const rFloor = new THREE.Mesh(
@@ -347,26 +342,38 @@ export class DioramaBuilder {
     doorGroup.add(marquee);
     this.root.add(doorGroup);
 
-    // Soft side-alley curb planters next to entrance
+    // Soft side-alley curb planters next to entrance (layered organic bushes, zero low-poly blobs!)
     const planterMat = this.regMat(new THREE.MeshStandardMaterial({ color: '#5E3828', roughness: 0.85 }));
-    const bushMat = this.regMat(new THREE.MeshStandardMaterial({ color: '#336E45', roughness: 0.85 }));
+    const bushMatA = this.regMat(new THREE.MeshStandardMaterial({ color: '#2F6E42', roughness: 0.88 }));
+    const bushMatB = this.regMat(new THREE.MeshStandardMaterial({ color: '#458A52', roughness: 0.85 }));
     for (const px of [-5.2, 1.4]) {
-      const box = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(0.85, 0.48, 0.45)), planterMat);
-      box.position.set(px, 0.24, 6.45);
+      const box = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(0.88, 0.44, 0.46)), planterMat);
+      box.position.set(px, 0.22, 6.45);
       box.castShadow = true;
       this.root.add(box);
-      const bush = new THREE.Mesh(this.regGeo(new THREE.DodecahedronGeometry(0.32, 0)), bushMat);
-      bush.position.set(px, 0.65, 6.45);
-      bush.scale.set(1.25, 0.8, 0.8);
-      bush.castShadow = true;
-      this.root.add(bush);
+      const rim = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(0.94, 0.06, 0.52)), this.crownMat);
+      rim.position.set(px, 0.46, 6.45);
+      this.root.add(rim);
+      for (const [ox, oy, oz, r, light] of [
+        [-0.24, 0.62, 0.02, 0.22, false],
+        [0, 0.68, -0.02, 0.25, true],
+        [0.24, 0.61, 0.03, 0.22, false],
+        [-0.1, 0.72, 0.08, 0.16, true],
+        [0.14, 0.71, -0.06, 0.17, true],
+      ] as const) {
+        const puff = new THREE.Mesh(this.regGeo(new THREE.SphereGeometry(r, 10, 8)), light ? bushMatB : bushMatA);
+        puff.scale.set(1.08, 0.82, 0.96);
+        puff.position.set(px + ox, oy, 6.45 + oz);
+        puff.castShadow = true;
+        this.root.add(puff);
+      }
     }
 
     this.root.add(this.campusGroup);
     this.root.add(this.lockedPlotsGroup);
 
     // Build initial starter campus
-    this.syncUnlockedPlots([...DEFAULT_UNLOCKED_PLOTS]);
+    this.syncUnlockedPlots([...DEFAULT_UNLOCKED_PLOTS], 'main');
   }
 
   private regCampus<T extends { dispose: () => void }>(d: T): T {
@@ -389,8 +396,19 @@ export class DioramaBuilder {
     this.campusSunShafts = [];
   }
 
-  syncUnlockedPlots(unlockedPlots: ReadonlyArray<PlotId>): void {
-    const sig = [...unlockedPlots].sort().join(',');
+  /** Scale horizontal U coordinate on a wall BoxGeometry proportionally to span length so bricks & shoji never squish on narrow wings */
+  private applyProportionalWallUvs(geo: THREE.BoxGeometry, spanLength: number): THREE.BoxGeometry {
+    const uv = geo.attributes.uv;
+    const repeatX = Math.max(0.5, spanLength / 3.5);
+    for (let i = 0; i < uv.count; i++) {
+      uv.setX(i, uv.getX(i) * repeatX);
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
+  syncUnlockedPlots(unlockedPlots: ReadonlyArray<PlotId>, kitchenPlotId: PlotId = 'main'): void {
+    const sig = `${[...unlockedPlots].sort().join(',')}|k:${kitchenPlotId}`;
     if (sig === this.currentPlotsSig) return;
     this.currentPlotsSig = sig;
     this.clearCampus();
@@ -464,21 +482,30 @@ export class DioramaBuilder {
           const leftLen = -3.0 - x0;
           const rightLen = x1 - -1.0;
           if (leftLen > 0.1) {
-            const mL = new THREE.Mesh(this.regCampus(new THREE.BoxGeometry(leftLen, H, T)), wallMat);
+            const mL = new THREE.Mesh(
+              this.regCampus(this.applyProportionalWallUvs(new THREE.BoxGeometry(leftLen, H, T), leftLen)),
+              wallMat
+            );
             mL.position.set(x0 + leftLen / 2, H / 2, cz);
             mL.castShadow = true;
             grp.add(mL);
             fadeMeshes.push(mL);
           }
           if (rightLen > 0.1) {
-            const mR = new THREE.Mesh(this.regCampus(new THREE.BoxGeometry(rightLen, H, T)), wallMat);
+            const mR = new THREE.Mesh(
+              this.regCampus(this.applyProportionalWallUvs(new THREE.BoxGeometry(rightLen, H, T), rightLen)),
+              wallMat
+            );
             mR.position.set(-1.0 + rightLen / 2, H / 2, cz);
             mR.castShadow = true;
             grp.add(mR);
             fadeMeshes.push(mR);
           }
         } else {
-          const m = new THREE.Mesh(this.regCampus(new THREE.BoxGeometry(len + T, H, T)), wallMat);
+          const m = new THREE.Mesh(
+            this.regCampus(this.applyProportionalWallUvs(new THREE.BoxGeometry(len + T, H, T), len + T)),
+            wallMat
+          );
           m.position.set(cx, H / 2, cz);
           m.castShadow = true;
           m.receiveShadow = true;
@@ -509,7 +536,10 @@ export class DioramaBuilder {
         const len = z1 - z0;
         const cz = (z0 + z1) * 0.5;
         const cx = x0 + outwardX * (T / 2);
-        const m = new THREE.Mesh(this.regCampus(new THREE.BoxGeometry(T, H, len + T)), wallMat);
+        const m = new THREE.Mesh(
+          this.regCampus(this.applyProportionalWallUvs(new THREE.BoxGeometry(T, H, len + T), len + T)),
+          wallMat
+        );
         m.position.set(cx, H / 2, cz);
         m.castShadow = true;
         m.receiveShadow = true;
@@ -546,7 +576,7 @@ export class DioramaBuilder {
       });
     };
 
-    // 1. Render Floors & Outer Perimeter Walls for EVERY owned plot, and Two Point Expansion Parcels for unowned plots
+    // 1. Render Seamless World-Space UV Floors & Outer Perimeter Walls for EVERY owned plot!
     for (const plot of PLOT_CATALOG) {
       const pw = plot.x1 - plot.x0;
       const pd = plot.z1 - plot.z0;
@@ -560,8 +590,17 @@ export class DioramaBuilder {
       const owned = unlockedPlots.includes(plot.id);
 
       if (owned) {
-        // Interior floor slab
+        // Interior floor slab with WORLD-ALIGNED UVs so tatami, terrazzo, marble & parquet align 100% seamlessly across all 4 wings!
         const fGeo = this.regCampus(new THREE.PlaneGeometry(pw, pd));
+        const posAttr = fGeo.attributes.position;
+        const uvAttr = fGeo.attributes.uv;
+        for (let i = 0; i < posAttr.count; i++) {
+          const worldX = cx + posAttr.getX(i);
+          const worldZ = cz - posAttr.getY(i);
+          uvAttr.setXY(i, (worldX + GRID_W / 2) * 0.5, -(worldZ + GRID_H / 2) * 0.5);
+        }
+        uvAttr.needsUpdate = true;
+
         const fMesh = new THREE.Mesh(fGeo, this.floorMat);
         fMesh.rotation.x = -Math.PI / 2;
         fMesh.position.set(cx, 0, cz);
@@ -570,11 +609,19 @@ export class DioramaBuilder {
         this.campusGroup.add(fMesh);
         this.floorMeshes.push(fMesh);
 
-        // North wing gets a stylish commercial kitchen tile zone inlay along the back half
-        if (plot.id === 'north_wing') {
-          const nk = new THREE.Mesh(this.regCampus(new THREE.PlaneGeometry(pw - 0.8, pd - 0.8)), this.kFloorMat);
+        // Dynamic Commercial Kitchen Subway-Tile Zone Inlay (follows player's planned kitchenPlotId!)
+        if (plot.id === kitchenPlotId) {
+          const kBounds =
+            plot.id === 'main'
+              ? { kw: 4.0, kd: 5.0, kx: 5.0, kz: 3.5 }
+              : plot.id === 'east_wing'
+                ? { kw: 5.0, kd: 10.0, kx: cx + 0.3, kz: cz }
+                : plot.id === 'north_wing'
+                  ? { kw: pw - 1.2, kd: pd - 0.8, kx: cx, kz: cz }
+                  : { kw: pw - 0.6, kd: pd - 0.8, kx: cx, kz: cz };
+          const nk = new THREE.Mesh(this.regCampus(new THREE.PlaneGeometry(kBounds.kw, kBounds.kd)), this.kFloorMat);
           nk.rotation.x = -Math.PI / 2;
-          nk.position.set(cx, 0.004, cz);
+          nk.position.set(kBounds.kx, 0.004, kBounds.kz);
           nk.receiveShadow = true;
           this.campusGroup.add(nk);
         }
@@ -590,8 +637,8 @@ export class DioramaBuilder {
           addWallSpan(wx0, wx1, wz0, wz0, 0, -1, true, false);
         } else {
           // Brass floor threshold strip along merged North seam
-          const seam = new THREE.Mesh(this.regCampus(new THREE.BoxGeometry(pw - 0.1, 0.015, 0.14)), this.brassMat);
-          seam.position.set(cx, 0.008, wz0);
+          const seam = new THREE.Mesh(this.regCampus(new THREE.BoxGeometry(pw - 0.08, 0.014, 0.12)), this.brassMat);
+          seam.position.set(cx, 0.007, wz0);
           this.campusGroup.add(seam);
         }
         if (!hasSouth) {
@@ -601,8 +648,8 @@ export class DioramaBuilder {
           addWallSpan(wx0, wx0, wz0, wz1, -1, 0, true, false);
         } else {
           // Brass floor threshold strip along merged West seam
-          const seam = new THREE.Mesh(this.regCampus(new THREE.BoxGeometry(0.14, 0.015, pd - 0.1)), this.brassMat);
-          seam.position.set(wx0, 0.008, cz);
+          const seam = new THREE.Mesh(this.regCampus(new THREE.BoxGeometry(0.12, 0.014, pd - 0.08)), this.brassMat);
+          seam.position.set(wx0, 0.007, cz);
           this.campusGroup.add(seam);
         }
         if (!hasEast) {

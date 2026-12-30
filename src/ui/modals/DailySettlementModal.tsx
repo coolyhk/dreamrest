@@ -9,11 +9,12 @@ import { simInstance, useGameStore } from '../../store/gameStore';
 export const DailySettlementModal: React.FC = () => {
   const s = useGameStore((st) => st.snapshot);
   const ledger = s.latestLedger;
+  const activePanel = useGameStore((st) => st.activePanel);
   const syncSnapshot = useGameStore((st) => st.syncSnapshot);
   const openPanel = useGameStore((st) => st.openPanel);
   const refreshSaves = useGameStore((st) => st.refreshSaves);
 
-  if (s.dayPhase !== 'DAILY_SETTLEMENT' || !ledger) return null;
+  if (s.dayPhase !== 'DAILY_SETTLEMENT' || !ledger || activePanel !== null) return null;
 
   const sealText =
     ledger.grade === 'GREAT' ? '大豐收！' : ledger.grade === 'GOOD' ? '穩健成長' : '赤字警報';
@@ -30,7 +31,7 @@ export const DailySettlementModal: React.FC = () => {
 
   return (
     <div className="folio-backdrop" style={{ zIndex: 55 }}>
-      <div className="bistro-parchment folio-modal" style={{ width: 'min(680px, 94vw)', position: 'relative' }}>
+      <div className="bistro-parchment folio-modal folio-modal-auto" style={{ width: 'min(680px, 94vw)', position: 'relative' }}>
         <div className="folio-header">
           <div className="folio-title-group">
             <h2 className="folio-title">本日結算明細</h2>
@@ -42,7 +43,7 @@ export const DailySettlementModal: React.FC = () => {
 
         <div className={`wax-seal ${sealCls}`}>{sealText}</div>
 
-        <div className="folio-body folio-scroll" style={{ paddingRight: 28 }}>
+        <div className="folio-body folio-scroll">
           <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 4 }}>
             <div className="kpi-box">
               <div className="kpi-box-label">本日招待</div>
@@ -55,27 +56,27 @@ export const DailySettlementModal: React.FC = () => {
             <div className="kpi-box">
               <div className="kpi-box-label">星級與排行</div>
               <div className="kpi-box-val" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Star size={16} fill="#c89b54" color="#c89b54" />
+                <Star size={15} fill="#c89b54" color="#c89b54" />
                 {ledger.starRatingAfter}★ · #{ledger.magazineRank}
               </div>
             </div>
           </div>
 
-          <table className="ledger-table">
+          <table className="ledger-table ledger-compact">
             <tbody>
-              <tr><td>餐點銷售收入</td><td className="tabular" style={{ textAlign: 'right' }}>+${ledger.foodSales.toLocaleString()} 圓</td></tr>
-              <tr><td>飲品酒類收入</td><td className="tabular" style={{ textAlign: 'right' }}>+${ledger.drinkSales.toLocaleString()} 圓</td></tr>
-              <tr><td>滿意小費獎勵</td><td className="tabular" style={{ textAlign: 'right', color: '#246b42' }}>+${ledger.tips.toLocaleString()} 圓</td></tr>
-              <tr><td>食材採購支出（含報廢 ${ledger.wasteCost.toLocaleString()}）</td><td className="tabular" style={{ textAlign: 'right', color: '#b83b32' }}>-${ledger.ingredientCost.toLocaleString()} 圓</td></tr>
-              <tr><td>員工薪資總額</td><td className="tabular" style={{ textAlign: 'right', color: '#b83b32' }}>-${ledger.staffWages.toLocaleString()} 圓</td></tr>
-              <tr><td>店租與水電瓦斯</td><td className="tabular" style={{ textAlign: 'right', color: '#b83b32' }}>-${(ledger.rent + ledger.utilities).toLocaleString()} 圓</td></tr>
+              <tr><td>餐點銷售收入</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>+${ledger.foodSales.toLocaleString()}</td></tr>
+              <tr><td>飲品酒類收入</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>+${ledger.drinkSales.toLocaleString()}</td></tr>
+              <tr><td>滿意小費獎勵</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#246b42' }}>+${ledger.tips.toLocaleString()}</td></tr>
+              <tr><td>食材採購（報廢 ${ledger.wasteCost.toLocaleString()}）</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#b83b32' }}>-${ledger.ingredientCost.toLocaleString()}</td></tr>
+              <tr><td>員工薪資總額</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#b83b32' }}>-${ledger.staffWages.toLocaleString()}</td></tr>
+              <tr><td>店租與水電瓦斯</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#b83b32' }}>-${(ledger.rent + ledger.utilities).toLocaleString()}</td></tr>
               {(ledger.adCost + ledger.cleaningCost + ledger.repairCost) > 0 && (
-                <tr><td>宣傳・清潔・維修</td><td className="tabular" style={{ textAlign: 'right', color: '#b83b32' }}>-${(ledger.adCost + ledger.cleaningCost + ledger.repairCost).toLocaleString()} 圓</td></tr>
+                <tr><td>宣傳・清潔・維修</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#b83b32' }}>-${(ledger.adCost + ledger.cleaningCost + ledger.repairCost).toLocaleString()}</td></tr>
               )}
-              <tr style={{ fontWeight: 900, fontSize: 16, borderTop: '2.5px double #7d5d2e' }}>
+              <tr style={{ fontWeight: 900, fontSize: 15, borderTop: '2.5px double #7d5d2e' }}>
                 <td>本日淨利潤</td>
-                <td className="tabular" style={{ textAlign: 'right', color: ledger.netProfit >= 0 ? '#246b42' : '#b83b32' }}>
-                  {ledger.netProfit >= 0 ? '+' : ''}${ledger.netProfit.toLocaleString()} 圓
+                <td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: ledger.netProfit >= 0 ? '#246b42' : '#b83b32' }}>
+                  {ledger.netProfit >= 0 ? '+' : '-'}${Math.abs(ledger.netProfit).toLocaleString()}
                 </td>
               </tr>
             </tbody>

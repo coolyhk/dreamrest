@@ -54,15 +54,22 @@ export const InventoryPanel: React.FC = () => {
           {([
             ['MANUAL', '手動備料'],
             ['REPEAT_YESTERDAY', '沿用昨日'],
-            ['SMART_FORECAST', '智慧 +15%'],
+            ['SMART_FORECAST', '🤖 智慧補貨'],
           ] as Array<[AutoRestockMode, string]>).map(([mode, label]) => (
             <button
               key={mode}
               className={`btn-parchment ${s.operations.autoRestockMode === mode ? 'active' : ''}`}
               onClick={() => {
                 audioEngine.playSfx('ui_click');
-                simInstance.setAutoRestockMode(mode);
+                const restocked = simInstance.setAutoRestockMode(mode);
                 syncSnapshot();
+                if (mode === 'SMART_FORECAST') {
+                  showToast(
+                    restocked > 0
+                      ? `🤖 智慧補貨已啟用，並立即補齊 ${restocked} 道缺貨菜色！`
+                      : '🤖 智慧補貨已啟用：營業中低於 3 份將自動免加價補貨'
+                  );
+                }
               }}
             >
               {label}
@@ -71,13 +78,13 @@ export const InventoryPanel: React.FC = () => {
         </div>
 
         <div className="folio-body folio-scroll">
-          <table className="ledger-table">
+          <table className="ledger-table ledger-compact">
             <thead>
               <tr>
                 <th>菜色</th>
                 <th>成本</th>
                 <th>庫存</th>
-                <th>補貨</th>
+                <th style={{ textAlign: 'right' }}>補貨</th>
               </tr>
             </thead>
             <tbody>
@@ -92,17 +99,17 @@ export const InventoryPanel: React.FC = () => {
                       <div className="ledger-dish-cell">
                         {dishDataUrls[d.id] && <img src={dishDataUrls[d.id]} alt={d.name} className="ledger-dish-icon" />}
                         <div>
-                          <div style={{ fontWeight: 700 }}>{d.name}</div>
-                          <div style={{ fontSize: 10.5, color: '#634f42' }}>
+                          <div style={{ fontWeight: 700, fontSize: 12 }}>{d.name}</div>
+                          <div style={{ fontSize: 10, color: '#634f42' }}>
                             {QUALITY_TIER_META[d.qualityTier].label} · {d.perishable ? '鮮食' : '常溫'}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td className="tabular">${cost}</td>
-                    <td style={{ minWidth: 115 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <div className="stat-bar-track">
+                    <td className="tabular" style={{ whiteSpace: 'nowrap' }}>${cost}</td>
+                    <td style={{ minWidth: 66 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <div className="stat-bar-track" style={{ minWidth: 28 }}>
                           <div
                             className="stat-bar-fill"
                             style={{
@@ -115,7 +122,8 @@ export const InventoryPanel: React.FC = () => {
                           className="tabular"
                           style={{
                             fontWeight: 700,
-                            minWidth: 34,
+                            minWidth: 20,
+                            textAlign: 'right',
                             color: d.remainingStock === 0 ? '#b83b32' : low ? '#b86812' : '#261a14',
                           }}
                         >
@@ -124,9 +132,9 @@ export const InventoryPanel: React.FC = () => {
                       </div>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button className="btn-parchment" style={{ padding: '3px 7px', fontSize: 11 }} onClick={() => buy(d.id, 10)}>+10</button>
-                        <button className="btn-parchment" style={{ padding: '3px 7px', fontSize: 11 }} onClick={() => buy(d.id, 25)}>+25</button>
+                      <div style={{ display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
+                        <button className="btn-parchment" style={{ padding: '3px 6px', fontSize: 10.5 }} onClick={() => buy(d.id, 10)}>+10</button>
+                        <button className="btn-parchment" style={{ padding: '3px 6px', fontSize: 10.5 }} onClick={() => buy(d.id, 25)}>+25</button>
                       </div>
                     </td>
                   </tr>

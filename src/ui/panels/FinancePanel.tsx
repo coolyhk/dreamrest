@@ -70,7 +70,7 @@ export const FinancePanel: React.FC = () => {
                 <div className="kpi-box">
                   <div className="kpi-box-label">預估淨利</div>
                   <div className="kpi-box-val" style={{ color: estProfit >= 0 ? '#246b42' : '#b83b32' }}>
-                    {estProfit >= 0 ? '+' : ''}${estProfit.toLocaleString()}
+                    {estProfit >= 0 ? '+' : '-'}${Math.abs(estProfit).toLocaleString()}
                   </div>
                 </div>
                 <div className="kpi-box">
@@ -82,16 +82,16 @@ export const FinancePanel: React.FC = () => {
               <div className="card-grid-2">
                 <div className="parchment-card">
                   <strong>今日即時收支明細</strong>
-                  <table className="ledger-table">
+                  <table className="ledger-table ledger-compact">
                     <tbody>
-                      <tr><td>餐點銷售額</td><td className="tabular" style={{ textAlign: 'right' }}>${s.todayFoodSales.toLocaleString()} 圓</td></tr>
-                      <tr><td>飲品酒類銷售</td><td className="tabular" style={{ textAlign: 'right' }}>${s.todayDrinkSales.toLocaleString()} 圓</td></tr>
-                      <tr><td>滿意小費獎勵</td><td className="tabular" style={{ textAlign: 'right', color: '#246b42' }}>+${s.todayTips.toLocaleString()} 圓</td></tr>
-                      <tr><td>食材採購支出</td><td className="tabular" style={{ textAlign: 'right', color: '#b83b32' }}>-${s.todayIngredientSpent.toLocaleString()} 圓</td></tr>
-                      <tr><td>人事日薪（預估）</td><td className="tabular" style={{ textAlign: 'right', color: '#b83b32' }}>-${staffDailyWages.toLocaleString()} 圓</td></tr>
+                      <tr><td>餐點銷售額</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>${s.todayFoodSales.toLocaleString()}</td></tr>
+                      <tr><td>飲品酒類銷售</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>${s.todayDrinkSales.toLocaleString()}</td></tr>
+                      <tr><td>滿意小費獎勵</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#246b42' }}>+${s.todayTips.toLocaleString()}</td></tr>
+                      <tr><td>食材採購支出</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#b83b32' }}>-${s.todayIngredientSpent.toLocaleString()}</td></tr>
+                      <tr><td>人事日薪（預估）</td><td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', color: '#b83b32' }}>-${staffDailyWages.toLocaleString()}</td></tr>
                       <tr style={{ fontWeight: 700, borderTop: '2px solid #7d5d2e' }}>
                         <td>環境清潔度</td>
-                        <td className="tabular" style={{ textAlign: 'right' }}>{s.decor.cleanliness} / 100</td>
+                        <td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{s.decor.cleanliness} / 100</td>
                       </tr>
                     </tbody>
                   </table>
@@ -130,14 +130,13 @@ export const FinancePanel: React.FC = () => {
           )}
 
           {tab === 'dishes' && (
-            <table className="ledger-table">
+            <table className="ledger-table ledger-compact">
               <thead>
                 <tr>
                   <th>菜色</th>
-                  <th>售價</th>
-                  <th>今日銷量</th>
-                  <th>累積銷量</th>
-                  <th>今日營收</th>
+                  <th style={{ textAlign: 'right' }}>售價</th>
+                  <th style={{ textAlign: 'right' }}>今日 / 累計</th>
+                  <th style={{ textAlign: 'right' }}>今日營收</th>
                 </tr>
               </thead>
               <tbody>
@@ -146,13 +145,16 @@ export const FinancePanel: React.FC = () => {
                     <td>
                       <div className="ledger-dish-cell">
                         {dishDataUrls[d.id] && <img src={dishDataUrls[d.id]} alt={d.name} className="ledger-dish-icon" />}
-                        <strong>{d.name}</strong>
+                        <strong style={{ fontSize: 12.5 }}>{d.name}</strong>
                       </div>
                     </td>
-                    <td className="tabular">${d.price}</td>
-                    <td className="tabular">{d.soldToday} 份</td>
-                    <td className="tabular">{d.totalSoldAllTime} 份</td>
-                    <td className="tabular" style={{ fontWeight: 700 }}>${d.revenueToday.toLocaleString()} 圓</td>
+                    <td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>${d.price}</td>
+                    <td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {d.soldToday} <span style={{ color: '#7a6552', fontSize: 11 }}>/ {d.totalSoldAllTime}</span>
+                    </td>
+                    <td className="tabular" style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>
+                      ${d.revenueToday.toLocaleString()}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -169,7 +171,7 @@ export const FinancePanel: React.FC = () => {
               </div>
               {starInfo.checks.map((c) => (
                 <div key={c.label} className="stat-row" style={{ fontSize: 13 }}>
-                  <span style={{ minWidth: 120, color: '#261a14' }}>{c.label}</span>
+                  <span style={{ minWidth: 105, color: '#261a14' }}>{c.label}</span>
                   <div className="stat-bar-track">
                     <div
                       className="stat-bar-fill"
@@ -179,14 +181,23 @@ export const FinancePanel: React.FC = () => {
                       }}
                     />
                   </div>
-                  <span className="tabular" style={{ minWidth: 96, textAlign: 'right', color: c.met ? '#246b42' : '#634f42' }}>
-                    {c.label.includes('名次') || c.label.includes('冠軍') ? `第 ${c.current} / ≤${c.required}` : `${c.current} / ${c.required}`} {c.met ? '✓' : ''}
+                  <span className="tabular" style={{ minWidth: 86, textAlign: 'right', color: c.met ? '#246b42' : '#634f42' }}>
+                    {c.label.includes('名次') || c.label.includes('冠軍') ? `#${c.current} / ≤${c.required}` : `${c.current} / ${c.required}`} {c.met ? '✓' : ''}
                   </span>
                 </div>
               ))}
             </div>
           )}
         </div>
+
+        {s.dayPhase === 'DAILY_SETTLEMENT' && (
+          <div className="folio-footer">
+            <span style={{ fontSize: 12, color: '#634f42' }}>檢視完畢可返回結算畫面開啟次日</span>
+            <button className="btn-brass" onClick={() => openPanel(null)}>
+              ← 返回本日結算
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

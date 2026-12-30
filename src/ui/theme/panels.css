@@ -13,11 +13,16 @@
 
 .folio-modal {
   width: min(980px, 95vw);
+  height: min(650px, calc(100vh - 134px));
   max-height: min(680px, calc(100vh - 134px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
   animation: modalPop 0.18s ease;
+}
+
+.folio-modal.folio-modal-auto {
+  height: auto;
 }
 
 .folio-header {
@@ -932,7 +937,12 @@
 
   .folio-modal {
     width: 100%;
+    height: min(680px, calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
     max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .folio-modal.folio-modal-auto {
+    height: auto;
   }
 
   .folio-header {
@@ -996,7 +1006,12 @@
 
   .ledger-table {
     font-size: 12px;
-    min-width: 520px;
+    min-width: 480px;
+  }
+
+  .ledger-table.ledger-compact {
+    min-width: 0;
+    width: 100%;
   }
 
   .ledger-table th,

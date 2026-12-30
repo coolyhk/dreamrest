@@ -750,6 +750,7 @@ export interface HudSnapshot {
   decor: DecorMetrics;
   kitchen: KitchenCapabilities;
   unlockedPlots: PlotId[];
+  kitchenPlotId: PlotId;
   surfaces: SurfaceTheme;
   operations: OperationsConfig;
   dishes: DishState[];
@@ -817,6 +818,7 @@ export interface SerializedGameState {
   floorDirt: number;
   restroomDirt: number;
   unlockedPlots?: PlotId[];
+  kitchenPlotId?: PlotId;
   kairoPoints?: KairoPoints;
   blindBoxTickets?: number;
   ownedEquipment?: OwnedEquipment[];

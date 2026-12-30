@@ -294,6 +294,66 @@ export function findAdjacentWalkableTile(
   return candidates[0];
 }
 
+/**
+ * Find a walkable tile strictly on the front (+Z local) or back (-Z local) side
+ * of a rotated furniture piece (e.g., guest in front of cashier, waiter behind cashier).
+ * Gracefully falls back to any adjacent walkable tile if the preferred side is blocked.
+ */
+export function findFurnitureSideTile(
+  item: PlacedFurniture,
+  side: 'front' | 'back',
+  blocked: BlockedGrid,
+  preferFrom?: { tx: number; tz: number }
+): { tx: number; tz: number } | null {
+  const { w, d } = getRotatedFootprint(item.width, item.depth, item.rotation);
+  // local +Z rotates to: 0 -> +Z (south), 1 -> +X (east), 2 -> -Z (north), 3 -> -X (west)
+  const effectiveDir = (item.rotation + (side === 'back' ? 2 : 0)) % 4;
+  const sideCandidates: Array<{ tx: number; tz: number }> = [];
+
+  if (effectiveDir === 0) {
+    // South edge (dz = d)
+    for (let dx = 0; dx < w; dx++) {
+      const tx = item.tileX + dx;
+      const tz = item.tileZ + d;
+      if (blocked.isWalkable(tx, tz)) sideCandidates.push({ tx, tz });
+    }
+  } else if (effectiveDir === 1) {
+    // East edge (dx = w)
+    for (let dz = 0; dz < d; dz++) {
+      const tx = item.tileX + w;
+      const tz = item.tileZ + dz;
+      if (blocked.isWalkable(tx, tz)) sideCandidates.push({ tx, tz });
+    }
+  } else if (effectiveDir === 2) {
+    // North edge (dz = -1)
+    for (let dx = 0; dx < w; dx++) {
+      const tx = item.tileX + dx;
+      const tz = item.tileZ - 1;
+      if (blocked.isWalkable(tx, tz)) sideCandidates.push({ tx, tz });
+    }
+  } else {
+    // West edge (dx = -1)
+    for (let dz = 0; dz < d; dz++) {
+      const tx = item.tileX - 1;
+      const tz = item.tileZ + dz;
+      if (blocked.isWalkable(tx, tz)) sideCandidates.push({ tx, tz });
+    }
+  }
+
+  if (sideCandidates.length > 0) {
+    if (preferFrom) {
+      sideCandidates.sort(
+        (a, b) =>
+          Math.abs(a.tx - preferFrom.tx) +
+          Math.abs(a.tz - preferFrom.tz) -
+          (Math.abs(b.tx - preferFrom.tx) + Math.abs(b.tz - preferFrom.tz))
+      );
+    }
+    return sideCandidates[0];
+  }
+  return findAdjacentWalkableTile(item, blocked, preferFrom);
+}
+
 export function getSeatWorldPositions(
   item: PlacedFurniture
 ): Array<{ x: number; z: number; faceX: number; faceZ: number }> {
