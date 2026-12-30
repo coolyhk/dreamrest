@@ -373,6 +373,9 @@
 }
 
 .input-brass {
+  width: 100%;
+  min-width: 0;
+  max-width: 220px;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--brass-500);
@@ -386,4 +389,135 @@
 
 .input-brass:focus {
   border-color: var(--brass-300);
+}
+
+/* Mobile Responsive Folios, Tables, Settings Drawer & Title Card */
+@media (max-width: 720px) {
+  .folio-backdrop {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+
+  .folio-modal {
+    width: 100%;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .folio-header {
+    padding: 10px 12px;
+  }
+
+  .folio-title-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .folio-title {
+    font-size: 16px;
+  }
+
+  .folio-subtitle {
+    font-size: 11px;
+  }
+
+  .folio-tabs {
+    padding: 7px 10px;
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .folio-body {
+    padding: 10px 12px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .folio-footer {
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .card-grid-2,
+  .card-grid-3 {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .kpi-box-val {
+    font-size: 15px;
+  }
+
+  .ledger-table {
+    font-size: 12px;
+    min-width: 520px;
+  }
+
+  .ledger-table th,
+  .ledger-table td {
+    padding: 6px 5px;
+  }
+
+  .settings-drawer {
+    top: max(10px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+  }
+
+  .title-overlay {
+    padding:
+      max(12px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .title-card {
+    width: 100%;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 16px 14px;
+    gap: 12px;
+  }
+
+  .title-hero {
+    gap: 12px;
+  }
+
+  .title-crest {
+    width: 58px;
+    height: 58px;
+  }
+
+  .title-heading {
+    font-size: 21px;
+    letter-spacing: 0.04em;
+  }
+
+  .scenario-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .wax-seal {
+    width: 64px;
+    height: 64px;
+    font-size: 12px;
+    top: 12px;
+    right: 12px;
+  }
 }

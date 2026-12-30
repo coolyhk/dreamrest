@@ -3,7 +3,16 @@ import { buildDishSpriteBank, type DishSpriteBank } from '../art/sprites/dishSpr
 import { buildCharacterAtlas, type CharacterAtlas, type SpriteDir, type SpritePose } from '../art/sprites/spriteAtlasBuilder';
 import { BistroSimulation } from '../sim/BistroSimulation';
 import { FURNITURE_BY_TYPE } from '../sim/catalogs';
-import { canPlaceFurniture, getFurnitureWorldCenter, getRotatedFootprint, isInsideGrid, tileToWorld, worldToTile } from '../sim/gridMath';
+import {
+  GRID_H,
+  GRID_W,
+  canPlaceFurniture,
+  getFurnitureWorldCenter,
+  getRotatedFootprint,
+  isInsideGrid,
+  tileToWorld,
+  worldToTile,
+} from '../sim/gridMath';
 import type { FurnitureType, GraphicsSettings, SelectedEntityInfo, SimEvent } from '../sim/types';
 import { DioramaCamera } from './DioramaCamera';
 import { LightingRig } from './LightingRig';
@@ -38,7 +47,9 @@ export interface WorldPopupEvent {
 export interface EngineCallbacks {
   onSimEvent: (ev: SimEvent) => void;
   onSelectEntity: (sel: SelectedEntityInfo | null) => void;
-  onBuildAction: (action: 'place' | 'move' | 'sell', tileX: number, tileZ: number, furnitureId?: string) => void;
+  onBuildPreviewTile: (tx: number, tz: number, isDoubleTapSameTile: boolean) => void;
+  onPickFurnitureForMove: (furnitureId: string) => void;
+  onBuildSell: (furnitureId: string) => void;
   onQuarterChange: (turn: 0 | 1 | 2 | 3) => void;
   onOverlayFrame: (bubbles: ProjectedBubbleData[], popups: WorldPopupEvent[]) => void;
   onTickSnapshot: () => void;
@@ -70,6 +81,29 @@ function makeContactShadowTex(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+function createBuildGridOverlay(): THREE.LineSegments {
+  const pts: number[] = [];
+  const x0 = -GRID_W / 2;
+  const x1 = GRID_W / 2;
+  const z0 = -GRID_H / 2;
+  const z1 = GRID_H / 2;
+  const y = 0.018;
+  for (let i = 0; i <= GRID_W; i++) {
+    const x = x0 + i;
+    pts.push(x, y, z0, x, y, z1);
+  }
+  for (let j = 0; j <= GRID_H; j++) {
+    const z = z0 + j;
+    pts.push(x0, y, z, x1, y, z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const mat = new THREE.LineBasicMaterial({ color: '#F5DDA4', transparent: true, opacity: 0.34 });
+  const lines = new THREE.LineSegments(geo, mat);
+  lines.visible = false;
+  return lines;
+}
+
 export class BistroEngine {
   readonly dishBank: DishSpriteBank;
   private readonly charAtlas: CharacterAtlas;
@@ -92,7 +126,8 @@ export class BistroEngine {
   private readonly shadowMat: THREE.MeshBasicMaterial;
   private readonly shadowGeo = new THREE.PlaneGeometry(0.76, 0.56);
 
-  // Build hover & selection visuals
+  // Build hover, floor grid & selection visuals
+  private readonly buildGrid: THREE.LineSegments;
   private readonly hoverTileMesh: THREE.Mesh;
   private readonly selectRing: THREE.Mesh;
   private ghostGroup: THREE.Group | null = null;
@@ -109,7 +144,7 @@ export class BistroEngine {
     itemType: 'table_2' as FurnitureType,
     rotation: 0 as 0 | 1 | 2 | 3,
     movingId: null as string | null,
-    hoverTile: { tx: 6, tz: 6 },
+    previewTile: null as { tx: number; tz: number } | null,
   };
   private selectedEntity: SelectedEntityInfo | null = null;
   private graphics: GraphicsSettings;
@@ -126,9 +161,17 @@ export class BistroEngine {
   private readonly isSoftwareRenderer: boolean;
   private disposed = false;
 
-  private isRightDragging = false;
-  private lastDragX = 0;
-  private lastDragY = 0;
+  // Multi-touch & mouse pan/pinch tracking
+  private activePointers = new Map<number, { x: number; y: number }>();
+  private primaryPointerId: number | null = null;
+  private pointerDownX = 0;
+  private pointerDownY = 0;
+  private lastSingleX = 0;
+  private lastSingleY = 0;
+  private pointerDragged = false;
+  private lastPinchDist = 0;
+  private lastPinchMidX = 0;
+  private lastPinchMidY = 0;
 
   private readonly container: HTMLElement;
   private readonly sim: BistroSimulation;
@@ -158,6 +201,7 @@ export class BistroEngine {
 
     this.renderer.setPixelRatio(isSoftware ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h);
+    this.renderer.domElement.style.touchAction = 'none';
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -243,7 +287,10 @@ export class BistroEngine {
       });
     }
 
-    // Build Hover Tile & Selection Ring
+    // Build Floor Grid, Hover Tile & Selection Ring
+    this.buildGrid = createBuildGridOverlay();
+    this.scene.add(this.buildGrid);
+
     this.hoverTileMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({ color: '#F5DDA4', transparent: true, opacity: 0.3, depthWrite: false })
@@ -300,16 +347,29 @@ export class BistroEngine {
     active: boolean,
     tool: 'place' | 'move' | 'delete',
     itemType: FurnitureType,
-    rotation: 0 | 1 | 2 | 3
+    rotation: 0 | 1 | 2 | 3,
+    movingId: string | null,
+    previewTile: { tx: number; tz: number } | null
   ): void {
     this.buildState.active = active;
     this.buildState.tool = tool;
     this.buildState.itemType = itemType;
     this.buildState.rotation = rotation;
+    this.buildState.movingId = movingId;
+    this.buildState.previewTile = previewTile;
+    this.buildGrid.visible = active;
+
+    // Hide original furniture mesh while it is picked up in Move mode so the preview ghost is crystal clear
+    for (const child of this.furnGroup.children) {
+      const fid = child.userData?.furnitureId as string | undefined;
+      child.visible = !(active && tool === 'move' && movingId && fid === movingId);
+    }
+
     if (!active) {
-      this.buildState.movingId = null;
       this.hoverTileMesh.visible = false;
       this.clearGhost();
+    } else {
+      this.updateGhost();
     }
   }
 
@@ -335,13 +395,20 @@ export class BistroEngine {
   }
 
   private updateGhost(): void {
-    if (!this.buildState.active || this.buildState.tool === 'delete') {
+    if (
+      !this.buildState.active ||
+      this.buildState.tool === 'delete' ||
+      (this.buildState.tool === 'move' && !this.buildState.movingId) ||
+      !this.buildState.previewTile
+    ) {
       this.clearGhost();
+      this.hoverTileMesh.visible = false;
       return;
     }
-    const { tx, tz } = this.buildState.hoverTile;
+    const { tx, tz } = this.buildState.previewTile;
     if (!isInsideGrid(tx, tz)) {
       this.clearGhost();
+      this.hoverTileMesh.visible = false;
       return;
     }
 
@@ -412,6 +479,10 @@ export class BistroEngine {
     this.stovePositions = [];
     for (const item of this.sim.furniture) {
       const m = this.furnFactory.buildMesh(item);
+      m.userData.furnitureId = item.id;
+      if (this.buildState.active && this.buildState.tool === 'move' && this.buildState.movingId === item.id) {
+        m.visible = false;
+      }
       this.furnGroup.add(m);
       if (item.type === 'kitchen_stove') {
         const c = getFurnitureWorldCenter(item);
@@ -630,7 +701,7 @@ export class BistroEngine {
     this.activePopups = this.activePopups.filter((p) => p.age < 1.85);
 
     // 3. Update camera, lights, cutaway walls, furniture, billboards, particles
-    this.camRig.update(dt, !this.isRightDragging);
+    this.camRig.update(dt, this.activePointers.size === 0);
     this.lighting.update(this.sim.clockMinutes, this.elapsed);
     this.diorama.updateCutawayAndLights(
       this.camRig.forwardXZ,
@@ -664,66 +735,63 @@ export class BistroEngine {
     }
   };
 
-  private updateRayFromEvent(ev: PointerEvent | WheelEvent): THREE.Vector2 {
+  private getNdc(clientX: number, clientY: number): THREE.Vector2 {
     const rect = this.renderer.domElement.getBoundingClientRect();
     return new THREE.Vector2(
-      ((ev.clientX - rect.left) / rect.width) * 2 - 1,
-      -((ev.clientY - rect.top) / rect.height) * 2 + 1
+      ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1
     );
   }
 
-  private onPointerMove = (ev: PointerEvent): void => {
-    if (this.isRightDragging) {
-      this.camRig.panByScreenDelta(ev.clientX - this.lastDragX, ev.clientY - this.lastDragY);
-      this.lastDragX = ev.clientX;
-      this.lastDragY = ev.clientY;
-      return;
+  private pickFurnitureFromRay(): ReturnType<BistroEngine['pickFurnitureAt']> {
+    const visibleFurn = this.furnGroup.children.filter((c) => c.visible);
+    const hits = this.raycaster.intersectObjects(visibleFurn, true);
+    for (const h of hits) {
+      let cur: THREE.Object3D | null = h.object;
+      while (cur && cur !== this.furnGroup) {
+        const fid = cur.userData?.furnitureId as string | undefined;
+        if (fid) {
+          const found = this.sim.furniture.find((f) => f.id === fid);
+          if (found) return found;
+        }
+        cur = cur.parent;
+      }
     }
-    if (!this.buildState.active) return;
-    const ndc = this.updateRayFromEvent(ev);
-    this.raycaster.setFromCamera(ndc, this.camRig.camera);
     if (this.raycaster.ray.intersectPlane(this.floorPlane, this.hitVec)) {
-      this.buildState.hoverTile = worldToTile(this.hitVec.x, this.hitVec.z);
+      const { tx, tz } = worldToTile(this.hitVec.x, this.hitVec.z);
+      return this.pickFurnitureAt(tx, tz);
     }
-  };
+    return undefined;
+  }
 
-  private onPointerDown = (ev: PointerEvent): void => {
-    if (ev.button === 2 || ev.button === 1) {
-      this.isRightDragging = true;
-      this.lastDragX = ev.clientX;
-      this.lastDragY = ev.clientY;
-      return;
-    }
-    if (ev.button !== 0) return;
-
-    const ndc = this.updateRayFromEvent(ev);
+  private handleTap(clientX: number, clientY: number): void {
+    const ndc = this.getNdc(clientX, clientY);
     this.raycaster.setFromCamera(ndc, this.camRig.camera);
 
     if (this.buildState.active) {
+      if (this.buildState.tool === 'delete') {
+        const hit = this.pickFurnitureFromRay();
+        if (hit) this.callbacks.onBuildSell(hit.id);
+        return;
+      }
+      if (this.buildState.tool === 'move' && !this.buildState.movingId) {
+        const hit = this.pickFurnitureFromRay();
+        if (hit) this.callbacks.onPickFurnitureForMove(hit.id);
+        return;
+      }
+      // Place mode, OR Move mode with a selected piece already picked up -> tap tile to position preview
       if (this.raycaster.ray.intersectPlane(this.floorPlane, this.hitVec)) {
         const { tx, tz } = worldToTile(this.hitVec.x, this.hitVec.z);
-        if (this.buildState.tool === 'place') {
-          this.callbacks.onBuildAction('place', tx, tz);
-        } else if (this.buildState.tool === 'delete') {
-          const hit = this.pickFurnitureAt(tx, tz);
-          if (hit) this.callbacks.onBuildAction('sell', tx, tz, hit.id);
-        } else if (this.buildState.tool === 'move') {
-          if (!this.buildState.movingId) {
-            const hit = this.pickFurnitureAt(tx, tz);
-            if (hit) {
-              this.buildState.movingId = hit.id;
-              this.buildState.rotation = hit.rotation;
-            }
-          } else {
-            this.callbacks.onBuildAction('move', tx, tz, this.buildState.movingId);
-            this.buildState.movingId = null;
-          }
+        if (isInsideGrid(tx, tz)) {
+          const prev = this.buildState.previewTile;
+          const isSameTile = prev !== null && prev.tx === tx && prev.tz === tz;
+          this.callbacks.onBuildPreviewTile(tx, tz, isSameTile);
         }
       }
       return;
     }
 
-    // Gameplay entity picking (check character billboards first, then furniture)
+    // Gameplay entity picking (check character billboards first, then 3D furniture meshes, then floor tile)
     const activeMeshes = this.billboardSlots.filter((s) => s.mesh.visible).map((s) => s.mesh);
     const hits = this.raycaster.intersectObjects(activeMeshes, false);
     if (hits.length > 0) {
@@ -733,19 +801,94 @@ export class BistroEngine {
         return;
       }
     }
-    if (this.raycaster.ray.intersectPlane(this.floorPlane, this.hitVec)) {
-      const { tx, tz } = worldToTile(this.hitVec.x, this.hitVec.z);
-      const furn = this.pickFurnitureAt(tx, tz);
-      if (furn) {
-        this.callbacks.onSelectEntity({ type: 'furniture', id: furn.id });
-        return;
-      }
+    const furn = this.pickFurnitureFromRay();
+    if (furn) {
+      this.callbacks.onSelectEntity({ type: 'furniture', id: furn.id });
+      return;
     }
     this.callbacks.onSelectEntity(null);
+  }
+
+  private onPointerDown = (ev: PointerEvent): void => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0 && ev.button !== 1 && ev.button !== 2) return;
+
+    this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+
+    if (this.activePointers.size === 1) {
+      this.primaryPointerId = ev.pointerId;
+      this.pointerDownX = ev.clientX;
+      this.pointerDownY = ev.clientY;
+      this.lastSingleX = ev.clientX;
+      this.lastSingleY = ev.clientY;
+      // Right or middle mouse drag never triggers a tap on release
+      this.pointerDragged = ev.pointerType === 'mouse' && ev.button !== 0;
+    } else if (this.activePointers.size === 2) {
+      this.pointerDragged = true;
+      const pts = Array.from(this.activePointers.values());
+      this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      this.lastPinchMidX = (pts[0].x + pts[1].x) * 0.5;
+      this.lastPinchMidY = (pts[0].y + pts[1].y) * 0.5;
+    }
   };
 
-  private onPointerUp = (): void => {
-    this.isRightDragging = false;
+  private onPointerMove = (ev: PointerEvent): void => {
+    if (!this.activePointers.has(ev.pointerId)) return;
+    this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+
+    if (this.activePointers.size >= 2) {
+      const pts = Array.from(this.activePointers.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const midX = (pts[0].x + pts[1].x) * 0.5;
+      const midY = (pts[0].y + pts[1].y) * 0.5;
+      if (this.lastPinchDist > 6 && dist > 6) {
+        this.camRig.zoomByPinchRatio(dist / this.lastPinchDist);
+      }
+      this.camRig.panByScreenDelta(midX - this.lastPinchMidX, midY - this.lastPinchMidY);
+      this.lastPinchDist = dist;
+      this.lastPinchMidX = midX;
+      this.lastPinchMidY = midY;
+      return;
+    }
+
+    if (this.activePointers.size === 1 && ev.pointerId === this.primaryPointerId) {
+      if (!this.pointerDragged) {
+        const travel = Math.hypot(ev.clientX - this.pointerDownX, ev.clientY - this.pointerDownY);
+        if (travel > 8) {
+          this.pointerDragged = true;
+        }
+      }
+      if (this.pointerDragged) {
+        this.camRig.panByScreenDelta(ev.clientX - this.lastSingleX, ev.clientY - this.lastSingleY);
+      }
+      this.lastSingleX = ev.clientX;
+      this.lastSingleY = ev.clientY;
+    }
+  };
+
+  private onPointerUp = (ev: PointerEvent): void => {
+    if (!this.activePointers.has(ev.pointerId)) return;
+    const shouldTap =
+      ev.type === 'pointerup' &&
+      !this.pointerDragged &&
+      ev.pointerId === this.primaryPointerId &&
+      this.activePointers.size === 1;
+
+    this.activePointers.delete(ev.pointerId);
+
+    if (this.activePointers.size === 1) {
+      const [remId, remPos] = Array.from(this.activePointers.entries())[0];
+      this.primaryPointerId = remId;
+      this.lastSingleX = remPos.x;
+      this.lastSingleY = remPos.y;
+      this.pointerDragged = true;
+    } else if (this.activePointers.size === 0) {
+      this.primaryPointerId = null;
+      this.pointerDragged = false;
+    }
+
+    if (shouldTap) {
+      this.handleTap(ev.clientX, ev.clientY);
+    }
   };
 
   private onContextMenu = (ev: MouseEvent): void => {
@@ -774,12 +917,15 @@ export class BistroEngine {
 
   private bindEvents(): void {
     const dom = this.renderer.domElement;
-    dom.addEventListener('pointermove', this.onPointerMove);
     dom.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
     dom.addEventListener('contextmenu', this.onContextMenu);
     dom.addEventListener('wheel', this.onWheel, { passive: false });
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onResize);
+    window.visualViewport?.addEventListener('resize', this.onResize);
   }
 
   // Expose helper for debugging / verifying tile coords cleanly
@@ -791,12 +937,15 @@ export class BistroEngine {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     const dom = this.renderer.domElement;
-    dom.removeEventListener('pointermove', this.onPointerMove);
     dom.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     dom.removeEventListener('contextmenu', this.onContextMenu);
     dom.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onResize);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
 
     this.clearGhost();
     for (const s of this.billboardSlots) {
@@ -811,6 +960,8 @@ export class BistroEngine {
     this.shadowTex.dispose();
     this.charAtlas.atlas.dispose();
     this.dishBank.atlas.dispose();
+    this.buildGrid.geometry.dispose();
+    (this.buildGrid.material as THREE.Material).dispose();
     this.hoverTileMesh.geometry.dispose();
     (this.hoverTileMesh.material as THREE.Material).dispose();
     this.selectRing.geometry.dispose();

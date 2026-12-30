@@ -21,6 +21,7 @@ export const BottomActionDock: React.FC = () => {
   const items: Array<{
     key: string;
     label: string;
+    shortLabel: string;
     hotkey: string;
     icon: React.ReactNode;
     active: boolean;
@@ -31,6 +32,7 @@ export const BottomActionDock: React.FC = () => {
     {
       key: 'menu',
       label: '菜單設定',
+      shortLabel: '菜單',
       hotkey: 'M',
       icon: <BookOpen size={18} />,
       active: activePanel === 'menu',
@@ -39,6 +41,7 @@ export const BottomActionDock: React.FC = () => {
     {
       key: 'inventory',
       label: '食材進貨',
+      shortLabel: '進貨',
       hotkey: 'I',
       icon: <PackageCheck size={18} />,
       active: activePanel === 'inventory',
@@ -49,6 +52,7 @@ export const BottomActionDock: React.FC = () => {
     {
       key: 'staff',
       label: '人事管理',
+      shortLabel: '人事',
       hotkey: 'H',
       icon: <Users size={18} />,
       active: activePanel === 'staff',
@@ -57,6 +61,7 @@ export const BottomActionDock: React.FC = () => {
     {
       key: 'build',
       label: '裝潢佈置',
+      shortLabel: '裝潢',
       hotkey: 'B',
       icon: <Sofa size={18} />,
       active: false,
@@ -65,6 +70,7 @@ export const BottomActionDock: React.FC = () => {
     {
       key: 'marketing',
       label: '宣傳企劃',
+      shortLabel: '宣傳',
       hotkey: 'P',
       icon: <Megaphone size={18} />,
       active: activePanel === 'marketing',
@@ -74,6 +80,7 @@ export const BottomActionDock: React.FC = () => {
     {
       key: 'finance',
       label: '經營報表',
+      shortLabel: '報表',
       hotkey: 'F',
       icon: <BarChart3 size={18} />,
       active: activePanel === 'finance',
@@ -82,6 +89,7 @@ export const BottomActionDock: React.FC = () => {
     {
       key: 'settings',
       label: '視覺與設定',
+      shortLabel: '設定',
       hotkey: 'G',
       icon: <Settings size={18} />,
       active: activePanel === 'settings',
@@ -102,7 +110,8 @@ export const BottomActionDock: React.FC = () => {
             <span className={`dock-badge ${item.critical ? 'critical' : ''}`}>{item.badge}</span>
           )}
           {item.icon}
-          <span className="dock-label">{item.label}</span>
+          <span className="dock-label dock-label-full">{item.label}</span>
+          <span className="dock-label dock-label-short">{item.shortLabel}</span>
         </button>
       ))}
     </nav>

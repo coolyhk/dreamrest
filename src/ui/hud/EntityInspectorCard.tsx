@@ -1,5 +1,6 @@
 import React from 'react';
 import { Move, Sparkles, X } from 'lucide-react';
+import { getCustomerPortrait } from '../../art/customerPortraits';
 import { SHOWCASE_ART } from '../../art/showcaseAssets';
 import { CUSTOMER_ARCHETYPES, FURNITURE_BY_TYPE } from '../../sim/catalogs';
 import { useGameStore } from '../../store/gameStore';
@@ -40,7 +41,7 @@ export const EntityInspectorCard: React.FC = () => {
   const setSel = useGameStore((st) => st.setSelectedEntity);
   const snapshot = useGameStore((st) => st.snapshot);
   const openPanel = useGameStore((st) => st.openPanel);
-  const toggleBuildMode = useGameStore((st) => st.toggleBuildMode);
+  const startMovingFurniture = useGameStore((st) => st.startMovingFurniture);
 
   if (!sel) return null;
 
@@ -54,9 +55,9 @@ export const EntityInspectorCard: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <img
-              src={party.isVip ? SHOWCASE_ART['critic-vip'] : SHOWCASE_ART['mentor-owner']}
+              src={getCustomerPortrait(party.archetypeId)}
               alt={arch.name}
-              style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #d4a64a' }}
+              style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #d4a64a' }}
             />
             <div>
               <div style={{ fontWeight: 700, fontSize: 13, color: party.isVip ? '#f5d378' : '#f5ece0' }}>
@@ -66,7 +67,7 @@ export const EntityInspectorCard: React.FC = () => {
               <div style={{ fontSize: 11, color: '#bba896' }}>{STATE_LABELS[party.state] ?? party.state}</div>
             </div>
           </div>
-          <button className="hud-icon-btn" style={{ width: 24, height: 24 }} onClick={() => setSel(null)}>
+          <button className="hud-icon-btn" style={{ width: 26, height: 26 }} onClick={() => setSel(null)}>
             <X size={13} />
           </button>
         </div>
@@ -109,7 +110,7 @@ export const EntityInspectorCard: React.FC = () => {
             <img
               src={SHOWCASE_ART[m.avatarId]}
               alt={m.name}
-              style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #d4a64a' }}
+              style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #d4a64a' }}
             />
             <div>
               <div style={{ fontWeight: 700, fontSize: 13, color: '#f5dda4' }}>
@@ -120,7 +121,7 @@ export const EntityInspectorCard: React.FC = () => {
               </div>
             </div>
           </div>
-          <button className="hud-icon-btn" style={{ width: 24, height: 24 }} onClick={() => setSel(null)}>
+          <button className="hud-icon-btn" style={{ width: 26, height: 26 }} onClick={() => setSel(null)}>
             <X size={13} />
           </button>
         </div>
@@ -159,7 +160,7 @@ export const EntityInspectorCard: React.FC = () => {
             {f.seats > 0 ? `${f.seats} 人座 · ${f.occupiedByPartyId ? '使用中' : f.isDirty ? '待清潔' : '空桌可用'}` : def?.description}
           </div>
         </div>
-        <button className="hud-icon-btn" style={{ width: 24, height: 24 }} onClick={() => setSel(null)}>
+        <button className="hud-icon-btn" style={{ width: 26, height: 26 }} onClick={() => setSel(null)}>
           <X size={13} />
         </button>
       </div>
@@ -168,8 +169,8 @@ export const EntityInspectorCard: React.FC = () => {
         <span>流行 +{f.trendiness}</span>
         <span>氣氛 +{f.atmosphere}</span>
       </div>
-      <button className="btn-walnut" style={{ width: '100%' }} onClick={() => toggleBuildMode(true)}>
-        <Move size={13} /> 進入裝潢模式調整
+      <button className="btn-brass" style={{ width: '100%' }} onClick={() => startMovingFurniture(f.id)}>
+        <Move size={13} /> 移動／旋轉此傢俬
       </button>
     </div>
   );

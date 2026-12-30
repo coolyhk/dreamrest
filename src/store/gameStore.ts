@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { audioEngine } from '../audio/AudioEngine';
 import type { AudioSettings } from '../audio/types';
 import { BistroSimulation } from '../sim/BistroSimulation';
+import { FURNITURE_BY_TYPE } from '../sim/catalogs';
+import { canPlaceFurniture, GRID_H, GRID_W } from '../sim/gridMath';
 import { listSaveMetas } from '../sim/saveStorage';
 import type {
   FurnitureType,
@@ -26,6 +28,31 @@ export type BuildCategory = 'tables' | 'kitchen' | 'service' | 'decor' | 'surfac
 // Singleton live simulation instance (kept completely outside React state for 60 FPS!)
 export const simInstance = new BistroSimulation('newyork', 'Paradise', 'standard', true);
 
+function findNearestOpenTile(
+  type: FurnitureType,
+  rotation: 0 | 1 | 2 | 3,
+  preferTx = 5,
+  preferTz = 5,
+  ignoreId?: string
+): { tx: number; tz: number } {
+  const def = FURNITURE_BY_TYPE[type];
+  if (!def) return { tx: preferTx, tz: preferTz };
+  let best = { tx: preferTx, tz: preferTz };
+  let bestDist = Infinity;
+  for (let tx = 0; tx < GRID_W; tx++) {
+    for (let tz = 0; tz < GRID_H; tz++) {
+      if (canPlaceFurniture(simInstance.furniture, type, def.width, def.depth, tx, tz, rotation, ignoreId).valid) {
+        const d = Math.abs(tx - preferTx) + Math.abs(tz - preferTz);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { tx, tz };
+        }
+      }
+    }
+  }
+  return best;
+}
+
 interface GameStore {
   snapshot: HudSnapshot;
   showTitleScreen: boolean;
@@ -35,8 +62,11 @@ interface GameStore {
   buildTool: 'place' | 'move' | 'delete';
   selectedBuildType: FurnitureType;
   buildRotation: 0 | 1 | 2 | 3;
+  movingFurnitureId: string | null;
+  buildPreviewTile: { tx: number; tz: number } | null;
   selectedEntity: SelectedEntityInfo | null;
   tickerState: TickerState;
+  isFullscreenUi: boolean;
   graphics: GraphicsSettings;
   audio: AudioSettings;
   saveMetas: Record<string, SaveSlotMeta | null>;
@@ -51,8 +81,14 @@ interface GameStore {
   setBuildTool: (tool: 'place' | 'move' | 'delete') => void;
   setSelectedBuildType: (t: FurnitureType) => void;
   rotateBuildItem: () => void;
+  setBuildPreviewTile: (tile: { tx: number; tz: number } | null) => void;
+  startMovingFurniture: (furnitureId: string) => void;
+  cancelMovingOrPreview: () => void;
+  confirmBuildPlacement: () => void;
+  sellSelectedMovingFurniture: () => void;
   setSelectedEntity: (sel: SelectedEntityInfo | null) => void;
   setTickerState: (st: TickerState) => void;
+  setFullscreenUi: (on: boolean) => void;
   updateGraphics: (patch: Partial<GraphicsSettings>) => void;
   updateAudio: (patch: Partial<AudioSettings>) => void;
   refreshSaves: () => void;
@@ -71,8 +107,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
   buildTool: 'place',
   selectedBuildType: 'table_2',
   buildRotation: 0,
+  movingFurnitureId: null,
+  buildPreviewTile: null,
   selectedEntity: null,
   tickerState: 'compact',
+  isFullscreenUi: false,
   graphics: {
     tiltShiftEnabled: true,
     tiltShiftStrength: 0.65,
@@ -102,7 +141,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const next = cur === panel ? null : panel;
     if (next) {
       audioEngine.playSfx('ui_panel', { variant: 'open' });
-      set({ activePanel: next, isBuildMode: false });
+      set({ activePanel: next, isBuildMode: false, movingFurnitureId: null, buildPreviewTile: null });
     } else {
       audioEngine.playSfx('ui_panel', { variant: 'close' });
       set({ activePanel: null });
@@ -112,27 +151,148 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleBuildMode: (force) => {
     const next = force !== undefined ? force : !get().isBuildMode;
     audioEngine.playSfx('ui_panel', { variant: next ? 'open' : 'close' });
-    set({ isBuildMode: next, activePanel: next ? null : get().activePanel, selectedEntity: null });
+    if (next) {
+      const curType = get().selectedBuildType;
+      const openTile = findNearestOpenTile(curType, 0, 5, 5);
+      set({
+        isBuildMode: true,
+        activePanel: null,
+        selectedEntity: null,
+        buildTool: 'place',
+        movingFurnitureId: null,
+        buildRotation: 0,
+        buildPreviewTile: openTile,
+      });
+    } else {
+      set({
+        isBuildMode: false,
+        movingFurnitureId: null,
+        buildPreviewTile: null,
+      });
+    }
   },
 
   setBuildCategory: (cat) => {
     audioEngine.playSfx('ui_click');
-    set({ buildCategory: cat });
+    if (cat === 'surfaces') {
+      set({ buildCategory: cat, movingFurnitureId: null, buildPreviewTile: null });
+    } else {
+      set({ buildCategory: cat });
+    }
   },
 
   setBuildTool: (tool) => {
     audioEngine.playSfx('ui_click');
-    set({ buildTool: tool });
+    if (tool === 'place') {
+      const t = get().selectedBuildType;
+      const open = findNearestOpenTile(t, get().buildRotation, 5, 5);
+      set({ buildTool: 'place', movingFurnitureId: null, buildPreviewTile: open });
+    } else if (tool === 'move') {
+      set({ buildTool: 'move', movingFurnitureId: null, buildPreviewTile: null });
+      get().showToast('請點擊場上想移動的傢俬');
+    } else {
+      set({ buildTool: 'delete', movingFurnitureId: null, buildPreviewTile: null });
+      get().showToast('請點擊場上想售出的傢俬');
+    }
   },
 
   setSelectedBuildType: (t) => {
     audioEngine.playSfx('ui_click');
-    set({ selectedBuildType: t, buildTool: 'place' });
+    const curPreview = get().buildPreviewTile;
+    const tile = findNearestOpenTile(t, 0, curPreview?.tx ?? 5, curPreview?.tz ?? 5);
+    set({
+      selectedBuildType: t,
+      buildTool: 'place',
+      movingFurnitureId: null,
+      buildRotation: 0,
+      buildPreviewTile: tile,
+    });
   },
 
   rotateBuildItem: () => {
     audioEngine.playSfx('build_rotate');
     set((s) => ({ buildRotation: ((s.buildRotation + 1) % 4) as 0 | 1 | 2 | 3 }));
+  },
+
+  setBuildPreviewTile: (tile) => {
+    set({ buildPreviewTile: tile });
+  },
+
+  startMovingFurniture: (furnitureId) => {
+    const item = simInstance.furniture.find((f) => f.id === furnitureId);
+    if (!item) return;
+    audioEngine.playSfx('ui_click');
+    set({
+      isBuildMode: true,
+      activePanel: null,
+      selectedEntity: null,
+      buildTool: 'move',
+      movingFurnitureId: item.id,
+      selectedBuildType: item.type,
+      buildRotation: item.rotation,
+      buildPreviewTile: { tx: item.tileX, tz: item.tileZ },
+    });
+    const def = FURNITURE_BY_TYPE[item.type];
+    get().showToast(`已選取「${def?.name ?? item.type}」，點擊地板新位置後按確認！`);
+  },
+
+  cancelMovingOrPreview: () => {
+    audioEngine.playSfx('ui_click');
+    if (get().buildTool === 'move') {
+      set({ movingFurnitureId: null, buildPreviewTile: null });
+    } else {
+      set({ buildPreviewTile: null });
+    }
+  },
+
+  confirmBuildPlacement: () => {
+    const st = get();
+    const tile = st.buildPreviewTile;
+    if (!tile) return;
+
+    if (st.buildTool === 'move' && st.movingFurnitureId) {
+      const res = simInstance.moveFurniture(st.movingFurnitureId, tile.tx, tile.tz, st.buildRotation);
+      if (res.ok) {
+        audioEngine.playSfx('build_place');
+        set({ movingFurnitureId: null, buildPreviewTile: null });
+        st.syncSnapshot();
+        st.showToast('已移動傢俬位置！');
+      } else {
+        audioEngine.playSfx('build_invalid');
+        st.showToast(res.reason ?? '無法移動到此位置');
+      }
+      return;
+    }
+
+    if (st.buildTool === 'place') {
+      const res = simInstance.placeFurniture(st.selectedBuildType, tile.tx, tile.tz, st.buildRotation);
+      if (res.ok) {
+        audioEngine.playSfx('build_place');
+        // Shift preview neatly to next open spot for effortless multi-placing!
+        const nextTile = findNearestOpenTile(st.selectedBuildType, st.buildRotation, tile.tx, tile.tz);
+        set({ buildPreviewTile: nextTile });
+        st.syncSnapshot();
+        st.showToast('已放置傢俬！');
+      } else {
+        audioEngine.playSfx('build_invalid');
+        st.showToast(res.reason ?? '無法放置在此位置');
+      }
+    }
+  },
+
+  sellSelectedMovingFurniture: () => {
+    const st = get();
+    if (!st.movingFurnitureId) return;
+    const res = simInstance.sellFurniture(st.movingFurnitureId);
+    if (res.ok) {
+      audioEngine.playSfx('build_remove');
+      set({ movingFurnitureId: null, buildPreviewTile: null });
+      st.syncSnapshot();
+      st.showToast(`已售出傢俬，回收 $${(res.refund ?? 0).toLocaleString()} 圓`);
+    } else {
+      audioEngine.playSfx('build_invalid');
+      st.showToast(res.reason ?? '無法售出此物件');
+    }
   },
 
   setSelectedEntity: (sel) => {
@@ -143,6 +303,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setTickerState: (st) => {
     audioEngine.playSfx('ui_click');
     set({ tickerState: st });
+  },
+
+  setFullscreenUi: (on) => {
+    set({ isFullscreenUi: on });
   },
 
   updateGraphics: (patch) => {

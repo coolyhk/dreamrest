@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const QUARTER_ANGLES = [
-  Math.PI * 0.25,  // 45 deg: classic Bistro-2 view (street bottom-left, kitchen bottom-right)
+  Math.PI * 0.25,  // 45 deg: classic Bistro-2 view
   Math.PI * 0.75,  // 135 deg
   Math.PI * 1.25,  // 225 deg
   Math.PI * 1.75,  // 315 deg
@@ -15,6 +15,7 @@ export class DioramaCamera {
   private desiredTarget = new THREE.Vector3(-0.3, 0.2, 0.8);
   distance = 24.5;
   private desiredDistance = 24.5;
+  private defaultDistance = 24.5;
   quarterTurn: 0 | 1 | 2 | 3 = 0;
   private azimuth = QUARTER_ANGLES[0];
   private targetAzimuth = QUARTER_ANGLES[0];
@@ -26,14 +27,35 @@ export class DioramaCamera {
   private onQuarterChange?: (turn: 0 | 1 | 2 | 3) => void;
 
   constructor(aspect: number, onQuarterChange?: (turn: 0 | 1 | 2 | 3) => void) {
-    this.camera = new THREE.PerspectiveCamera(28, aspect, 2.0, 140.0);
+    this.camera = new THREE.PerspectiveCamera(28, Math.max(0.3, aspect), 2.0, 160.0);
     this.onQuarterChange = onQuarterChange;
+    this.defaultDistance = this.computeIdealDistance(aspect);
+    this.distance = this.defaultDistance;
+    this.desiredDistance = this.defaultDistance;
     this.applyTransform();
   }
 
+  private computeIdealDistance(aspect: number): number {
+    // On tall portrait mobile screens (e.g. iPhone ~0.46 aspect), pull camera back so the whole bistro fits nicely!
+    if (aspect < 0.75) {
+      return THREE.MathUtils.clamp(22.5 / Math.max(0.45, aspect) * 0.78, 28.0, 42.0);
+    }
+    if (aspect < 1.1) {
+      return 29.0;
+    }
+    return 24.5;
+  }
+
   resize(width: number, height: number): void {
-    this.camera.aspect = Math.max(0.1, width / Math.max(1, height));
+    const aspect = Math.max(0.3, width / Math.max(1, height));
+    const prevWasPortrait = this.camera.aspect < 0.85;
+    const nowPortrait = aspect < 0.85;
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    this.defaultDistance = this.computeIdealDistance(aspect);
+    if (prevWasPortrait !== nowPortrait) {
+      this.desiredDistance = this.defaultDistance;
+    }
   }
 
   setQuarterTurn(turn: 0 | 1 | 2 | 3): void {
@@ -48,11 +70,17 @@ export class DioramaCamera {
   }
 
   zoom(deltaWheel: number): void {
-    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance + deltaWheel * 0.015, 13.5, 36.0);
+    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance + deltaWheel * 0.016, 11.5, 48.0);
+  }
+
+  zoomByPinchRatio(scaleDelta: number): void {
+    // scaleDelta > 1 means fingers spreading apart (zoom IN -> decrease distance)
+    if (scaleDelta <= 0.01) return;
+    this.desiredDistance = THREE.MathUtils.clamp(this.desiredDistance / scaleDelta, 11.5, 48.0);
   }
 
   panByScreenDelta(dxPx: number, dyPx: number): void {
-    const scale = this.distance * 0.0014;
+    const scale = this.distance * 0.0017;
     this.desiredTarget.addScaledVector(this.rightXZ, -dxPx * scale);
     this.desiredTarget.addScaledVector(this.forwardXZ, dyPx * scale);
     this.clampTarget();
@@ -65,7 +93,7 @@ export class DioramaCamera {
 
   resetView(): void {
     this.desiredTarget.set(-0.3, 0.2, 0.8);
-    this.desiredDistance = 24.5;
+    this.desiredDistance = this.defaultDistance;
     this.setQuarterTurn(0);
   }
 
@@ -79,8 +107,8 @@ export class DioramaCamera {
   }
 
   private clampTarget(): void {
-    this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -7.0, 7.0);
-    this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -5.8, 6.8);
+    this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -8.5, 8.5);
+    this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -6.5, 8.5);
   }
 
   update(dt: number, allowKeyboardPan = true): void {
@@ -101,8 +129,7 @@ export class DioramaCamera {
       this.clampTarget();
     }
 
-    const alpha = 1 - Math.exp(-9.0 * dt);
-    // Shortest angular delta
+    const alpha = 1 - Math.exp(-9.5 * dt);
     let dAz = this.targetAzimuth - this.azimuth;
     while (dAz > Math.PI) dAz -= Math.PI * 2;
     while (dAz < -Math.PI) dAz += Math.PI * 2;
@@ -123,7 +150,6 @@ export class DioramaCamera {
     this.camera.position.set(this.target.x + ox, this.target.y + oy, this.target.z + oz);
     this.camera.lookAt(this.target);
 
-    // Horizontal basis vectors for camera-relative panning & sprite direction flipping
     this.forwardXZ.set(-Math.sin(this.azimuth), 0, -Math.cos(this.azimuth)).normalize();
     this.rightXZ.set(Math.cos(this.azimuth), 0, -Math.sin(this.azimuth)).normalize();
   }

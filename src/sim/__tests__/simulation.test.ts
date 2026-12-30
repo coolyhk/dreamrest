@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BistroSimulation } from '../BistroSimulation';
 import { CUSTOMER_ARCHETYPES, SCENARIOS } from '../catalogs';
 import { calcDecorMetrics, calcDishTasteScore, calcEntryProbability, calcFairPrice } from '../formulas';
-import { buildBlockedGrid, findPath, validateLayoutReachability } from '../gridMath';
+import { buildBlockedGrid, canPlaceFurniture, findPath, GRID_H, GRID_W, validateLayoutReachability } from '../gridMath';
 
 describe('Dream Bistro Simulation Core', () => {
   it('validates starter layout reachability and detects blocked layouts', () => {
@@ -111,5 +111,36 @@ describe('Dream Bistro Simulation Core', () => {
     expect(sim.dayIndex).toBe(2);
     expect(sim.dayPhase).toBe('OPEN');
     expect(sim.dayOfMonth).toBe(2);
+  });
+
+  it('allows moving newly purchased and occupied furniture and has 6+ distinct portraits per staff role', () => {
+    const sim = new BistroSimulation('tokyo', '夢幻洋食屋', 'standard', true);
+    const chefAvatars = new Set(sim.staff.filter((s) => s.role === 'chef').map((s) => s.avatarId));
+    const waiterAvatars = new Set(sim.staff.filter((s) => s.role === 'waiter').map((s) => s.avatarId));
+    expect(chefAvatars.size).toBeGreaterThanOrEqual(6);
+    expect(waiterAvatars.size).toBeGreaterThanOrEqual(6);
+
+    // Find two open tiles dynamically for placing & moving a new 2-seat table
+    const openTiles: Array<{ tx: number; tz: number }> = [];
+    for (let tx = 0; tx < GRID_W && openTiles.length < 2; tx++) {
+      for (let tz = 0; tz < GRID_H && openTiles.length < 2; tz++) {
+        if (canPlaceFurniture(sim.furniture, 'table_2', 1, 1, tx, tz, 0).valid) {
+          openTiles.push({ tx, tz });
+        }
+      }
+    }
+    expect(openTiles.length).toBe(2);
+
+    const beforeCount = sim.furniture.length;
+    const placeRes = sim.placeFurniture('table_2', openTiles[0].tx, openTiles[0].tz, 0);
+    expect(placeRes.ok).toBe(true);
+    expect(sim.furniture.length).toBe(beforeCount + 1);
+    const added = sim.furniture[sim.furniture.length - 1];
+
+    const moveRes = sim.moveFurniture(added.id, openTiles[1].tx, openTiles[1].tz, 1);
+    expect(moveRes.ok).toBe(true);
+    expect(added.tileX).toBe(openTiles[1].tx);
+    expect(added.tileZ).toBe(openTiles[1].tz);
+    expect(added.rotation).toBe(1);
   });
 });

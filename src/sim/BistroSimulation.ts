@@ -2134,12 +2134,31 @@ export class BistroSimulation {
   moveFurniture(id: string, tileX: number, tileZ: number, rotation: 0 | 1 | 2 | 3): { ok: boolean; reason?: string } {
     const item = this.furniture.find((f) => f.id === id);
     if (!item) return { ok: false, reason: '找不到該物件' };
-    if (item.occupiedByPartyId) return { ok: false, reason: '客人使用中，無法移動' };
     const check = canPlaceFurniture(this.furniture, item.type, item.width, item.depth, tileX, tileZ, rotation, id);
     if (!check.valid) return { ok: false, reason: check.reason };
     item.tileX = tileX;
     item.tileZ = tileZ;
     item.rotation = rotation;
+    // If guests are seated at this table, relocate them cleanly to the table's new seats!
+    if (item.occupiedByPartyId) {
+      const party = this.customers.find((p) => p.id === item.occupiedByPartyId);
+      if (party) {
+        const seats = getSeatWorldPositions(item);
+        const center = getFurnitureWorldCenter(item);
+        if (party.state === 'SEATED_DECIDING' || party.state === 'WAIT_FOR_WAITER_ORDER' || party.state === 'ORDERED_WAIT_FOOD' || party.state === 'EATING' || party.state === 'POST_MEAL_CHAT') {
+          party.x = center.x;
+          party.z = center.z;
+          party.members.forEach((m, idx) => {
+            const s = seats[idx % seats.length];
+            if (s) {
+              m.x = s.x;
+              m.z = s.z;
+              m.facing = { x: s.faceX, z: s.faceZ };
+            }
+          });
+        }
+      }
+    }
     this.recheckPathWarning();
     this.pendingEvents.push({ type: 'build_change' });
     return { ok: true };

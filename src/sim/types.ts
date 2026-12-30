@@ -1,3 +1,5 @@
+import type { ShowcaseArtKey } from '../art/showcaseAssets';
+
 export type ScenarioId = 'tokyo' | 'newyork' | 'paris' | 'hongkong';
 export type GameMode = 'standard' | 'sandbox';
 export type SimSpeed = 0 | 1 | 2 | 4;
@@ -113,7 +115,7 @@ export interface StaffCatalogEntry {
   id: string;
   name: string;
   role: StaffRole;
-  avatarId: 'chef-head' | 'waiter-star' | 'mentor-owner';
+  avatarId: ShowcaseArtKey;
   spriteVariant: string;
   bio: string;
   unlockStar: number;

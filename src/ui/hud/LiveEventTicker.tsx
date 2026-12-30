@@ -43,8 +43,8 @@ export const LiveEventTicker: React.FC<LiveEventTickerProps> = ({ onFocusTarget 
   }
 
   return (
-    <div className="ticker-row">
-      <div>
+    <div className={`ticker-row${isBuildMode ? ' in-build' : ''}`}>
+      <div className="ticker-left-slot">
         {latest && (
           <div className={`bistro-hud-panel ticker-bar ${latest.severity}`}>
             <span className="ticker-time">{latest.timestamp}</span>

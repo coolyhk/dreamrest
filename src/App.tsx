@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Minimize2 } from 'lucide-react';
 import { audioEngine } from './audio/AudioEngine';
 import { BistroEngine, type ProjectedBubbleData, type WorldPopupEvent } from './engine/BistroEngine';
 import { simInstance, useGameStore } from './store/gameStore';
@@ -24,11 +25,22 @@ const REACTION_SYMBOL: Record<string, string> = {
   sweat: '💦',
 };
 
+type WebkitDoc = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+type WebkitEl = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
 export const App: React.FC = () => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const bubbleLayerRef = useRef<HTMLDivElement | null>(null);
   const popupLayerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BistroEngine | null>(null);
+
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const nativeFsEnteredAtRef = useRef<number>(0);
 
   const showTitleScreen = useGameStore((st) => st.showTitleScreen);
   const activePanel = useGameStore((st) => st.activePanel);
@@ -36,9 +48,81 @@ export const App: React.FC = () => {
   const buildTool = useGameStore((st) => st.buildTool);
   const selectedBuildType = useGameStore((st) => st.selectedBuildType);
   const buildRotation = useGameStore((st) => st.buildRotation);
+  const movingFurnitureId = useGameStore((st) => st.movingFurnitureId);
+  const buildPreviewTile = useGameStore((st) => st.buildPreviewTile);
   const selectedEntity = useGameStore((st) => st.selectedEntity);
+  const isFullscreenUi = useGameStore((st) => st.isFullscreenUi);
+  const setFullscreenUi = useGameStore((st) => st.setFullscreenUi);
   const graphics = useGameStore((st) => st.graphics);
   const toast = useGameStore((st) => st.toast);
+
+  // Sync native browser Fullscreen exit (e.g. pressing browser Esc after entering OS fullscreen)
+  useEffect(() => {
+    const onFsChange = () => {
+      const wdoc = document as WebkitDoc;
+      const active = Boolean(document.fullscreenElement || wdoc.webkitFullscreenElement);
+      setIsNativeFullscreen(active);
+      if (active) {
+        nativeFsEnteredAtRef.current = Date.now();
+      } else if (
+        nativeFsEnteredAtRef.current > 0 &&
+        Date.now() - nativeFsEnteredAtRef.current > 600 &&
+        useGameStore.getState().isFullscreenUi
+      ) {
+        nativeFsEnteredAtRef.current = 0;
+        setFullscreenUi(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange as EventListener);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange as EventListener);
+    };
+  }, [setFullscreenUi]);
+
+  const toggleFullscreen = useCallback(() => {
+    audioEngine.playSfx('ui_click');
+    const wdoc = document as WebkitDoc;
+    const docEl = document.documentElement as WebkitEl;
+    const nativeActive = Boolean(document.fullscreenElement || wdoc.webkitFullscreenElement);
+    const currentlyFullscreen = isFullscreenUi || nativeActive;
+
+    if (currentlyFullscreen) {
+      setFullscreenUi(false);
+      if (nativeActive) {
+        try {
+          const p = document.exitFullscreen ? document.exitFullscreen() : wdoc.webkitExitFullscreen?.();
+          if (p && typeof (p as Promise<void>).catch === 'function') {
+            (p as Promise<void>).catch(() => {});
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    // Enter clean Fullscreen mode immediately (works 100% on iPhone Safari, Android, Desktop, & webviews)
+    setFullscreenUi(true);
+
+    // Also request OS-level browser Fullscreen best-effort without blocking UI
+    const canRequest =
+      document.fullscreenEnabled !== false &&
+      (typeof docEl.requestFullscreen === 'function' || typeof docEl.webkitRequestFullscreen === 'function');
+    if (canRequest) {
+      try {
+        const p = docEl.requestFullscreen ? docEl.requestFullscreen() : docEl.webkitRequestFullscreen?.();
+        if (p && typeof (p as Promise<void>).catch === 'function') {
+          (p as Promise<void>).catch(() => {});
+        }
+      } catch {
+        // ignore unsupported browser
+      }
+    } else {
+      useGameStore.getState().showToast('已進入全螢幕模式（iPhone 可點分享→加入主畫面享無網址列滿版）');
+    }
+  }, [isFullscreenUi, setFullscreenUi]);
 
   // Mount Three.js HD-2D Engine cleanly (React 19 StrictMode safe!)
   useEffect(() => {
@@ -104,36 +188,28 @@ export const App: React.FC = () => {
       onSelectEntity: (sel) => {
         useGameStore.getState().setSelectedEntity(sel);
       },
-      onBuildAction: (action, tx, tz, furnId) => {
+      onBuildPreviewTile: (tx, tz, isDoubleTapSameTile) => {
         const st = useGameStore.getState();
-        if (action === 'place') {
-          const res = simInstance.placeFurniture(st.selectedBuildType, tx, tz, st.buildRotation);
-          if (res.ok) {
-            audioEngine.playSfx('build_place');
-            st.syncSnapshot();
-          } else {
-            audioEngine.playSfx('build_invalid');
-            if (res.reason) st.showToast(res.reason);
-          }
-        } else if (action === 'move' && furnId) {
-          const res = simInstance.moveFurniture(furnId, tx, tz, st.buildRotation);
-          if (res.ok) {
-            audioEngine.playSfx('build_place');
-            st.syncSnapshot();
-          } else {
-            audioEngine.playSfx('build_invalid');
-            if (res.reason) st.showToast(res.reason);
-          }
-        } else if (action === 'sell' && furnId) {
-          const res = simInstance.sellFurniture(furnId);
-          if (res.ok) {
-            audioEngine.playSfx('build_remove');
-            st.showToast(`已售出物件，回收 $${(res.refund ?? 0).toLocaleString()} 圓`);
-            st.syncSnapshot();
-          } else {
-            audioEngine.playSfx('build_invalid');
-            if (res.reason) st.showToast(res.reason);
-          }
+        if (isDoubleTapSameTile) {
+          st.confirmBuildPlacement();
+        } else {
+          audioEngine.playSfx('ui_click');
+          st.setBuildPreviewTile({ tx, tz });
+        }
+      },
+      onPickFurnitureForMove: (furnId) => {
+        useGameStore.getState().startMovingFurniture(furnId);
+      },
+      onBuildSell: (furnId) => {
+        const st = useGameStore.getState();
+        const res = simInstance.sellFurniture(furnId);
+        if (res.ok) {
+          audioEngine.playSfx('build_remove');
+          st.showToast(`已售出傢俬，回收 $${(res.refund ?? 0).toLocaleString()} 圓`);
+          st.syncSnapshot();
+        } else {
+          audioEngine.playSfx('build_invalid');
+          if (res.reason) st.showToast(res.reason);
         }
       },
       onQuarterChange: (turn) => {
@@ -254,8 +330,15 @@ export const App: React.FC = () => {
   }, [graphics]);
 
   useEffect(() => {
-    engineRef.current?.setBuildState(isBuildMode, buildTool, selectedBuildType, buildRotation);
-  }, [isBuildMode, buildTool, selectedBuildType, buildRotation]);
+    engineRef.current?.setBuildState(
+      isBuildMode,
+      buildTool,
+      selectedBuildType,
+      buildRotation,
+      movingFurnitureId,
+      buildPreviewTile
+    );
+  }, [isBuildMode, buildTool, selectedBuildType, buildRotation, movingFurnitureId, buildPreviewTile]);
 
   useEffect(() => {
     engineRef.current?.setSelectedEntity(selectedEntity);
@@ -317,11 +400,19 @@ export const App: React.FC = () => {
         case 'KeyR':
           if (st.isBuildMode) st.rotateBuildItem();
           break;
+        case 'Enter':
+          if (st.isBuildMode && st.buildPreviewTile) {
+            e.preventDefault();
+            st.confirmBuildPlacement();
+          }
+          break;
         case 'KeyV':
           st.updateAudio({ masterMuted: !st.audio.masterMuted });
           break;
         case 'Escape':
-          if (st.isBuildMode) st.toggleBuildMode(false);
+          if (st.isFullscreenUi) st.setFullscreenUi(false);
+          else if (st.isBuildMode && (st.movingFurnitureId || st.buildPreviewTile)) st.cancelMovingOrPreview();
+          else if (st.isBuildMode) st.toggleBuildMode(false);
           else if (st.activePanel) st.openPanel(null);
           else if (st.selectedEntity) st.setSelectedEntity(null);
           break;
@@ -341,9 +432,10 @@ export const App: React.FC = () => {
   const rotateCam = (d: 1 | -1) => engineRef.current?.rotateCamera(d);
   const resetCam = () => engineRef.current?.resetCamera();
   const focusTarget = (x: number, z: number) => engineRef.current?.focusOn(x, z);
+  const isFullscreenActive = isNativeFullscreen || isFullscreenUi;
 
   return (
-    <div className="game-root">
+    <div className={`game-root${isFullscreenUi ? ' immersive-fs' : ''}`}>
       {/* Layer 0: Live Three.js HD-2D Bistro Diorama */}
       <div ref={mountRef} className="viewport-layer" />
 
@@ -354,14 +446,34 @@ export const App: React.FC = () => {
       {/* Layer 2: Unobstructed Traditional Chinese Bistro HUD */}
       {!showTitleScreen && (
         <div className="hud-layer">
-          <div className="hud-top-wrap">
-            <TopStatusBar onRotateCamera={rotateCam} onResetCamera={resetCam} />
-            <LiveEventTicker onFocusTarget={focusTarget} />
-          </div>
+          {!isFullscreenUi ? (
+            <div className="hud-top-wrap">
+              <TopStatusBar
+                onRotateCamera={rotateCam}
+                onResetCamera={resetCam}
+                isFullscreen={isFullscreenActive}
+                onToggleFullscreen={toggleFullscreen}
+              />
+              <LiveEventTicker onFocusTarget={focusTarget} />
+            </div>
+          ) : (
+            <div className="hud-immersive-exit-wrap">
+              <button
+                className="bistro-hud-panel hud-immersive-exit-btn"
+                onClick={toggleFullscreen}
+                title="退出全螢幕沉浸模式"
+              >
+                <Minimize2 size={15} />
+                <span>退出全螢幕</span>
+              </button>
+            </div>
+          )}
 
-          <div className="hud-bottom-wrap">
-            {isBuildMode ? <BuildModeOverlay /> : <BottomActionDock />}
-          </div>
+          {!isFullscreenUi && (
+            <div className="hud-bottom-wrap">
+              {isBuildMode ? <BuildModeOverlay /> : <BottomActionDock />}
+            </div>
+          )}
         </div>
       )}
 

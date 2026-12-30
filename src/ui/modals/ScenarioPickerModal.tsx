@@ -98,10 +98,10 @@ export const ScenarioPickerModal: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingTop: 6, borderTop: '1px solid rgba(200,155,84,0.28)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-              <span style={{ color: '#bba896' }}>店名</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(200,155,84,0.28)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, flex: '1 1 240px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, minWidth: 0, flex: '1 1 180px', maxWidth: '100%' }}>
+              <span style={{ color: '#bba896', flexShrink: 0 }}>店名</span>
               <input
                 type="text"
                 className="input-brass"
@@ -111,7 +111,7 @@ export const ScenarioPickerModal: React.FC = () => {
                 placeholder="輸入餐廳名稱"
               />
             </label>
-            <div style={{ display: 'flex', gap: 5 }}>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
               <button className={`btn-walnut ${mode === 'standard' ? 'active' : ''}`} onClick={() => setMode('standard')}>
                 標準經營
               </button>
