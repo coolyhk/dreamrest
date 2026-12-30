@@ -1,6 +1,7 @@
 import type { ShowcaseArtKey } from '../art/showcaseAssets';
 
-export type ScenarioId = 'tokyo' | 'newyork' | 'paris' | 'hongkong';
+export type ScenarioId = 'tokyo' | 'newyork' | 'paris' | 'hongkong' | 'kyoto_jp';
+export type NationalityCode = 'US' | 'UK' | 'JP' | 'CN' | 'HK';
 export type GameMode = 'standard' | 'sandbox';
 export type SimSpeed = 0 | 1 | 2 | 4;
 export type DayPhase = 'PRE_OPEN' | 'OPEN' | 'CLOSING_DRAIN' | 'DAILY_SETTLEMENT';
@@ -10,6 +11,7 @@ export type DishCategory =
   | 'SOUP_SALAD'
   | 'PASTA_RICE'
   | 'GRILL_FRIED'
+  | 'JAPANESE'
   | 'DESSERT'
   | 'DRINK'
   | 'ALCOHOL'
@@ -37,6 +39,7 @@ export interface ScenarioConfig {
   trafficBar: number;
   spendBar: number;
   rentBar: number;
+  cuisineTheme?: 'western' | 'japanese';
 }
 
 export interface DishCatalogEntry {
@@ -56,6 +59,11 @@ export interface DishCatalogEntry {
   defaultSpice: 1 | 2 | 3 | 4 | 5;
   starterEnabled: boolean;
   starterStock: number;
+  cuisine?: 'western' | 'japanese' | 'fusion';
+  isResearchDish?: boolean;
+  researchCostCp?: number;
+  requiredChefSpecialty?: DishCategory;
+  researchHint?: string;
 }
 
 export interface DishState extends DishCatalogEntry {
@@ -69,6 +77,8 @@ export interface DishState extends DishCatalogEntry {
   oiliness: 1 | 2 | 3 | 4 | 5;
   spice: 1 | 2 | 3 | 4 | 5;
   configuredCookTime: number;
+  dishLevel: number; // 1..5 upgraded via Kairosoft Culinary Points
+  researched: boolean; // true for standard dishes & unlocked Chef-invented recipes
   masteryXp: number;
   soldToday: number;
   revenueToday: number;
@@ -78,6 +88,109 @@ export interface DishState extends DishCatalogEntry {
 }
 
 export type StaffRole = 'chef' | 'waiter';
+export type StaffRarity = 'common' | 'rare' | 'legendary';
+export type EquipmentSlot = 'tool' | 'attire';
+export type ItemRarity = 'R' | 'SR' | 'SSR';
+
+export interface EquipmentDef {
+  id: string;
+  name: string;
+  slot: EquipmentSlot;
+  rarity: ItemRarity;
+  roleHint: 'chef' | 'waiter' | 'any';
+  icon: string;
+  description: string;
+  statBonus: Partial<StaffStats>;
+}
+
+export interface OwnedEquipment {
+  uid: string;
+  defId: string;
+  equippedByStaffId: string | null;
+}
+
+export interface ConsumableDef {
+  id: string;
+  name: string;
+  rarity: ItemRarity;
+  icon: string;
+  description: string;
+  target: 'staff' | 'all_staff';
+  statDelta?: Partial<StaffStats>;
+  staminaRestore?: number;
+  moraleRestore?: number;
+}
+
+export interface RestaurantTraitDef {
+  id: string;
+  name: string;
+  rarity: ItemRarity;
+  icon: string;
+  description: string;
+  trafficMult?: number;
+  tipBonus?: number;
+  speedBonus?: number;
+  costReduction?: number;
+  patienceSave?: number;
+  tasteBonus?: number;
+}
+
+export type MysteryOrgId = 'michelin' | 'black_pearl' | 'gault_millau' | 'tabelog' | 'openrice';
+
+export interface MysteryOrgDef {
+  id: MysteryOrgId;
+  name: string;
+  badge: string;
+  inspectorTitle: string;
+  arrivalMessage: string;
+  minEvalForPass: number;
+  cashReward: number;
+  fameReward: number;
+  cpReward: number;
+  apReward: number;
+  fpReward: number;
+  ticketReward: number;
+}
+
+export interface ActiveMysteryCritic {
+  partyId: string;
+  orgId: MysteryOrgId;
+  orgName: string;
+  badge: string;
+  inspectorTitle: string;
+  x: number;
+  z: number;
+  state: CustomerState;
+}
+
+export interface KairoPoints {
+  culinary: number; // 廚研點 (dish upgrade & chef invention)
+  appeal: number;   // 外觀點 (limited interior/facade appeal themes)
+  craft: number;    // 傢俬點 (limited exclusive furniture blueprints)
+}
+
+export interface AppealThemeDef {
+  id: string;
+  name: string;
+  icon: string;
+  costAp: number;
+  description: string;
+  popularityBonus: number;
+  luxuryBonus: number;
+  atmosphereBonus: number;
+  applyFloor?: FloorStyle;
+  applyWall?: WallStyle;
+  applyCloth?: TableclothStyle;
+}
+
+export interface BlindBoxReward {
+  rarity: ItemRarity;
+  kind: 'equipment' | 'consumable' | 'trait' | 'points';
+  title: string;
+  subtitle: string;
+  icon: string;
+  itemId?: string;
+}
 
 export interface WaiterDuties {
   host: boolean;
@@ -116,6 +229,9 @@ export interface StaffCatalogEntry {
   name: string;
   role: StaffRole;
   avatarId: ShowcaseArtKey;
+  portraitId?: string;
+  nationality?: NationalityCode;
+  rarity?: StaffRarity;
   spriteVariant: string;
   bio: string;
   unlockStar: number;
@@ -136,6 +252,8 @@ export interface StaffMember extends StaffCatalogEntry {
   level: number;
   duties: WaiterDuties;
   badgeColor: string;
+  equippedToolUid: string | null;
+  equippedAttireUid: string | null;
   state: StaffActionState;
   x: number;
   z: number;
@@ -258,6 +376,9 @@ export interface CustomerParty {
   dreamDishOrdered: boolean;
   visitedRestroom: boolean;
   isVip: boolean;
+  mysteryOrgId: MysteryOrgId | null;
+  nationality: NationalityCode;
+  portraitId: string;
   streetDir: 1 | -1;
 }
 
@@ -297,6 +418,11 @@ export type FurnitureType =
   | 'table_4'
   | 'table_6'
   | 'table_luxury'
+  | 'table_marble_2'
+  | 'table_booth_4'
+  | 'table_tatami_4'
+  | 'table_royal_6'
+  | 'table_teppan_4'
   | 'register'
   | 'kitchen_stove'
   | 'kitchen_oven'
@@ -325,11 +451,19 @@ export type FurnitureType =
   | 'dessert_vending'
   | 'ac_tower'
   | 'aquarium_display'
+  | 'decor_sakura_tree'
+  | 'decor_koi_pond'
+  | 'decor_grand_piano'
+  | 'decor_fountain'
+  | 'decor_golden_cat'
+  | 'decor_wine_cellar'
+  | 'decor_sushi_bar'
+  | 'decor_imperial_chandelier'
   | 'cctv'
   | 'sprinkler';
 
-export type FloorStyle = 'terrazzo' | 'checker' | 'parquet';
-export type WallStyle = 'brick_walnut' | 'paris_cream' | 'timber_warm';
+export type FloorStyle = 'terrazzo' | 'checker' | 'parquet' | 'tatami_hinoki';
+export type WallStyle = 'brick_walnut' | 'paris_cream' | 'timber_warm' | 'kyoto_shoji';
 export type TableclothStyle = 'peach' | 'ivory' | 'burgundy';
 
 export interface FurnitureCatalogEntry {
@@ -351,6 +485,7 @@ export interface FurnitureCatalogEntry {
   popularityBonus?: number;
   unlockStar: number;
   essential?: boolean;
+  craftPointCost?: number; // Kairosoft Craft Points to unlock limited blueprint!
 }
 
 export interface PlacedFurniture {
@@ -629,6 +764,15 @@ export interface HudSnapshot {
   pathWarningText: string | null;
   activeMarketPriceIndex: number;
   activeEventBanner: string | null;
+  activeMysteryCritic: ActiveMysteryCritic | null;
+  mysteryCriticsPassed: number;
+  kairoPoints: KairoPoints;
+  blindBoxTickets: number;
+  ownedEquipment: OwnedEquipment[];
+  ownedConsumables: Record<string, number>;
+  activeTraitIds: string[];
+  unlockedAppealThemes: string[];
+  unlockedBlueprints: FurnitureType[];
   furniture: PlacedFurniture[];
   customers: CustomerParty[];
   kitchenOrders: KitchenOrder[];
@@ -672,6 +816,14 @@ export interface SerializedGameState {
   floorDirt: number;
   restroomDirt: number;
   unlockedPlots?: PlotId[];
+  kairoPoints?: KairoPoints;
+  blindBoxTickets?: number;
+  ownedEquipment?: OwnedEquipment[];
+  ownedConsumables?: Record<string, number>;
+  activeTraitIds?: string[];
+  unlockedAppealThemes?: string[];
+  unlockedBlueprints?: FurnitureType[];
+  mysteryCriticsPassed?: number;
   surfaces: SurfaceTheme;
   operations: OperationsConfig;
   dishes: DishState[];

@@ -29,6 +29,21 @@ const DISH_IDS = [
   'white_wine',
   'red_wine',
   'dream_wagyu',
+  'jp_nigiri_sushi',
+  'jp_sashimi_moriawase',
+  'jp_ebi_tempura',
+  'jp_wagyu_teppanyaki',
+  'jp_unagi_don',
+  'jp_ramen_tonkotsu',
+  'jp_matcha_parfait',
+  'jp_junmai_sake',
+  'jp_omakase_dream',
+  'res_truffle_filet',
+  'res_lobster_uni_pasta',
+  'res_duck_confit',
+  'res_aburi_wagyu_sushi',
+  'res_king_crab_teppan',
+  'res_gold_souffle',
   'dirty_plate',
 ];
 
@@ -236,6 +251,135 @@ function drawDishIcon(ctx: CanvasRenderingContext2D, id: string, ox: number, oy:
       ctx.fillStyle = '#F5D882'; // gold leaf!
       ctx.fillRect(ox + 6, oy + 4, 4, 2);
       ctx.fillRect(ox + 10, oy + 2, 2, 2); // sparkle
+      break;
+    case 'jp_nigiri_sushi':
+    case 'res_aburi_wagyu_sushi':
+      // Wooden geta sushi board + twin nigiri!
+      ctx.fillStyle = '#C99860';
+      ctx.fillRect(ox + 2, oy + 9, 12, 4);
+      ctx.fillStyle = '#FFFDF7';
+      ctx.fillRect(ox + 3, oy + 6, 4, 3);
+      ctx.fillRect(ox + 9, oy + 6, 4, 3);
+      ctx.fillStyle = id === 'res_aburi_wagyu_sushi' ? '#8C3224' : '#F26B4E';
+      ctx.fillRect(ox + 3, oy + 5, 4, 2);
+      ctx.fillStyle = id === 'res_aburi_wagyu_sushi' ? '#F5D378' : '#E83A3A';
+      ctx.fillRect(ox + 9, oy + 5, 4, 2);
+      ctx.fillStyle = '#2B5932';
+      ctx.fillRect(ox + 7, oy + 8, 2, 1);
+      break;
+    case 'jp_sashimi_moriawase':
+      ctx.fillStyle = '#2C2420';
+      ctx.fillRect(ox + 2, oy + 7, 12, 6);
+      ctx.fillStyle = '#4B9C47';
+      ctx.fillRect(ox + 3, oy + 8, 10, 4);
+      ctx.fillStyle = '#F57A5B';
+      ctx.fillRect(ox + 3, oy + 6, 4, 3);
+      ctx.fillStyle = '#D93B48';
+      ctx.fillRect(ox + 8, oy + 6, 4, 3);
+      ctx.fillStyle = '#FFF5E6';
+      ctx.fillRect(ox + 6, oy + 5, 3, 2);
+      break;
+    case 'jp_ebi_tempura':
+      drawPlate(ctx, ox, oy, '#384654');
+      ctx.fillStyle = '#F0B848';
+      ctx.fillRect(ox + 3, oy + 5, 9, 4);
+      ctx.fillStyle = '#F7DA7E';
+      ctx.fillRect(ox + 4, oy + 4, 7, 3);
+      ctx.fillStyle = '#E0483E'; // shrimp tails
+      ctx.fillRect(ox + 11, oy + 5, 2, 2);
+      ctx.fillRect(ox + 10, oy + 8, 2, 2);
+      break;
+    case 'jp_wagyu_teppanyaki':
+    case 'res_king_crab_teppan':
+      // Cast iron sizzling teppan skillet
+      ctx.fillStyle = '#2B2B30';
+      ctx.fillRect(ox + 2, oy + 7, 12, 6);
+      ctx.fillStyle = id === 'res_king_crab_teppan' ? '#E8543E' : '#7A2A22';
+      ctx.fillRect(ox + 3, oy + 5, 8, 5);
+      ctx.fillStyle = id === 'res_king_crab_teppan' ? '#FFF0D4' : '#B84A42';
+      ctx.fillRect(ox + 4, oy + 6, 6, 2);
+      ctx.fillStyle = '#F5C442';
+      ctx.fillRect(ox + 11, oy + 6, 2, 3);
+      break;
+    case 'jp_unagi_don':
+      ctx.fillStyle = '#2B1614';
+      ctx.fillRect(ox + 2, oy + 6, 12, 7);
+      ctx.fillStyle = '#A62B24';
+      ctx.fillRect(ox + 3, oy + 7, 10, 5);
+      ctx.fillStyle = '#8F461E';
+      ctx.fillRect(ox + 4, oy + 5, 8, 4);
+      ctx.fillStyle = '#D99338';
+      ctx.fillRect(ox + 5, oy + 6, 6, 1);
+      break;
+    case 'jp_ramen_tonkotsu':
+      ctx.fillStyle = '#242022';
+      ctx.fillRect(ox + 2, oy + 6, 12, 7);
+      ctx.fillStyle = '#F2DFB6';
+      ctx.fillRect(ox + 3, oy + 6, 10, 4);
+      ctx.fillStyle = '#B86A42';
+      ctx.fillRect(ox + 4, oy + 5, 4, 3);
+      ctx.fillStyle = '#FFF8E8';
+      ctx.fillRect(ox + 9, oy + 5, 3, 3);
+      ctx.fillStyle = '#F29F38';
+      ctx.fillRect(ox + 10, oy + 6, 1, 1);
+      break;
+    case 'jp_matcha_parfait':
+      ctx.fillStyle = '#D9EEF5';
+      ctx.fillRect(ox + 5, oy + 7, 6, 7);
+      ctx.fillStyle = '#4E8C44';
+      ctx.fillRect(ox + 4, oy + 4, 8, 4);
+      ctx.fillStyle = '#82C46C';
+      ctx.fillRect(ox + 5, oy + 3, 6, 2);
+      ctx.fillStyle = '#FFF9F0';
+      ctx.fillRect(ox + 6, oy + 2, 3, 2);
+      break;
+    case 'jp_junmai_sake':
+      ctx.fillStyle = '#E8EEF2';
+      ctx.fillRect(ox + 5, oy + 3, 4, 10);
+      ctx.fillStyle = '#38649C';
+      ctx.fillRect(ox + 5, oy + 8, 4, 3);
+      ctx.fillStyle = '#F5F0E4';
+      ctx.fillRect(ox + 10, oy + 9, 3, 4);
+      break;
+    case 'jp_omakase_dream':
+      ctx.fillStyle = '#211412';
+      ctx.fillRect(ox + 2, oy + 6, 12, 7);
+      ctx.fillStyle = '#F5D378';
+      ctx.fillRect(ox + 2, oy + 6, 12, 1);
+      ctx.fillStyle = '#F26B4E';
+      ctx.fillRect(ox + 3, oy + 7, 4, 3);
+      ctx.fillStyle = '#FFF5D6';
+      ctx.fillRect(ox + 8, oy + 7, 5, 3);
+      ctx.fillStyle = '#D93B48';
+      ctx.fillRect(ox + 9, oy + 5, 3, 2);
+      break;
+    case 'res_truffle_filet':
+    case 'res_duck_confit':
+      drawPlate(ctx, ox, oy, '#F5D882');
+      ctx.fillStyle = id === 'res_truffle_filet' ? '#59201B' : '#A65424';
+      ctx.fillRect(ox + 4, oy + 5, 8, 5);
+      ctx.fillStyle = '#241B19';
+      ctx.fillRect(ox + 6, oy + 4, 4, 2);
+      ctx.fillStyle = '#E89B38';
+      ctx.fillRect(ox + 10, oy + 7, 2, 2);
+      break;
+    case 'res_lobster_uni_pasta':
+      drawPlate(ctx, ox, oy, '#F5D882');
+      ctx.fillStyle = '#F5CF6B';
+      ctx.fillRect(ox + 3, oy + 6, 10, 4);
+      ctx.fillStyle = '#E84A38';
+      ctx.fillRect(ox + 4, oy + 4, 6, 3);
+      ctx.fillStyle = '#F5A623';
+      ctx.fillRect(ox + 9, oy + 5, 3, 2);
+      break;
+    case 'res_gold_souffle':
+      drawPlate(ctx, ox, oy, '#F5D882');
+      ctx.fillStyle = '#E8B858';
+      ctx.fillRect(ox + 4, oy + 4, 8, 6);
+      ctx.fillStyle = '#FFF0B8';
+      ctx.fillRect(ox + 5, oy + 3, 6, 2);
+      ctx.fillStyle = '#F5D378';
+      ctx.fillRect(ox + 7, oy + 2, 2, 2);
       break;
     default: // dirty_plate
       ctx.fillStyle = '#CFC5B8';

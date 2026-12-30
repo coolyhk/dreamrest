@@ -41,17 +41,24 @@ const STAGE_BADGES: Record<ScenarioId, { label: string; tip: string; accent: str
     tip: '中環午市節奏極快！強烈建議配備備料冷台、洗碗機及員工咖啡機。',
     accent: '#f08a6c',
   },
+  kyoto_jp: {
+    label: '🍣 全新和食關卡',
+    tip: '主打壽司、刺身、天婦羅、和牛鐵板燒！開局即配備榻榻米、鐵板燒餐桌與夜櫻盆景，容易吸引《食べログ百名店》神秘食客！',
+    accent: '#ff8da1',
+  },
 };
 
 const FLOOR_LABELS: Record<string, string> = {
   terrazzo: '復古磨石子',
   checker: '黑白棋盤石',
   parquet: '法式人字木',
+  tatami_hinoki: '京都檜木榻榻米',
 };
 const WALL_LABELS: Record<string, string> = {
   brick_walnut: '紅磚胡桃木',
   paris_cream: '巴黎奶油線板',
   timber_warm: '暖木洋食牆',
+  kyoto_shoji: '京都障子木格',
 };
 const CLOTH_LABELS: Record<string, string> = {
   peach: '經典蜜桃布',
@@ -176,7 +183,7 @@ export const ScenarioPickerModal: React.FC = () => {
                   <Play size={18} fill="#1c120b" />
                   <div>
                     <div className="home-btn-title">選擇舞台・開始開店</div>
-                    <div className="home-btn-sub">東京・紐約・巴黎・香港 四大經典商圈</div>
+                    <div className="home-btn-sub">東京・紐約・巴黎・香港・銀座和風料亭 五大商圈</div>
                   </div>
                 </div>
                 <ChevronRight size={18} />
@@ -195,10 +202,10 @@ export const ScenarioPickerModal: React.FC = () => {
             </div>
 
             <div className="home-feature-strip">
-              <span>🎨 名畫人氣藝廊</span>
-              <span>🏗️ 雙點式擴建</span>
-              <span>🍳 深度廚房系統</span>
-              <span>✨ 寫實 PBR 光影</span>
+              <span>🍣 銀座和風料亭</span>
+              <span>🎁 盲盒與員工裝備</span>
+              <span>🌟 米芝蓮神秘食客</span>
+              <span>🍳 菜式研發工坊</span>
             </div>
           </div>
         </div>

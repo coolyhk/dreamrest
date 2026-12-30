@@ -271,6 +271,7 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
                 ['terrazzo', '經典水磨石'],
                 ['checker', '歐風棋盤磚'],
                 ['parquet', '溫潤胡桃木'],
+                ['tatami_hinoki', '京都檜木榻榻米'],
               ] as Array<[FloorStyle, string]>).map(([k, lbl]) => (
                 <button key={k} className={`btn-walnut ${surfaces.floorStyle === k ? 'active' : ''}`} onClick={() => applyFloor(k)}>
                   {lbl}
@@ -283,6 +284,7 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
                 ['brick_walnut', '百老匯紅磚'],
                 ['paris_cream', '巴黎奶油紋'],
                 ['timber_warm', '東京洋食木樑'],
+                ['kyoto_shoji', '京都障子木格'],
               ] as Array<[WallStyle, string]>).map(([k, lbl]) => (
                 <button key={k} className={`btn-walnut ${surfaces.wallStyle === k ? 'active' : ''}`} onClick={() => applyWall(k)}>
                   {lbl}
@@ -305,17 +307,43 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
         ) : (
           <div className="build-items-strip folio-scroll">
             {items.map((item) => {
-              const locked = starRating < item.unlockStar;
+              const starLocked = starRating < item.unlockStar;
+              const blueprintLocked =
+                Boolean(item.craftPointCost) &&
+                gameMode !== 'sandbox' &&
+                !simInstance.unlockedBlueprints.includes(item.type);
+              const locked = starLocked || blueprintLocked;
               return (
                 <button
                   key={item.type}
-                  className={`build-card ${selectedType === item.type && tool === 'place' ? 'selected' : ''}`}
-                  disabled={locked}
-                  style={{ opacity: locked ? 0.5 : 1 }}
-                  onClick={() => setSelectedType(item.type)}
+                  className={`build-card ${selectedType === item.type && tool === 'place' && !locked ? 'selected' : ''}`}
+                  style={{ opacity: locked ? 0.62 : 1 }}
+                  onClick={() => {
+                    if (starLocked) {
+                      showToast(`需要餐廳達 ${item.unlockStar}★ 才可解鎖「${item.name}」！`);
+                      return;
+                    }
+                    if (blueprintLocked) {
+                      const res = simInstance.unlockFurnitureBlueprint(item.type);
+                      if (res.ok) {
+                        audioEngine.playSfx('star_upgrade');
+                        syncSnapshot();
+                        setSelectedType(item.type);
+                        showToast(`🏛 已消耗 ${item.craftPointCost} 傢俬點解鎖「${item.name}」！`);
+                      } else {
+                        audioEngine.playSfx('build_invalid');
+                        showToast(res.reason ?? '請前往「🎁 工坊」解鎖限定藍圖');
+                      }
+                      return;
+                    }
+                    setSelectedType(item.type);
+                  }}
                   title={item.description}
                 >
-                  <span className="build-card-name">{item.name}</span>
+                  <span className="build-card-name">
+                    {blueprintLocked && '🔒 '}
+                    {item.name}
+                  </span>
                   <span className="build-card-meta">
                     {item.width}×{item.depth} ·{' '}
                     {item.functionTag ??
@@ -325,8 +353,12 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
                           ? `+${item.burnerSlots}爐`
                           : `氣+${item.atmosphere}`)}
                   </span>
-                  <span className="build-card-price">
-                    {locked ? `需 ${item.unlockStar}★` : `$${item.cost.toLocaleString()}`}
+                  <span className="build-card-price" style={blueprintLocked ? { color: '#f5d378' } : undefined}>
+                    {starLocked
+                      ? `需 ${item.unlockStar}★`
+                      : blueprintLocked
+                        ? `🏛 ${item.craftPointCost}點解鎖`
+                        : `$${item.cost.toLocaleString()}`}
                   </span>
                 </button>
               );

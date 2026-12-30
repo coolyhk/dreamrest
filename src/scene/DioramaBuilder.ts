@@ -4,6 +4,7 @@ import {
   createBistroMarqueeSign,
   createFloorChecker,
   createFloorParquet,
+  createFloorTatamiHinoki,
   createFloorTerrazzo,
   createFramedPainting,
   createKitchenSubwayTile,
@@ -150,24 +151,28 @@ export class DioramaBuilder {
     const tTerr = createFloorTerrazzo(7, 6);
     const tCheck = createFloorChecker(7, 6);
     const tParq = createFloorParquet(7, 6);
+    const tTatami = createFloorTatamiHinoki(7, 6);
     this.floorCache = {
       terrazzo: this.regMat(new THREE.MeshStandardMaterial({ ...tTerr, bumpScale: 0.04, roughness: 0.85, metalness: 0.05 })),
       checker: this.regMat(new THREE.MeshStandardMaterial({ ...tCheck, bumpScale: 0.04, roughness: 0.72, metalness: 0.08 })),
       parquet: this.regMat(new THREE.MeshStandardMaterial({ ...tParq, bumpScale: 0.04, roughness: 0.82, metalness: 0.05 })),
+      tatami_hinoki: this.regMat(new THREE.MeshStandardMaterial({ ...tTatami, bumpScale: 0.045, roughness: 0.84, metalness: 0.02 })),
     };
     this.floorMat = this.floorCache.terrazzo;
 
     const wBrick = createWallTexture('brick_walnut', 4);
     const wParis = createWallTexture('paris_cream', 4);
     const wTimber = createWallTexture('timber_warm', 4);
+    const wShoji = createWallTexture('kyoto_shoji', 4);
     this.wallCache = {
       brick_walnut: this.regMat(new THREE.MeshStandardMaterial({ ...wBrick, bumpScale: 0.06, roughness: 0.9 })),
       paris_cream: this.regMat(new THREE.MeshStandardMaterial({ ...wParis, bumpScale: 0.04, roughness: 0.88 })),
       timber_warm: this.regMat(new THREE.MeshStandardMaterial({ ...wTimber, bumpScale: 0.05, roughness: 0.88 })),
+      kyoto_shoji: this.regMat(new THREE.MeshStandardMaterial({ ...wShoji, bumpScale: 0.05, roughness: 0.82 })),
     };
     this.currentWallStyle = 'brick_walnut';
 
-    for (const s of [tTerr, tCheck, tParq, wBrick, wParis, wTimber]) {
+    for (const s of [tTerr, tCheck, tParq, tTatami, wBrick, wParis, wTimber, wShoji]) {
       this.disposables.push(s.map, s.roughnessMap, s.bumpMap);
     }
 

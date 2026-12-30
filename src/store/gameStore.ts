@@ -13,6 +13,7 @@ import {
 } from '../sim/gridMath';
 import { listSaveMetas } from '../sim/saveStorage';
 import type {
+  BlindBoxReward,
   ControlSettings,
   FurnitureType,
   GraphicsPreset,
@@ -30,6 +31,7 @@ export type ActivePanel =
   | 'staff'
   | 'marketing'
   | 'finance'
+  | 'workshop'
   | 'settings';
 
 export type TickerState = 'compact' | 'expanded' | 'minimized';
@@ -194,6 +196,7 @@ interface GameStore {
   saveMetas: Record<string, SaveSlotMeta | null>;
   dishDataUrls: Record<string, string>;
   toast: string | null;
+  latestBlindBoxReward: BlindBoxReward | null;
 
   syncSnapshot: (initialized?: boolean) => void;
   setShowTitleScreen: (show: boolean) => void;
@@ -221,6 +224,7 @@ interface GameStore {
   refreshSaves: () => void;
   setDishDataUrls: (urls: Record<string, string>) => void;
   showToast: (msg: string) => void;
+  setLatestBlindBoxReward: (reward: BlindBoxReward | null) => void;
 }
 
 let toastTimer: number | null = null;
@@ -246,6 +250,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveMetas: listSaveMetas(),
   dishDataUrls: {},
   toast: null,
+  latestBlindBoxReward: null,
 
   syncSnapshot: (initialized) => {
     const isInit = initialized !== undefined ? initialized : !get().showTitleScreen;
@@ -518,5 +523,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ toast: msg });
     if (toastTimer !== null) clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => set({ toast: null }), 2600);
+  },
+
+  setLatestBlindBoxReward: (reward) => {
+    set({ latestBlindBoxReward: reward });
   },
 }));

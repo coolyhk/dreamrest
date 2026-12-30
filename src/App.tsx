@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Minimize2 } from 'lucide-react';
+import { Crosshair, Minimize2 } from 'lucide-react';
 import { audioEngine } from './audio/AudioEngine';
 import { BistroEngine, type ProjectedBubbleData, type WorldPopupEvent } from './engine/BistroEngine';
 import { GRID_H, GRID_W, PLOT_BY_ID } from './sim/gridMath';
@@ -18,6 +18,7 @@ import { MarketingPanel } from './ui/panels/MarketingPanel';
 import { MenuPanel } from './ui/panels/MenuPanel';
 import { SettingsDrawer } from './ui/panels/SettingsDrawer';
 import { StaffPanel } from './ui/panels/StaffPanel';
+import { WorkshopPanel } from './ui/panels/WorkshopPanel';
 
 const REACTION_SYMBOL: Record<string, string> = {
   heart: '❤️',
@@ -59,6 +60,8 @@ export const App: React.FC = () => {
   const graphics = useGameStore((st) => st.graphics);
   const controls = useGameStore((st) => st.controls);
   const toast = useGameStore((st) => st.toast);
+  const activeMysteryCritic = useGameStore((st) => st.snapshot.activeMysteryCritic);
+  const setSelectedEntity = useGameStore((st) => st.setSelectedEntity);
 
   // Sync native browser Fullscreen exit (e.g. pressing browser Esc after entering OS fullscreen)
   useEffect(() => {
@@ -421,6 +424,9 @@ export const App: React.FC = () => {
         case 'KeyB':
           st.toggleBuildMode();
           break;
+        case 'KeyW':
+          st.openPanel('workshop');
+          break;
         case 'KeyP':
           st.openPanel('marketing');
           break;
@@ -493,6 +499,22 @@ export const App: React.FC = () => {
                 onToggleFullscreen={toggleFullscreen}
               />
               <LiveEventTicker onFocusTarget={focusTarget} />
+              {activeMysteryCritic && (
+                <div className="mystery-critic-banner" role="status">
+                  <span className="mystery-critic-badge">⚠️ 神秘食客現身：{activeMysteryCritic.badge}</span>
+                  <span className="mystery-critic-sub">{activeMysteryCritic.orgName} 匿名評鑑進行中！</span>
+                  <button
+                    className="btn-brass mystery-critic-focus-btn"
+                    onClick={() => {
+                      audioEngine.playSfx('ui_click');
+                      focusTarget(activeMysteryCritic.x, activeMysteryCritic.z);
+                      setSelectedEntity({ type: 'customer', id: activeMysteryCritic.partyId });
+                    }}
+                  >
+                    <Crosshair size={12} /> 定位評審
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="hud-immersive-exit-wrap">
@@ -522,6 +544,7 @@ export const App: React.FC = () => {
       {!showTitleScreen && activePanel === 'menu' && <MenuPanel />}
       {!showTitleScreen && activePanel === 'inventory' && <InventoryPanel />}
       {!showTitleScreen && activePanel === 'staff' && <StaffPanel />}
+      {!showTitleScreen && activePanel === 'workshop' && <WorkshopPanel />}
       {!showTitleScreen && activePanel === 'marketing' && <MarketingPanel />}
       {!showTitleScreen && activePanel === 'finance' && <FinancePanel />}
 

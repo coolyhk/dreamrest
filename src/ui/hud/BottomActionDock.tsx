@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BarChart3,
   BookOpen,
+  Gift,
   Megaphone,
   PackageCheck,
   Settings,
@@ -17,6 +18,7 @@ export const BottomActionDock: React.FC = () => {
   const lowStockCount = useGameStore((st) => st.snapshot.lowStockCount);
   const soldOutCount = useGameStore((st) => st.snapshot.soldOutCount);
   const activeCampaignCount = useGameStore((st) => st.snapshot.activeCampaigns.length);
+  const blindBoxTickets = useGameStore((st) => st.snapshot.blindBoxTickets);
 
   const items: Array<{
     key: string;
@@ -31,7 +33,7 @@ export const BottomActionDock: React.FC = () => {
   }> = [
     {
       key: 'menu',
-      label: '菜單設定',
+      label: '菜單研發',
       shortLabel: '菜單',
       hotkey: 'M',
       icon: <BookOpen size={18} />,
@@ -51,7 +53,7 @@ export const BottomActionDock: React.FC = () => {
     },
     {
       key: 'staff',
-      label: '人事管理',
+      label: '人事裝備',
       shortLabel: '人事',
       hotkey: 'H',
       icon: <Users size={18} />,
@@ -66,6 +68,16 @@ export const BottomActionDock: React.FC = () => {
       icon: <Sofa size={18} />,
       active: false,
       onClick: () => toggleBuildMode(true),
+    },
+    {
+      key: 'workshop',
+      label: '盲盒工坊',
+      shortLabel: '工坊',
+      hotkey: 'W',
+      icon: <Gift size={18} />,
+      active: activePanel === 'workshop',
+      onClick: () => openPanel('workshop'),
+      badge: blindBoxTickets > 0 ? blindBoxTickets : undefined,
     },
     {
       key: 'marketing',

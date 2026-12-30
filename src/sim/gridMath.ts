@@ -215,11 +215,11 @@ export function getFurnitureWorldCenter(
 }
 
 export function isWallMountedType(type: FurnitureType): boolean {
-  return type === 'cctv' || type === 'sprinkler' || type === 'chandelier';
+  return type === 'cctv' || type === 'sprinkler' || type === 'chandelier' || type === 'decor_imperial_chandelier';
 }
 
 export function isPassThroughType(type: FurnitureType): boolean {
-  return type === 'cctv' || type === 'sprinkler' || type === 'chandelier';
+  return type === 'cctv' || type === 'sprinkler' || type === 'chandelier' || type === 'decor_imperial_chandelier';
 }
 
 export interface BlockedGrid {
@@ -300,7 +300,7 @@ export function getSeatWorldPositions(
   const c = getFurnitureWorldCenter(item);
   const { w, d } = getRotatedFootprint(item.width, item.depth, item.rotation);
   const seats: Array<{ x: number; z: number; faceX: number; faceZ: number }> = [];
-  if (item.type === 'table_2' || item.type === 'table_luxury') {
+  if (item.type === 'table_2' || item.type === 'table_marble_2' || item.type === 'table_luxury') {
     if (w >= d) {
       seats.push({ x: c.x - 0.56, z: c.z, faceX: 1, faceZ: 0 });
       seats.push({ x: c.x + 0.56, z: c.z, faceX: -1, faceZ: 0 });
@@ -312,12 +312,17 @@ export function getSeatWorldPositions(
       seats.push({ x: c.x, z: c.z - 0.68, faceX: 0, faceZ: 1 });
       seats.push({ x: c.x, z: c.z + 0.68, faceX: 0, faceZ: -1 });
     }
-  } else if (item.type === 'table_4') {
+  } else if (
+    item.type === 'table_4' ||
+    item.type === 'table_booth_4' ||
+    item.type === 'table_tatami_4' ||
+    item.type === 'table_teppan_4'
+  ) {
     seats.push({ x: c.x - 0.45, z: c.z - 0.62, faceX: 0, faceZ: 1 });
     seats.push({ x: c.x + 0.45, z: c.z - 0.62, faceX: 0, faceZ: 1 });
     seats.push({ x: c.x - 0.45, z: c.z + 0.62, faceX: 0, faceZ: -1 });
     seats.push({ x: c.x + 0.45, z: c.z + 0.62, faceX: 0, faceZ: -1 });
-  } else if (item.type === 'table_6') {
+  } else if (item.type === 'table_6' || item.type === 'table_royal_6') {
     if (w >= d) {
       seats.push({ x: c.x - 0.9, z: c.z - 0.62, faceX: 0, faceZ: 1 });
       seats.push({ x: c.x, z: c.z - 0.62, faceX: 0, faceZ: 1 });

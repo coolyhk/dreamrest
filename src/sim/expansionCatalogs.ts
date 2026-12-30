@@ -1,0 +1,548 @@
+import type {
+  AppealThemeDef,
+  ConsumableDef,
+  DishCategory,
+  EquipmentDef,
+  MysteryOrgDef,
+  MysteryOrgId,
+  NationalityCode,
+  RestaurantTraitDef,
+  StaffMember,
+  StaffRarity,
+} from './types';
+import type { ShowcaseArtKey } from '../art/showcaseAssets';
+
+export const NATIONALITY_META: Record<NationalityCode, { label: string; flag: string }> = {
+  US: { label: '美國', flag: '🇺🇸' },
+  UK: { label: '英國', flag: '🇬🇧' },
+  JP: { label: '日本', flag: '🇯🇵' },
+  CN: { label: '中國', flag: '🇨🇳' },
+  HK: { label: '香港', flag: '🇭🇰' },
+};
+
+export const ALL_NATIONALITIES: ReadonlyArray<NationalityCode> = ['US', 'UK', 'JP', 'CN', 'HK'];
+
+// --- 1. Staff Equipment Catalog ---
+export const EQUIPMENT_CATALOG: EquipmentDef[] = [
+  {
+    id: 'eq_damascus_knife',
+    name: '大馬士革主廚刀',
+    slot: 'tool',
+    rarity: 'SR',
+    roleHint: 'chef',
+    icon: '🔪',
+    description: '手工鍛造波紋鋼主廚刀：廚藝 +14、穩定 +8。',
+    statBonus: { technique: 14, stability: 8 },
+  },
+  {
+    id: 'eq_yanagiba_blade',
+    name: '堺打柳刃刺身刀',
+    slot: 'tool',
+    rarity: 'SSR',
+    roleHint: 'chef',
+    icon: '⚔️',
+    description: '日本職人工坊名刀：廚藝 +20、創意 +12、熱情 +8！',
+    statBonus: { technique: 20, flair: 12, passion: 8 },
+  },
+  {
+    id: 'eq_truffle_shaver',
+    name: '黃金松露刨刀',
+    slot: 'tool',
+    rarity: 'SSR',
+    roleHint: 'chef',
+    icon: '✨',
+    description: '頂級法餐必備：廚藝 +16、創意 +18、魅力 +6！',
+    statBonus: { technique: 16, flair: 18, charm: 6 },
+  },
+  {
+    id: 'eq_silver_tray',
+    name: '法式純銀托盤',
+    slot: 'tool',
+    rarity: 'SR',
+    roleHint: 'waiter',
+    icon: '🍽️',
+    description: '輕巧防滑純銀托盤：機動 +14、魅力 +12。',
+    statBonus: { mobility: 14, charm: 12 },
+  },
+  {
+    id: 'eq_kyoto_teapot',
+    name: '京都漆器金箔茶壺',
+    slot: 'tool',
+    rarity: 'SR',
+    roleHint: 'waiter',
+    icon: '🫖',
+    description: '優雅茶道禮儀加持：魅力 +16、觀察 +10。',
+    statBonus: { charm: 16, observation: 10 },
+  },
+  {
+    id: 'eq_brass_stopwatch',
+    name: '瑞士黃銅懷錶',
+    slot: 'tool',
+    rarity: 'R',
+    roleHint: 'any',
+    icon: '⏱️',
+    description: '精準掌握出餐節奏：機動 +10、穩定 +10。',
+    statBonus: { mobility: 10, stability: 10 },
+  },
+  {
+    id: 'eq_golden_toque',
+    name: '三星黃金主廚高帽',
+    slot: 'attire',
+    rarity: 'SSR',
+    roleHint: 'chef',
+    icon: '👨‍🍳',
+    description: '傳奇主廚榮譽象徵：廚藝 +15、熱情 +15、穩定 +12！',
+    statBonus: { technique: 15, passion: 15, stability: 12 },
+  },
+  {
+    id: 'eq_italian_loafers',
+    name: '意式氣墊防滑皮鞋',
+    slot: 'attire',
+    rarity: 'SR',
+    roleHint: 'any',
+    icon: '👞',
+    description: '滿場飛奔不累腳：機動 +16、耐力 +14。',
+    statBonus: { mobility: 16, endurance: 14 },
+  },
+  {
+    id: 'eq_michelin_apron',
+    name: '名廚刺繡亞麻圍裙',
+    slot: 'attire',
+    rarity: 'R',
+    roleHint: 'any',
+    icon: '🎽',
+    description: '俐落體面工作服：魅力 +10、學習 +12、耐力 +8。',
+    statBonus: { charm: 10, learning: 12, endurance: 8 },
+  },
+  {
+    id: 'eq_silk_bowtie',
+    name: '皇室酒紅絲綢領結',
+    slot: 'attire',
+    rarity: 'SR',
+    roleHint: 'waiter',
+    icon: '🎀',
+    description: '貴賓最愛極致儀態：魅力 +18、觀察 +10！',
+    statBonus: { charm: 18, observation: 10 },
+  },
+];
+
+export const EQUIPMENT_BY_ID: Record<string, EquipmentDef> = Object.fromEntries(
+  EQUIPMENT_CATALOG.map((e) => [e.id, e])
+);
+
+// --- 2. Blind Box Consumables (Staff Stat Books & Elixirs) ---
+export const CONSUMABLE_CATALOG: ConsumableDef[] = [
+  {
+    id: 'book_culinary',
+    name: '特級廚藝秘笈',
+    rarity: 'SR',
+    icon: '📕',
+    description: '指定員工永久「廚藝 +7、創意 +5」！',
+    target: 'staff',
+    statDelta: { technique: 7, flair: 5 },
+  },
+  {
+    id: 'book_service',
+    name: '五星禮賓教本',
+    rarity: 'SR',
+    icon: '📘',
+    description: '指定員工永久「魅力 +7、觀察 +6」！',
+    target: 'staff',
+    statDelta: { charm: 7, observation: 6 },
+  },
+  {
+    id: 'book_speed',
+    name: '凌波微步動線指南',
+    rarity: 'R',
+    icon: '📗',
+    description: '指定員工永久「機動 +7、耐力 +6」！',
+    target: 'staff',
+    statDelta: { mobility: 7, endurance: 6 },
+  },
+  {
+    id: 'elixir_team_energy',
+    name: '極品藍山提神特飲',
+    rarity: 'R',
+    icon: '⚡',
+    description: '全體在職員工瞬間恢復 100% 體力並士氣 +20！',
+    target: 'all_staff',
+    staminaRestore: 100,
+    moraleRestore: 20,
+  },
+  {
+    id: 'book_master_scroll',
+    name: '米芝蓮宗師手稿',
+    rarity: 'SSR',
+    icon: '📜',
+    description: '傳奇秘傳！指定員工全核心屬性（廚藝/機動/魅力/穩定）各永久 +6！',
+    target: 'staff',
+    statDelta: { technique: 6, mobility: 6, charm: 6, stability: 6, flair: 6 },
+  },
+];
+
+export const CONSUMABLE_BY_ID: Record<string, ConsumableDef> = Object.fromEntries(
+  CONSUMABLE_CATALOG.map((c) => [c.id, c])
+);
+
+// --- 3. Permanent Restaurant Traits (From Blind Boxes!) ---
+export const TRAIT_CATALOG: RestaurantTraitDef[] = [
+  {
+    id: 'trait_aroma_street',
+    name: '招牌香氣滿街飄',
+    rarity: 'SR',
+    icon: '🌬️',
+    description: '永久強化：街道客流量 +14%，吸引更多食客聞香而至！',
+    trafficMult: 0.14,
+  },
+  {
+    id: 'trait_michelin_aura',
+    name: '名店口碑小費效應',
+    rarity: 'SSR',
+    icon: '💎',
+    description: '永久強化：全店顧客小費收益 +18%，名流特別滿意！',
+    tipBonus: 0.18,
+  },
+  {
+    id: 'trait_golden_workflow',
+    name: '黃金動線排班術',
+    rarity: 'SR',
+    icon: '🏃',
+    description: '永久強化：全體服務生移速與效率 +12%！',
+    speedBonus: 0.12,
+  },
+  {
+    id: 'trait_direct_farm',
+    name: '產地直送採購約',
+    rarity: 'SR',
+    icon: '🥬',
+    description: '永久強化：所有食材進貨成本永久 -10%！',
+    costReduction: 0.1,
+  },
+  {
+    id: 'trait_jazz_acoustics',
+    name: '黑膠聲學療癒空間',
+    rarity: 'R',
+    icon: '🎷',
+    description: '永久強化：全場顧客候位及等餐耐心消耗 -12%！',
+    patienceSave: 0.12,
+  },
+  {
+    id: 'trait_wok_hei',
+    name: '職人火候秘傳',
+    rarity: 'SSR',
+    icon: '🔥',
+    description: '永久強化：全店每道現做料理美味評分永久 +6！',
+    tasteBonus: 6,
+  },
+];
+
+export const TRAIT_BY_ID: Record<string, RestaurantTraitDef> = Object.fromEntries(
+  TRAIT_CATALOG.map((t) => [t.id, t])
+);
+
+// --- 4. Mystery Food Critic Organizations ---
+export const MYSTERY_ORGANIZATIONS: Record<MysteryOrgId, MysteryOrgDef> = {
+  michelin: {
+    id: 'michelin',
+    name: '《米芝蓮指南》',
+    badge: '🌟 米芝蓮匿名評審',
+    inspectorTitle: '米芝蓮指南匿名評審員',
+    arrivalMessage: '⚠️ 神秘食客現身：《米芝蓮指南》匿名評審員正低調步入餐廳！請全力呈現最完美菜色與服務！',
+    minEvalForPass: 245,
+    cashReward: 24000,
+    fameReward: 10,
+    cpReward: 22,
+    apReward: 16,
+    fpReward: 16,
+    ticketReward: 1,
+  },
+  black_pearl: {
+    id: 'black_pearl',
+    name: '《黑珍珠餐廳指南》',
+    badge: '🖤 黑珍珠品鑑官',
+    inspectorTitle: '黑珍珠餐廳指南品鑑師',
+    arrivalMessage: '⚠️ 神秘食客現身：《黑珍珠餐廳指南》品鑑師蒞臨暗訪！重視菜品層次與佐餐酒水！',
+    minEvalForPass: 240,
+    cashReward: 20000,
+    fameReward: 9,
+    cpReward: 26,
+    apReward: 18,
+    fpReward: 14,
+    ticketReward: 1,
+  },
+  gault_millau: {
+    id: 'gault_millau',
+    name: '《Gault & Millau 廚師帽》',
+    badge: '🎩 廚師帽評鑑主編',
+    inspectorTitle: 'Gault & Millau 評鑑主編',
+    arrivalMessage: '⚠️ 神秘食客現身：《Gault & Millau 廚師帽》主編前來考察主廚功力與創意料理！',
+    minEvalForPass: 238,
+    cashReward: 18500,
+    fameReward: 8,
+    cpReward: 28,
+    apReward: 12,
+    fpReward: 15,
+    ticketReward: 1,
+  },
+  tabelog: {
+    id: 'tabelog',
+    name: '《食べログ百名店》',
+    badge: '🍣 食べログ特派員',
+    inspectorTitle: 'Tabelog 百名店特派食評家',
+    arrivalMessage: '⚠️ 神秘食客現身：《食べログ百名店》特派食評家現身！高度重視鮮度、和食工藝與 CP 值！',
+    minEvalForPass: 235,
+    cashReward: 17000,
+    fameReward: 9,
+    cpReward: 24,
+    apReward: 15,
+    fpReward: 18,
+    ticketReward: 1,
+  },
+  openrice: {
+    id: 'openrice',
+    name: '《OpenRice 殿堂食評》',
+    badge: '🏆 OpenRice 殿堂食家',
+    inspectorTitle: '香港殿堂級秘密食評家',
+    arrivalMessage: '⚠️ 神秘食客現身：《OpenRice 殿堂食評》人氣食家暗訪試菜！考驗上菜效率與招牌美味！',
+    minEvalForPass: 232,
+    cashReward: 16000,
+    fameReward: 8,
+    cpReward: 18,
+    apReward: 20,
+    fpReward: 16,
+    ticketReward: 1,
+  },
+};
+
+export const MYSTERY_ORG_LIST: MysteryOrgDef[] = Object.values(MYSTERY_ORGANIZATIONS);
+
+// --- 5. Kairosoft Appeal Point Limited Visual Themes ---
+export const APPEAL_THEMES_CATALOG: AppealThemeDef[] = [
+  {
+    id: 'appeal_kyoto_hinoki',
+    name: '限定外觀：京都檜木料亭風',
+    icon: '⛩️',
+    costAp: 25,
+    description: '解鎖並套用限定「檜木榻榻米地板 + 障子木格牆」，永久人氣 +8、氣氛 +8！',
+    popularityBonus: 8,
+    luxuryBonus: 6,
+    atmosphereBonus: 8,
+    applyFloor: 'tatami_hinoki',
+    applyWall: 'kyoto_shoji',
+  },
+  {
+    id: 'appeal_versailles_gold',
+    name: '限定外觀：凡爾賽金箔廳堂',
+    icon: '👑',
+    costAp: 35,
+    description: '巴黎宮廷級華麗塗裝與酒紅金邊桌布，永久高級 +12、人氣 +10！',
+    popularityBonus: 10,
+    luxuryBonus: 12,
+    atmosphereBonus: 8,
+    applyFloor: 'checker',
+    applyWall: 'paris_cream',
+    applyCloth: 'burgundy',
+  },
+  {
+    id: 'appeal_neon_ginza',
+    name: '限定外觀：銀座星光門面改造',
+    icon: '🏮',
+    costAp: 30,
+    description: '升級入口燈飾與暖簾光影吸引度，永久餐廳人氣 +12、氣氛 +6！',
+    popularityBonus: 12,
+    luxuryBonus: 5,
+    atmosphereBonus: 6,
+  },
+  {
+    id: 'appeal_michelin_carpet',
+    name: '限定外觀：米芝蓮紅毯儀仗',
+    icon: '✨',
+    costAp: 45,
+    description: '門前鋪設尊爵星光迎賓紅毯，永久人氣 +15、高級 +10、VIP 慕名而來！',
+    popularityBonus: 15,
+    luxuryBonus: 10,
+    atmosphereBonus: 10,
+  },
+];
+
+// --- 6. Random Staff Candidate Generator (Fresh Every New Run + Refreshable!) ---
+const CHEF_NAMES_BY_NAT: Record<NationalityCode, string[]> = {
+  US: ['主廚・亞歷克斯', '主廚・馬可斯', '主廚・艾蜜莉', '主廚・傑森'],
+  UK: ['主廚・戈登爵士', '主廚・奧利佛', '主廚・夏洛特', '主廚・阿瑟'],
+  JP: ['板前・健太郎', '職人・小野二郎', '主廚・美咲', '主廚・龍之介'],
+  CN: ['名廚・林志豪', '主廚・陳曉峰', '主廚・蘇婉清', '主廚・周文博'],
+  HK: ['大廚・阿強哥', '主廚・港生', '主廚・家欣', '主廚・國榮'],
+};
+
+const WAITER_NAMES_BY_NAT: Record<NationalityCode, string[]> = {
+  US: ['克洛伊', '丹尼爾', '蘇菲亞', '萊恩'],
+  UK: ['威廉管家', '愛麗絲', '亨利', '維多利亞'],
+  JP: ['結衣', '翔太', '陽菜', '蓮'],
+  CN: ['曉明', '詩涵', '宇軒', '若曦'],
+  HK: ['阿朗', '嘉雯', '志偉', '芷晴'],
+};
+
+const CHEF_AVATARS: ShowcaseArtKey[] = [
+  'chef-head',
+  'chef-steak',
+  'chef-apprentice',
+  'chef-pastry',
+  'chef-saucier',
+  'chef-mario',
+  'chef-iga',
+  'chef-anna',
+  'chef-bianjichi',
+];
+
+const WAITER_AVATARS: ShowcaseArtKey[] = [
+  'waiter-star',
+  'waiter-sakura',
+  'waiter-bruno',
+  'waiter-chihiro',
+  'waiter-salvatore',
+  'waiter-ajian',
+  'waiter-satomi',
+];
+
+const CHEF_BIOS: string[] = [
+  '曾於星級法餐廚房歷練，對火候與醬汁收汁極具天賦。',
+  '擅長和洋折衷與創意擺盤，能激發嶄新限定菜單靈感！',
+  '節奏明快、出餐零失誤的實力派廚師，尖峰時段最可靠。',
+  '精通江戶前壽司與鐵板燒工藝，深受亞洲與歐美食客推崇。',
+  '對甜點與高湯有獨特執著，客評滿意度極高。',
+];
+
+const WAITER_BIOS: string[] = [
+  '精通粵英日國語四語，招呼各國貴賓游刃有餘！',
+  '擁有五星飯店管家執照，微笑能瞬間安撫排隊焦躁。',
+  '步伐輕快敏捷，高峰翻桌與收銀結帳速度一絕。',
+  '記憶力驚人，善於推薦佐餐紅酒與清酒拉高客單價！',
+];
+
+const CHEF_TRAIT_POOL = ['火候大師', '和食匠心', '鐵板高手', '疾風切配', '醬汁魔術師', '零失誤穩定', '創意靈感'];
+const WAITER_TRAIT_POOL = ['四語接待', '神速步法', '微笑魅力', '收銀達人', '潔癖清潔', '酒水推銷'];
+const CHEF_SPECS: DishCategory[] = ['GRILL_FRIED', 'PASTA_RICE', 'JAPANESE', 'DESSERT', 'SOUP_SALAD'];
+
+let randStaffSeq = 1;
+
+export function generateRandomCandidatePool(
+  rng: () => number,
+  count: number,
+  scenarioId: string,
+  existingNames: Set<string>
+): StaffMember[] {
+  const out: StaffMember[] = [];
+  const badgePalette = ['#6EA8DC', '#E8A23A', '#68D08F', '#D982B5', '#5EC6C6', '#F5D378'];
+  const usedChefAvatars = new Set<string>(['chef-head', 'chef-steak']);
+  const usedWaiterAvatars = new Set<string>(['waiter-star', 'waiter-sakura']);
+  const usedPortraits = new Set<string>();
+
+  for (let i = 0; i < count; i++) {
+    const role: 'chef' | 'waiter' = i % 2 === 0 ? 'chef' : 'waiter';
+    // Weighted nationality favoring local stage flavor while mixing all 5 nations!
+    let nat: NationalityCode = ALL_NATIONALITIES[i % ALL_NATIONALITIES.length];
+    if (rng() < 0.3) {
+      if (scenarioId === 'kyoto_jp' || scenarioId === 'tokyo') nat = 'JP';
+      else if (scenarioId === 'hongkong') nat = 'HK';
+      else if (scenarioId === 'newyork') nat = 'US';
+    } else if (rng() < 0.5) {
+      nat = ALL_NATIONALITIES[Math.floor(rng() * ALL_NATIONALITIES.length)];
+    }
+
+    const namePool = role === 'chef' ? CHEF_NAMES_BY_NAT[nat] : WAITER_NAMES_BY_NAT[nat];
+    let pickedName = namePool[Math.floor(rng() * namePool.length)];
+    if (existingNames.has(pickedName)) {
+      pickedName = `${pickedName}・${['二世', '新秀', '名匠', '達人'][Math.floor(rng() * 4)]}`;
+    }
+    existingNames.add(pickedName);
+
+    const roll = rng();
+    const rarity: StaffRarity = roll > 0.82 ? 'legendary' : roll > 0.42 ? 'rare' : 'common';
+    const statBase = rarity === 'legendary' ? 76 : rarity === 'rare' ? 62 : 48;
+    const randStat = (bias = 0) => Math.min(96, Math.max(35, Math.round(statBase + bias + (rng() * 18 - 6))));
+
+    const spec =
+      role === 'chef'
+        ? scenarioId === 'kyoto_jp' && rng() < 0.55
+          ? 'JAPANESE'
+          : CHEF_SPECS[Math.floor(rng() * CHEF_SPECS.length)]
+        : undefined;
+
+    const traitPool = role === 'chef' ? CHEF_TRAIT_POOL : WAITER_TRAIT_POOL;
+    const t1 = traitPool[Math.floor(rng() * traitPool.length)];
+    const t2 = traitPool[(traitPool.indexOf(t1) + 1 + Math.floor(rng() * (traitPool.length - 1))) % traitPool.length];
+    const rarityTag = rarity === 'legendary' ? '傳奇星才' : rarity === 'rare' ? '精銳好手' : '潛力新人';
+
+    const avatarList = role === 'chef' ? CHEF_AVATARS : WAITER_AVATARS;
+    const usedSet = role === 'chef' ? usedChefAvatars : usedWaiterAvatars;
+    const unusedAvatars = avatarList.filter((a) => !usedSet.has(a));
+    const avatarPool = unusedAvatars.length > 0 ? unusedAvatars : avatarList;
+    const avatarId = avatarPool[Math.floor(rng() * avatarPool.length)];
+    usedSet.add(avatarId);
+
+    let portraitVariant = Math.floor(rng() * 5);
+    let portraitId = `${nat}_${portraitVariant}`;
+    for (let attempt = 0; attempt < 5 && usedPortraits.has(portraitId); attempt++) {
+      portraitVariant = (portraitVariant + 1) % 5;
+      portraitId = `${nat}_${portraitVariant}`;
+    }
+    usedPortraits.add(portraitId);
+
+    const dailyWage = rarity === 'legendary' ? 980 + Math.round(rng() * 260) : rarity === 'rare' ? 640 + Math.round(rng() * 180) : 420 + Math.round(rng() * 140);
+    const signingFee = Math.round((dailyWage * (rarity === 'legendary' ? 12 : rarity === 'rare' ? 8 : 5)) / 100) * 100;
+
+    randStaffSeq += 1;
+    out.push({
+      id: `cand_${Date.now().toString(36)}_${randStaffSeq}_${i}`,
+      name: pickedName,
+      role,
+      avatarId,
+      portraitId,
+      nationality: nat,
+      rarity,
+      spriteVariant: role === 'chef' ? (i % 3 === 0 ? 'chef_master' : 'chef_jr') : i % 3 === 0 ? 'waiter_f' : 'waiter_m',
+      bio: (role === 'chef' ? CHEF_BIOS : WAITER_BIOS)[Math.floor(rng() * (role === 'chef' ? CHEF_BIOS.length : WAITER_BIOS.length))],
+      unlockStar: rarity === 'legendary' ? 1 : 0,
+      dailyWage: Math.round(dailyWage / 10) * 10,
+      signingFee,
+      traits: [rarityTag, t1, t2],
+      stats: {
+        mobility: randStat(role === 'waiter' ? 10 : 0),
+        technique: randStat(role === 'chef' ? 12 : -12),
+        stability: randStat(4),
+        passion: randStat(4),
+        flair: randStat(role === 'chef' ? 8 : 0),
+        observation: randStat(role === 'waiter' ? 10 : 0),
+        charm: randStat(role === 'waiter' ? 12 : -4),
+        endurance: randStat(4),
+        learning: randStat(6),
+        talent: randStat(rarity === 'legendary' ? 12 : 4),
+      },
+      specialtyCategory: spec,
+      hired: false,
+      stamina: 100,
+      morale: 84,
+      xp: 0,
+      level: rarity === 'legendary' ? 3 : rarity === 'rare' ? 2 : 1,
+      duties: { host: true, cashier: true, serve: true, clean: true },
+      badgeColor: badgePalette[i % badgePalette.length],
+      equippedToolUid: null,
+      equippedAttireUid: null,
+      state: 'IDLE',
+      x: 0,
+      z: 0,
+      facing: { x: 0, z: 1 },
+      path: [],
+      carryDishId: null,
+      carryOrderId: null,
+      assignedTaskId: null,
+      taskTimer: 0,
+      taskDuration: 0,
+      targetX: 0,
+      targetZ: 0,
+      lastRaiseDay: 0,
+    });
+  }
+
+  return out;
+}

@@ -231,4 +231,98 @@ describe('Dream Bistro Simulation Core', () => {
     expect(after.vendingBonusPerParty).toBeGreaterThanOrEqual(95);
     expect(after.totalPopularityBonus).toBeGreaterThanOrEqual(50);
   });
+
+  it('supports randomized staff hiring, staff equipment stat boosts, and consumables', () => {
+    const simA = new BistroSimulation('tokyo', '夢幻洋食屋', 'standard', false);
+    const simB = new BistroSimulation('tokyo', '夢幻洋食屋', 'standard', false);
+    simA.setRngSeed(101);
+    simA.refreshCandidates(false);
+    simB.setRngSeed(202);
+    simB.refreshCandidates(false);
+    const namesA = simA.staff.filter((s) => !s.hired).map((s) => s.name).join(',');
+    const namesB = simB.staff.filter((s) => !s.hired).map((s) => s.name).join(',');
+    expect(namesA).not.toBe(namesB);
+
+    // Equip starter brass stopwatch onto a hired chef and verify effective stats increase
+    const chef = simA.staff.find((s) => s.hired && s.role === 'chef')!;
+    const stopwatch = simA.ownedEquipment[0];
+    expect(stopwatch).toBeDefined();
+    const mobBefore = chef.stats.mobility;
+    expect(simA.equipItem(chef.id, stopwatch.uid).ok).toBe(true);
+    expect(chef.equippedToolUid).toBe(stopwatch.uid);
+    const techBefore = chef.stats.technique;
+    expect(simA.useConsumable('book_culinary', chef.id).ok).toBe(true);
+    expect(chef.stats.technique).toBeGreaterThan(techBefore);
+    expect(simA.getSnapshot(true).ownedEquipment[0].equippedByStaffId).toBe(chef.id);
+    expect(simA.unequipItem(chef.id, 'tool')).toBe(true);
+    expect(chef.stats.mobility).toBe(mobBefore);
+  });
+
+  it('supports Blind Box opening, Mystery Critics, Kairosoft points, dish upgrades, chef research, and blueprints', () => {
+    const sim = new BistroSimulation('newyork', 'Paradise', 'standard', false);
+    sim.setRngSeed(777);
+
+    // 1. Open Blind Box
+    const ticketsBefore = sim.blindBoxTickets;
+    expect(ticketsBefore).toBeGreaterThanOrEqual(2);
+    const boxRes = sim.openBlindBox();
+    expect(boxRes.ok).toBe(true);
+    expect(boxRes.reward).toBeDefined();
+    expect(sim.blindBoxTickets).toBe(ticketsBefore - 1);
+
+    // 2. Dish Level Upgrade & Chef Research with Culinary Points
+    sim.kairoPoints = { culinary: 80, appeal: 60, craft: 60 };
+    const dish = sim.dishes.find((d) => d.id === 'omurice')!;
+    const fairBefore = calcFairPrice(dish, sim.starRating, SCENARIOS.newyork);
+    expect(sim.upgradeDishLevel('omurice').ok).toBe(true);
+    expect(dish.dishLevel).toBe(2);
+    expect(calcFairPrice(dish, sim.starRating, SCENARIOS.newyork)).toBeGreaterThan(fairBefore);
+
+    const resDish = sim.dishes.find((d) => d.id === 'res_truffle_filet')!;
+    expect(resDish.researched).toBe(false);
+    expect(sim.researchChefDish('res_truffle_filet').ok).toBe(true);
+    expect(resDish.researched).toBe(true);
+    expect(resDish.enabled).toBe(true);
+
+    // 3. Appeal Theme & Limited Furniture Blueprint
+    expect(sim.unlockAppealTheme('appeal_neon_ginza').ok).toBe(true);
+    expect(sim.unlockedAppealThemes).toContain('appeal_neon_ginza');
+    expect(sim.placeFurniture('decor_koi_pond', 2, 2, 0).ok).toBe(false); // Locked before blueprint!
+    expect(sim.unlockFurnitureBlueprint('decor_koi_pond').ok).toBe(true);
+    expect(sim.unlockedBlueprints).toContain('decor_koi_pond');
+
+    // 4. Mystery Critic Summon & Alert Snapshot
+    const summonRes = sim.summonMysteryCritic('michelin');
+    expect(summonRes.ok).toBe(true);
+    const snap = sim.getSnapshot(true);
+    expect(snap.activeMysteryCritic).not.toBeNull();
+    expect(snap.activeMysteryCritic?.orgId).toBe('michelin');
+  });
+
+  it('launches Japanese Restaurant stage (kyoto_jp) with sushi/sashimi/tempura/teppanyaki & tatami layout', () => {
+    const sim = new BistroSimulation('kyoto_jp', '夢幻壽司亭', 'standard', true);
+    expect(sim.surfaces.floorStyle).toBe('tatami_hinoki');
+    expect(sim.surfaces.wallStyle).toBe('kyoto_shoji');
+    expect(validateLayoutReachability(sim.furniture, sim.unlockedPlots).ok).toBe(true);
+
+    const enabledIds = new Set(sim.dishes.filter((d) => d.enabled).map((d) => d.id));
+    expect(enabledIds.has('jp_nigiri_sushi')).toBe(true);
+    expect(enabledIds.has('jp_sashimi_moriawase')).toBe(true);
+    expect(enabledIds.has('jp_ebi_tempura')).toBe(true);
+    expect(enabledIds.has('jp_wagyu_teppanyaki')).toBe(true);
+
+    const furnTypes = new Set(sim.furniture.map((f) => f.type));
+    expect(furnTypes.has('table_tatami_4')).toBe(true);
+    expect(furnTypes.has('table_teppan_4')).toBe(true);
+    expect(furnTypes.has('decor_sakura_tree')).toBe(true);
+    expect(furnTypes.has('decor_golden_cat')).toBe(true);
+
+    // 5-nation portraits are populated on customers
+    expect(sim.customers.length).toBeGreaterThan(0);
+    for (const c of sim.customers) {
+      expect(['US', 'UK', 'JP', 'CN', 'HK']).toContain(c.nationality);
+      expect(c.portraitId).toMatch(/^(US|UK|JP|CN|HK)_[0-4]$/);
+    }
+  });
 });
+

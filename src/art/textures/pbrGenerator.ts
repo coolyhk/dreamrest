@@ -192,6 +192,60 @@ export function createFloorTerrazzo(repeatX = 7, repeatY = 6): PbrTextureSet {
   };
 }
 
+export function createFloorTatamiHinoki(repeatX = 7, repeatY = 6): PbrTextureSet {
+  const S = 128;
+  const [ac, a] = makeCanvas(S, S);
+  const [rc, r] = makeCanvas(S, S);
+  const [bc, b] = makeCanvas(S, S);
+  const rand = seededRand(355);
+
+  // Warm golden-olive woven igusa tatami mats
+  a.fillStyle = '#C9BA82';
+  a.fillRect(0, 0, S, S);
+  r.fillStyle = gray(172);
+  r.fillRect(0, 0, S, S);
+  b.fillStyle = gray(150);
+  b.fillRect(0, 0, S, S);
+
+  // Woven rush fibers
+  for (let y = 0; y < S; y += 2) {
+    a.fillStyle = y % 4 === 0 ? 'rgba(138,125,74,0.22)' : 'rgba(232,222,175,0.22)';
+    a.fillRect(0, y, S, 1);
+    b.fillStyle = gray(y % 4 === 0 ? 120 : 178);
+    b.fillRect(0, y, S, 1);
+  }
+  for (let i = 0; i < 120; i++) {
+    a.fillStyle = 'rgba(120,108,65,0.12)';
+    a.fillRect(Math.floor(rand() * S), Math.floor(rand() * S), 6, 1);
+  }
+
+  // Dark indigo-brocade tatami borders (heri) dividing 2x2 mats
+  a.fillStyle = '#2B3A32';
+  a.fillRect(0, 0, S, 5);
+  a.fillRect(0, 62, S, 5);
+  a.fillRect(0, 0, 5, S);
+  a.fillRect(62, 0, 5, S);
+  // Subtle gold woven pattern on borders
+  a.fillStyle = '#B89448';
+  for (let p = 2; p < S; p += 8) {
+    a.fillRect(p, 2, 3, 1);
+    a.fillRect(p, 64, 3, 1);
+    a.fillRect(2, p, 1, 3);
+    a.fillRect(64, p, 1, 3);
+  }
+  b.fillStyle = gray(95);
+  b.fillRect(0, 0, S, 5);
+  b.fillRect(0, 62, S, 5);
+  b.fillRect(0, 0, 5, S);
+  b.fillRect(62, 0, 5, S);
+
+  return {
+    map: toTexture(ac, true, repeatX, repeatY),
+    roughnessMap: toTexture(rc, false, repeatX, repeatY),
+    bumpMap: toTexture(bc, false, repeatX, repeatY),
+  };
+}
+
 export function createStreetCobble(repeatX = 12, repeatY = 3): PbrTextureSet {
   const S = 64;
   const [ac, a] = makeCanvas(S, S);
@@ -274,13 +328,18 @@ export function createRedCarpet(repeatX = 11, repeatY = 1): PbrTextureSet {
   };
 }
 
-export function createWallTexture(style: 'brick_walnut' | 'paris_cream' | 'timber_warm', repeatX = 4): PbrTextureSet {
+export function createWallTexture(
+  style: 'brick_walnut' | 'paris_cream' | 'timber_warm' | 'kyoto_shoji',
+  repeatX = 4
+): PbrTextureSet {
   const W = 128;
   const H = 128;
   const [ac, a] = makeCanvas(W, H);
   const [rc, r] = makeCanvas(W, H);
   const [bc, b] = makeCanvas(W, H);
-  const rand = seededRand(style === 'brick_walnut' ? 606 : style === 'paris_cream' ? 707 : 808);
+  const rand = seededRand(
+    style === 'brick_walnut' ? 606 : style === 'paris_cream' ? 707 : style === 'kyoto_shoji' ? 818 : 808
+  );
 
   if (style === 'brick_walnut') {
     a.fillStyle = '#3B2823'; // Mortar
@@ -314,12 +373,10 @@ export function createWallTexture(style: 'brick_walnut' | 'paris_cream' | 'timbe
     r.fillRect(0, 0, W, 92);
     b.fillStyle = gray(150);
     b.fillRect(0, 0, W, 92);
-    // Delicate vertical wallpaper stripes
     for (let x = 0; x < W; x += 8) {
       a.fillStyle = x % 16 === 0 ? 'rgba(201,179,147,0.32)' : 'rgba(255,248,236,0.22)';
       a.fillRect(x, 0, 3, 92);
     }
-    // Framed molding trim
     a.strokeStyle = '#C9B393';
     a.lineWidth = 2;
     a.strokeRect(10, 14, 44, 60);
@@ -327,6 +384,31 @@ export function createWallTexture(style: 'brick_walnut' | 'paris_cream' | 'timbe
     b.strokeStyle = gray(220);
     b.strokeRect(10, 14, 44, 60);
     b.strokeRect(74, 14, 44, 60);
+  } else if (style === 'kyoto_shoji') {
+    // Authentic Kyoto hinoki wood lattice + warm rice-paper shoji panels!
+    a.fillStyle = '#F3EAD4';
+    a.fillRect(0, 0, W, 92);
+    r.fillStyle = gray(200);
+    r.fillRect(0, 0, W, 92);
+    b.fillStyle = gray(135);
+    b.fillRect(0, 0, W, 92);
+    // Washi paper warm glow gradient
+    for (let i = 0; i < 90; i++) {
+      a.fillStyle = 'rgba(218,196,154,0.16)';
+      a.fillRect(Math.floor(rand() * W), Math.floor(rand() * 90), 5, 1);
+    }
+    // Fine cedar shoji lattice
+    a.fillStyle = '#6E462A';
+    b.fillStyle = gray(225);
+    for (let x = 0; x < W; x += 16) {
+      const thick = x % 64 === 0 ? 5 : 2;
+      a.fillRect(x, 0, thick, 92);
+      b.fillRect(x, 0, thick, 92);
+    }
+    for (let y = 0; y < 92; y += 18) {
+      a.fillRect(0, y, W, 2);
+      b.fillRect(0, y, W, 2);
+    }
   } else {
     // timber_warm: warm Yōshoku plaster + horizontal timber rails
     a.fillStyle = '#EFE1CE';
@@ -339,7 +421,6 @@ export function createWallTexture(style: 'brick_walnut' | 'paris_cream' | 'timbe
       a.fillStyle = 'rgba(175,148,118,0.12)';
       a.fillRect(Math.floor(rand() * W), Math.floor(rand() * 90), 3, 2);
     }
-    // Vertical timber beams
     for (let x = 0; x < W; x += 64) {
       a.fillStyle = PALETTE.walnut[1];
       a.fillRect(x, 0, 8, 92);

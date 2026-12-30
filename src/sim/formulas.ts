@@ -1,18 +1,80 @@
 import { FURNITURE_BY_TYPE, PORTION_LEVEL_META, QUALITY_TIER_META } from './catalogs';
+import { APPEAL_THEMES_CATALOG, EQUIPMENT_BY_ID, TRAIT_BY_ID } from './expansionCatalogs';
 import type {
   CustomerArchetype,
   DecorMetrics,
   DishState,
   KitchenCapabilities,
   OperationsConfig,
+  OwnedEquipment,
   PlacedFurniture,
   ScenarioConfig,
   StaffMember,
+  StaffStats,
   SurfaceTheme,
 } from './types';
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
+}
+
+export function getEffectiveStaffStats(
+  member: StaffMember,
+  ownedEquipment: ReadonlyArray<OwnedEquipment> = []
+): StaffStats {
+  const out: StaffStats = { ...member.stats };
+  const uids = [member.equippedToolUid, member.equippedAttireUid].filter(Boolean) as string[];
+  for (const uid of uids) {
+    const owned = ownedEquipment.find((e) => e.uid === uid);
+    if (!owned) continue;
+    const def = EQUIPMENT_BY_ID[owned.defId];
+    if (!def) continue;
+    for (const [k, v] of Object.entries(def.statBonus)) {
+      const key = k as keyof StaffStats;
+      if (typeof v === 'number') {
+        out[key] = clamp(out[key] + v, 1, 100);
+      }
+    }
+  }
+  return out;
+}
+
+export interface ActiveTraitEffects {
+  trafficMult: number;
+  tipBonus: number;
+  speedBonus: number;
+  costReduction: number;
+  patienceSave: number;
+  tasteBonus: number;
+}
+
+export function calcTraitModifiers(activeTraitIds: ReadonlyArray<string> = []): ActiveTraitEffects {
+  let trafficMult = 1.0;
+  let tipBonus = 0;
+  let speedBonus = 0;
+  let costReduction = 0;
+  let patienceSave = 0;
+  let tasteBonus = 0;
+
+  for (const id of activeTraitIds) {
+    const t = TRAIT_BY_ID[id];
+    if (!t) continue;
+    if (t.trafficMult) trafficMult += t.trafficMult;
+    if (t.tipBonus) tipBonus += t.tipBonus;
+    if (t.speedBonus) speedBonus += t.speedBonus;
+    if (t.costReduction) costReduction += t.costReduction;
+    if (t.patienceSave) patienceSave += t.patienceSave;
+    if (t.tasteBonus) tasteBonus += t.tasteBonus;
+  }
+
+  return {
+    trafficMult,
+    tipBonus: Math.min(0.6, tipBonus),
+    speedBonus: Math.min(0.45, speedBonus),
+    costReduction: Math.min(0.35, costReduction),
+    patienceSave: Math.min(0.35, patienceSave),
+    tasteBonus: Math.min(18, tasteBonus),
+  };
 }
 
 const PAINTING_TYPES = new Set([
@@ -25,7 +87,10 @@ const PAINTING_TYPES = new Set([
   'painting_sunflowers',
 ]);
 
-export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCapabilities {
+export function calcKitchenCapabilities(
+  furniture: PlacedFurniture[],
+  unlockedAppealThemes: ReadonlyArray<string> = []
+): KitchenCapabilities {
   let burnerSlots = 0;
   let ovenCount = 0;
   let fridgeCount = 0;
@@ -47,6 +112,14 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
   let aquariumCount = 0;
   let jukeboxCount = 0;
 
+  // High-tier luxury & Kairosoft decor accumulators
+  let extraPop = 0;
+  let extraTip = 0;
+  let extraPatienceSave = 0;
+  let extraDrinkOrder = 0;
+  let extraTaste = 0;
+  let extraVip = 0;
+
   for (const f of furniture) {
     burnerSlots += f.burnerSlots;
     if (f.type === 'kitchen_oven') ovenCount += 1;
@@ -62,7 +135,6 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
       const isNew = !uniquePaintings.has(f.type);
       uniquePaintings.add(f.type);
       const basePop = FURNITURE_BY_TYPE[f.type]?.popularityBonus ?? 5;
-      // Full bonus for unique masterpiece, 35% for duplicates
       rawArtPop += isNew ? basePop : Math.round(basePop * 0.35);
     } else if (f.type === 'staff_coffee_machine') coffeeMachineCount += 1;
     else if (f.type === 'waiting_bench') waitingBenchCount += 1;
@@ -71,23 +143,69 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
     else if (f.type === 'dessert_vending') vendingCount += 1;
     else if (f.type === 'aquarium_display') aquariumCount += 1;
     else if (f.type === 'jukebox') jukeboxCount += 1;
+    else if (f.type === 'decor_sakura_tree') {
+      extraPop += 9;
+      extraPatienceSave += 0.06;
+    } else if (f.type === 'decor_golden_cat') {
+      extraPop += 8;
+      extraTip += 0.08;
+    } else if (f.type === 'decor_wine_cellar') {
+      extraPop += 6;
+      extraDrinkOrder += 0.12;
+      extraTaste += 3;
+    } else if (f.type === 'decor_fountain') {
+      extraPop += 13;
+      extraPatienceSave += 0.1;
+    } else if (f.type === 'decor_koi_pond') {
+      extraPop += 14;
+      extraVip += 0.08;
+      extraPatienceSave += 0.08;
+    } else if (f.type === 'decor_grand_piano') {
+      extraPop += 16;
+      extraTip += 0.14;
+      extraPatienceSave += 0.15;
+    } else if (f.type === 'decor_sushi_bar') {
+      extraPop += 10;
+      extraTaste += 10;
+    } else if (f.type === 'decor_imperial_chandelier') {
+      extraPop += 14;
+      extraVip += 0.08;
+    } else if (f.type === 'table_teppan_4') {
+      extraPop += 7;
+      extraTip += 0.06;
+    } else if (f.type === 'table_tatami_4') {
+      extraPop += 4;
+    } else if (f.type === 'table_royal_6') {
+      extraPop += 6;
+    }
+  }
+
+  // Unlocked Kairosoft Appeal Themes add permanent restaurant popularity!
+  let appealThemePop = 0;
+  for (const tid of unlockedAppealThemes) {
+    const def = APPEAL_THEMES_CATALOG.find((a) => a.id === tid);
+    if (def) appealThemePop += def.popularityBonus;
   }
 
   const uniquePaintingCount = uniquePaintings.size;
-  // Gallery set bonus: collecting 2+ different masterpieces grants extra prestige popularity!
   const gallerySetBonus = uniquePaintingCount >= 2 ? (uniquePaintingCount - 1) * 3 : 0;
   const artPopularityBonus = Math.min(50, rawArtPop + gallerySetBonus);
-  const artVipBoost = Math.min(0.38, uniquePaintingCount * 0.06 + (uniquePaintings.has('painting_mona_lisa') ? 0.08 : 0));
+  const artVipBoost = Math.min(
+    0.45,
+    uniquePaintingCount * 0.06 + (uniquePaintings.has('painting_mona_lisa') ? 0.08 : 0) + extraVip
+  );
 
   const otherPop =
     Math.min(18, aquariumCount * 10) +
     Math.min(10, jukeboxCount * 5) +
-    Math.min(6, vendingCount * 3);
-  const totalPopularityBonus = Math.min(65, artPopularityBonus + otherPop);
+    Math.min(6, vendingCount * 3) +
+    Math.min(45, extraPop) +
+    appealThemePop;
+  const totalPopularityBonus = Math.min(120, artPopularityBonus + otherPop);
 
   const patienceSaveMult = Math.max(
-    0.58,
-    1 - barCount * 0.18 - aquariumCount * 0.12 - jukeboxCount * 0.08 - vendingCount * 0.05
+    0.5,
+    1 - barCount * 0.18 - aquariumCount * 0.12 - jukeboxCount * 0.08 - vendingCount * 0.05 - extraPatienceSave
   );
 
   return {
@@ -97,7 +215,7 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
     ovenSpeedMult: ovenCount > 0 ? Math.min(1.4, 1 + 0.2 + (ovenCount - 1) * 0.08) : 1.0,
     fridgeCount,
     spoilageReduction: Math.min(0.85, fridgeCount * 0.35),
-    freshnessTasteBonus: Math.min(10, fridgeCount * 4),
+    freshnessTasteBonus: Math.min(18, fridgeCount * 4 + extraTaste),
     sinkCount,
     dishwasherCount,
     busSpeedMult: Math.min(2.2, 1 + sinkCount * 0.3 + dishwasherCount * 0.45),
@@ -107,8 +225,8 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
     cookSpeedMult: Math.min(1.35, 1 + prepTableCount * 0.15),
     staminaSaveMult: Math.max(0.55, 1 - prepTableCount * 0.12 - coffeeMachineCount * 0.15 - acTowerCount * 0.06),
     barCount,
-    drinkOrderBonus: Math.min(0.32, barCount * 0.18),
-    tipMult: Math.min(1.45, 1 + barCount * 0.15 + Math.min(0.12, uniquePaintingCount * 0.025)),
+    drinkOrderBonus: Math.min(0.42, barCount * 0.18 + extraDrinkOrder),
+    tipMult: Math.min(1.7, 1 + barCount * 0.15 + Math.min(0.12, uniquePaintingCount * 0.025) + extraTip),
     patienceSaveMult,
     passCount,
     passHoldBonusMins: passCount > 1 ? Math.min(16, (passCount - 1) * 8) : 0,
@@ -133,10 +251,14 @@ export function calcKitchenCapabilities(furniture: PlacedFurniture[]): KitchenCa
   };
 }
 
-export function calcUnitIngredientCost(dish: DishState, marketPriceIndex = 1.0): number {
+export function calcUnitIngredientCost(
+  dish: DishState,
+  marketPriceIndex = 1.0,
+  costReduction = 0
+): number {
   const qMult = QUALITY_TIER_META[dish.qualityTier]?.costMult ?? 1.0;
   const pMult = PORTION_LEVEL_META[dish.portionLevel]?.costMult ?? 1.0;
-  return Math.max(10, Math.round(dish.baseIngredientCost * qMult * pMult * marketPriceIndex));
+  return Math.max(10, Math.round(dish.baseIngredientCost * qMult * pMult * marketPriceIndex * (1 - costReduction)));
 }
 
 export function calcFairPrice(
@@ -147,7 +269,12 @@ export function calcFairPrice(
   const qFactor = 0.75 + 0.25 * (dish.qualityTier / 3);
   const pFactor = 0.8 + 0.2 * (dish.portionLevel / 3);
   const starFactor = 1 + 0.08 * starRating;
-  return Math.round((dish.baseFairPrice * qFactor * pFactor * starFactor * scenario.priceToleranceMult) / 5) * 5;
+  const lvlFactor = 1 + Math.max(0, (dish.dishLevel ?? 1) - 1) * 0.12;
+  return (
+    Math.round(
+      (dish.baseFairPrice * qFactor * pFactor * starFactor * lvlFactor * scenario.priceToleranceMult) / 5
+    ) * 5
+  );
 }
 
 export function getPricePerception(price: number, fairPrice: number): {
@@ -167,20 +294,25 @@ export function calcDecorMetrics(
   surfaces: SurfaceTheme,
   ops: OperationsConfig,
   floorDirt: number,
-  restroomDirt: number
+  restroomDirt: number,
+  unlockedAppealThemes: ReadonlyArray<string> = []
 ): DecorMetrics {
   const floorBase =
     surfaces.floorStyle === 'checker'
       ? { lux: 38, trend: 34, atmo: 10 }
-      : surfaces.floorStyle === 'parquet'
-        ? { lux: 26, trend: 28, atmo: 12 }
-        : { lux: 20, trend: 30, atmo: 8 };
+      : surfaces.floorStyle === 'tatami_hinoki'
+        ? { lux: 34, trend: 32, atmo: 16 }
+        : surfaces.floorStyle === 'parquet'
+          ? { lux: 26, trend: 28, atmo: 12 }
+          : { lux: 20, trend: 30, atmo: 8 };
   const wallBase =
     surfaces.wallStyle === 'paris_cream'
       ? { lux: 34, trend: 28, atmo: 12 }
-      : surfaces.wallStyle === 'brick_walnut'
-        ? { lux: 26, trend: 36, atmo: 11 }
-        : { lux: 22, trend: 24, atmo: 10 };
+      : surfaces.wallStyle === 'kyoto_shoji'
+        ? { lux: 32, trend: 32, atmo: 16 }
+        : surfaces.wallStyle === 'brick_walnut'
+          ? { lux: 26, trend: 36, atmo: 11 }
+          : { lux: 22, trend: 24, atmo: 10 };
   const clothBase =
     surfaces.tableclothStyle === 'burgundy'
       ? { lux: 16, trend: 8, atmo: 8 }
@@ -193,7 +325,17 @@ export function calcDecorMetrics(
   const sumLux = furniture.reduce((acc, f) => acc + f.luxury, 0);
   const sumTrend = furniture.reduce((acc, f) => acc + f.trendiness, 0);
   const sumAtmo = furniture.reduce((acc, f) => acc + f.atmosphere, 0);
-  const kitchen = calcKitchenCapabilities(furniture);
+  const kitchen = calcKitchenCapabilities(furniture, unlockedAppealThemes);
+
+  let themeLux = 0;
+  let themeAtmo = 0;
+  for (const tid of unlockedAppealThemes) {
+    const def = APPEAL_THEMES_CATALOG.find((a) => a.id === tid);
+    if (def) {
+      themeLux += def.luxuryBonus;
+      themeAtmo += def.atmosphereBonus;
+    }
+  }
 
   const uniformBonus =
     ops.uniformStyle === 'butler'
@@ -206,7 +348,7 @@ export function calcDecorMetrics(
   const bgmBonus = ops.bgmStyle === 'AUTO' ? 6 : 4;
 
   const luxury = clamp(
-    Math.round((floorBase.lux + wallBase.lux) * 0.5 + clothBase.lux + sumLux * 0.25 + uniformBonus.lux),
+    Math.round((floorBase.lux + wallBase.lux) * 0.5 + clothBase.lux + sumLux * 0.25 + uniformBonus.lux + themeLux),
     0,
     100
   );
@@ -216,7 +358,7 @@ export function calcDecorMetrics(
     100
   );
   const atmosphere = clamp(
-    Math.round(floorBase.atmo + wallBase.atmo + clothBase.atmo + sumAtmo * 0.24 + uniformBonus.atmo + acBonus + bgmBonus),
+    Math.round(floorBase.atmo + wallBase.atmo + clothBase.atmo + sumAtmo * 0.24 + uniformBonus.atmo + acBonus + bgmBonus + themeAtmo),
     0,
     100
   );
@@ -299,7 +441,8 @@ export function calcDishTasteScore(
   passWaitMins: number,
   rng: () => number,
   equipmentTasteBonus = 0,
-  passHoldBonusMins = 0
+  passHoldBonusMins = 0,
+  ownedEquipment: ReadonlyArray<OwnedEquipment> = []
 ): number {
   const qBonus = QUALITY_TIER_META[dish.qualityTier]?.tasteBonus ?? 0;
 
@@ -319,10 +462,11 @@ export function calcDishTasteScore(
     Math.abs(dish.portionLevel - archetype.prefPortion) * 0.7;
   const flavorFit = 20 - flavorError * 3.4;
 
-  const tech = chef ? chef.stats.technique : 45;
-  const passion = chef ? chef.stats.passion : 45;
-  const flair = chef ? chef.stats.flair : 40;
-  const stability = chef ? chef.stats.stability : 55;
+  const effStats = chef ? getEffectiveStaffStats(chef, ownedEquipment) : null;
+  const tech = effStats ? effStats.technique : 45;
+  const passion = effStats ? effStats.passion : 45;
+  const flair = effStats ? effStats.flair : 40;
+  const stability = effStats ? effStats.stability : 55;
   const exhaustionPenalty = chef && chef.stamina < 25 ? -10 : 0;
 
   const specMod = chef
@@ -336,6 +480,7 @@ export function calcDishTasteScore(
   const chefContrib = 0.45 * tech + 0.12 * passion + 0.1 * flair + specMod + exhaustionPenalty + variance;
 
   const masteryBonus = Math.min(8, Math.floor(dish.masteryXp / 5));
+  const levelBonus = Math.max(0, (dish.dishLevel ?? 1) - 1) * 5;
   const passDecay = Math.max(0, (passWaitMins - (14 + passHoldBonusMins)) * 0.8);
 
   return clamp(
@@ -347,6 +492,7 @@ export function calcDishTasteScore(
         flavorFit +
         chefContrib * 0.46 +
         masteryBonus +
+        levelBonus +
         equipmentTasteBonus -
         passDecay
     ),

@@ -581,7 +581,7 @@ export class BistroEngine {
         m.visible = false;
       }
       this.furnGroup.add(m);
-      if (item.type === 'kitchen_stove' || item.type === 'kitchen_oven') {
+      if (item.type === 'kitchen_stove' || item.type === 'kitchen_oven' || item.type === 'table_teppan_4') {
         const c = getFurnitureWorldCenter(item);
         this.stovePositions.push({ x: c.x, z: c.z });
       }

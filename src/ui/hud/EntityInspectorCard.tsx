@@ -1,8 +1,9 @@
 import React from 'react';
 import { Move, Sparkles, X } from 'lucide-react';
-import { getCustomerPortrait } from '../../art/customerPortraits';
+import { getCustomerPortrait, getNationPortrait } from '../../art/customerPortraits';
 import { SHOWCASE_ART } from '../../art/showcaseAssets';
 import { CUSTOMER_ARCHETYPES, FURNITURE_BY_TYPE } from '../../sim/catalogs';
+import { EQUIPMENT_BY_ID, MYSTERY_ORGANIZATIONS, NATIONALITY_META } from '../../sim/expansionCatalogs';
 import { useGameStore } from '../../store/gameStore';
 
 const STATE_LABELS: Record<string, string> = {
@@ -50,27 +51,51 @@ export const EntityInspectorCard: React.FC = () => {
     if (!party) return null;
     const arch = CUSTOMER_ARCHETYPES[party.archetypeId];
     const pRatio = Math.round((party.patience / Math.max(1, party.maxPatience)) * 100);
+    const nat = party.nationality ? NATIONALITY_META[party.nationality] : null;
+    const org = party.mysteryOrgId ? MYSTERY_ORGANIZATIONS[party.mysteryOrgId] : null;
+
     return (
       <div className="bistro-hud-panel inspector-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <img
-              src={getCustomerPortrait(party.archetypeId)}
+              src={getCustomerPortrait(party.archetypeId, party.portraitId)}
               alt={arch.name}
               style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #d4a64a' }}
             />
             <div>
               <div style={{ fontWeight: 700, fontSize: 13, color: party.isVip ? '#f5d378' : '#f5ece0' }}>
                 {party.isVip && <Sparkles size={12} style={{ marginRight: 3 }} />}
-                {arch.name}（{party.size}位）
+                {nat ? `${nat.flag} ` : ''}
+                {org ? org.badge : arch.name}（{party.size}位）
               </div>
-              <div style={{ fontSize: 11, color: '#bba896' }}>{STATE_LABELS[party.state] ?? party.state}</div>
+              <div style={{ fontSize: 11, color: '#bba896' }}>
+                {nat ? `${nat.label}食客 · ` : ''}
+                {STATE_LABELS[party.state] ?? party.state}
+              </div>
             </div>
           </div>
           <button className="hud-icon-btn" style={{ width: 26, height: 26 }} onClick={() => setSel(null)}>
             <X size={13} />
           </button>
         </div>
+
+        {org && (
+          <div
+            style={{
+              fontSize: 11,
+              color: '#ffe29a',
+              background: 'rgba(218,165,32,0.16)',
+              border: '1px solid rgba(245,211,120,0.45)',
+              borderRadius: 6,
+              padding: '5px 8px',
+              marginBottom: 7,
+              lineHeight: 1.4,
+            }}
+          >
+            🏆 {org.name} 暗訪評鑑！達標評價 ≥ {org.minEvalForPass} 分即賞 ${org.cashReward.toLocaleString()} + 三色工坊點數 + 盲盒券！
+          </div>
+        )}
 
         <div style={{ fontSize: 12, marginBottom: 6, color: '#f5dda4', background: 'rgba(255,255,255,0.05)', padding: '6px 8px', borderRadius: 6 }}>
           「{party.thoughtText ?? '這間店氣氛真溫馨。'}」
@@ -103,17 +128,25 @@ export const EntityInspectorCard: React.FC = () => {
   if (sel.type === 'staff') {
     const m = snapshot.staff.find((s) => s.id === sel.id);
     if (!m) return null;
+    const nat = m.nationality ? NATIONALITY_META[m.nationality] : null;
+    const toolDef = m.equippedToolUid
+      ? EQUIPMENT_BY_ID[snapshot.ownedEquipment.find((e) => e.uid === m.equippedToolUid)?.defId ?? '']
+      : null;
+    const attireDef = m.equippedAttireUid
+      ? EQUIPMENT_BY_ID[snapshot.ownedEquipment.find((e) => e.uid === m.equippedAttireUid)?.defId ?? '']
+      : null;
     return (
       <div className="bistro-hud-panel inspector-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <img
-              src={SHOWCASE_ART[m.avatarId]}
+              src={m.portraitId ? getNationPortrait(m.portraitId) : SHOWCASE_ART[m.avatarId]}
               alt={m.name}
               style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #d4a64a' }}
             />
             <div>
               <div style={{ fontWeight: 700, fontSize: 13, color: '#f5dda4' }}>
+                {nat ? `${nat.flag} ` : ''}
                 {m.name} <span style={{ fontSize: 11, color: '#bba896' }}>Lv.{m.level}</span>
               </div>
               <div style={{ fontSize: 11, color: '#bba896' }}>
@@ -125,6 +158,13 @@ export const EntityInspectorCard: React.FC = () => {
             <X size={13} />
           </button>
         </div>
+
+        {(toolDef || attireDef) && (
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 6, fontSize: 10 }}>
+            {toolDef && <span className="tag-pill tag-bargain">{toolDef.icon} {toolDef.name}</span>}
+            {attireDef && <span className="tag-pill tag-bargain">{attireDef.icon} {attireDef.name}</span>}
+          </div>
+        )}
 
         <div className="stat-row" style={{ color: '#bba896', marginBottom: 4 }}>
           <span>體力</span>
@@ -142,7 +182,7 @@ export const EntityInspectorCard: React.FC = () => {
         </div>
 
         <button className="btn-walnut" style={{ width: '100%' }} onClick={() => openPanel('staff')}>
-          前往人事管理
+          前往人事管理與換裝
         </button>
       </div>
     );
@@ -163,7 +203,20 @@ export const EntityInspectorCard: React.FC = () => {
   else if (f.type === 'wine_bar') effectLines.push(`🍷 酒水點單率 +${Math.round(k.drinkOrderBonus * 100)}% · 小費 +${Math.round((k.tipMult - 1) * 100)}% · 耐心消耗 -${Math.round((1 - k.patienceSaveMult) * 100)}%`);
   else if (f.type === 'kitchen_pass') effectLines.push(`🛎 出餐保溫樞紐（全店 ${k.passCount} 座${k.passHoldBonusMins > 0 ? ` · 保溫延長 +${k.passHoldBonusMins} 分` : ''}）`);
   else if (f.type === 'register') effectLines.push(`💳 結帳收銀機（全店 ${k.registerCount} 台 · 結帳速度 ${Math.round(k.checkoutSpeedMult * 100)}%）`);
-  else if (f.type === 'table_luxury') effectLines.push(`👑 貴賓包廂座：座客小費 +20% · 候餐耐心消耗 -15%`);
+  else if (f.type === 'table_luxury') effectLines.push(`👑 貴賓包廂座：座客小費 +20% · 候餐耐心消耗 -14%`);
+  else if (f.type === 'table_marble_2') effectLines.push(`💎 意式大理石雙人桌：情侶高滿意度 · 候餐耐心消耗 -14%`);
+  else if (f.type === 'table_booth_4') effectLines.push(`🛋 歐陸天鵝絨卡座：極致舒適 · 候餐耐心消耗 -18%`);
+  else if (f.type === 'table_tatami_4') effectLines.push(`⛩️ 京都檜木榻榻米座：和風高雅 · 人氣 +4 · 候餐耐心消耗 -18%`);
+  else if (f.type === 'table_teppan_4') effectLines.push(`🔥 頂級鐵板燒餐桌：額外爐口 +1 · 人氣 +7 · 小費 +6%`);
+  else if (f.type === 'table_royal_6') effectLines.push(`👑 凡爾賽皇家宴會長桌：6 人宴席 · 人氣 +6 · 候餐耐心消耗 -22%`);
+  else if (f.type === 'decor_sakura_tree') effectLines.push(`🌸 京都夜櫻盆景樹：全店人氣 +9 · 顧客耐心消耗 -6%`);
+  else if (f.type === 'decor_golden_cat') effectLines.push(`🐱 黃金招財貓神龕：全店人氣 +8 · 全場小費收益 +8%`);
+  else if (f.type === 'decor_wine_cellar') effectLines.push(`🍾 珍藏橡木紅酒櫃：酒水點單率 +12% · 料理美味 +3 · 人氣 +6`);
+  else if (f.type === 'decor_fountain') effectLines.push(`⛲ 歐式大理石噴泉：全店人氣 +13 · 顧客耐心消耗 -10%`);
+  else if (f.type === 'decor_koi_pond') effectLines.push(`🎏 限定枯山水錦鯉池：人氣 +14 · 神秘食客登場率 +8% · 耐心 -8%`);
+  else if (f.type === 'decor_grand_piano') effectLines.push(`🎹 限定三角演奏鋼琴：人氣 +16 · 小費 +14% · 耐心消耗 -15%`);
+  else if (f.type === 'decor_sushi_bar') effectLines.push(`🍣 限定檜木壽司吧台：烹飪爐口 +2 · 料理美味 +10 · 人氣 +10`);
+  else if (f.type === 'decor_imperial_chandelier') effectLines.push(`👑 限定凡爾賽巨型吊燈：人氣 +14 · 神秘食客登場率 +8%`);
   else if (f.type.startsWith('painting_')) {
     effectLines.push(
       `🎨 名畫藝廊（已收藏 ${k.uniquePaintingCount} 幅不重複名作）：全店人氣 +${k.artPopularityBonus} · VIP 出現率 +${Math.round(k.artVipBoost * 100)}%`
