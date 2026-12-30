@@ -1,0 +1,340 @@
+import { PORTION_LEVEL_META, QUALITY_TIER_META } from './catalogs';
+import type {
+  CustomerArchetype,
+  DecorMetrics,
+  DishState,
+  OperationsConfig,
+  PlacedFurniture,
+  ScenarioConfig,
+  StaffMember,
+  SurfaceTheme,
+} from './types';
+
+export function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+export function calcUnitIngredientCost(dish: DishState, marketPriceIndex = 1.0): number {
+  const qMult = QUALITY_TIER_META[dish.qualityTier]?.costMult ?? 1.0;
+  const pMult = PORTION_LEVEL_META[dish.portionLevel]?.costMult ?? 1.0;
+  return Math.max(10, Math.round(dish.baseIngredientCost * qMult * pMult * marketPriceIndex));
+}
+
+export function calcFairPrice(
+  dish: DishState,
+  starRating: number,
+  scenario: ScenarioConfig
+): number {
+  const qFactor = 0.75 + 0.25 * (dish.qualityTier / 3);
+  const pFactor = 0.8 + 0.2 * (dish.portionLevel / 3);
+  const starFactor = 1 + 0.08 * starRating;
+  return Math.round((dish.baseFairPrice * qFactor * pFactor * starFactor * scenario.priceToleranceMult) / 5) * 5;
+}
+
+export function getPricePerception(price: number, fairPrice: number): {
+  label: string;
+  tone: 'bargain' | 'fair' | 'high' | 'expensive';
+  ratio: number;
+} {
+  const ratio = price / Math.max(1, fairPrice);
+  if (ratio <= 0.88) return { label: '超值', tone: 'bargain', ratio };
+  if (ratio <= 1.15) return { label: '合理', tone: 'fair', ratio };
+  if (ratio <= 1.38) return { label: '偏貴', tone: 'high', ratio };
+  return { label: '暴利', tone: 'expensive', ratio };
+}
+
+export function calcDecorMetrics(
+  furniture: PlacedFurniture[],
+  surfaces: SurfaceTheme,
+  ops: OperationsConfig,
+  floorDirt: number,
+  restroomDirt: number
+): DecorMetrics {
+  const floorBase =
+    surfaces.floorStyle === 'checker'
+      ? { lux: 38, trend: 34, atmo: 10 }
+      : surfaces.floorStyle === 'parquet'
+        ? { lux: 26, trend: 28, atmo: 12 }
+        : { lux: 20, trend: 30, atmo: 8 };
+  const wallBase =
+    surfaces.wallStyle === 'paris_cream'
+      ? { lux: 34, trend: 28, atmo: 12 }
+      : surfaces.wallStyle === 'brick_walnut'
+        ? { lux: 26, trend: 36, atmo: 11 }
+        : { lux: 22, trend: 24, atmo: 10 };
+  const clothBase =
+    surfaces.tableclothStyle === 'burgundy'
+      ? { lux: 16, trend: 8, atmo: 8 }
+      : surfaces.tableclothStyle === 'ivory'
+        ? { lux: 12, trend: 10, atmo: 6 }
+        : { lux: 6, trend: 12, atmo: 7 };
+
+  const seats = furniture.reduce((acc, f) => acc + f.seats, 0);
+  const burnerSlots = furniture.reduce((acc, f) => acc + f.burnerSlots, 0);
+  const sumLux = furniture.reduce((acc, f) => acc + f.luxury, 0);
+  const sumTrend = furniture.reduce((acc, f) => acc + f.trendiness, 0);
+  const sumAtmo = furniture.reduce((acc, f) => acc + f.atmosphere, 0);
+
+  const uniformBonus =
+    ops.uniformStyle === 'butler'
+      ? { lux: 12, trend: -3, atmo: 5 }
+      : ops.uniformStyle === 'vest'
+        ? { lux: 6, trend: 4, atmo: 5 }
+        : { lux: 0, trend: 5, atmo: 2 };
+
+  const acBonus = ops.acTemp === 'COMFORT' ? 8 : ops.acTemp === 'NORMAL' ? 2 : -12;
+  const bgmBonus = ops.bgmStyle === 'AUTO' ? 6 : 4;
+
+  const luxury = clamp(
+    Math.round((floorBase.lux + wallBase.lux) * 0.5 + clothBase.lux + sumLux * 0.25 + uniformBonus.lux),
+    0,
+    100
+  );
+  const trendiness = clamp(
+    Math.round((floorBase.trend + wallBase.trend) * 0.5 + clothBase.trend + sumTrend * 0.24 + uniformBonus.trend),
+    0,
+    100
+  );
+  const atmosphere = clamp(
+    Math.round(floorBase.atmo + wallBase.atmo + clothBase.atmo + sumAtmo * 0.24 + uniformBonus.atmo + acBonus + bgmBonus),
+    0,
+    100
+  );
+
+  const dirtyTableCount = furniture.filter((f) => f.seats > 0 && f.isDirty).length;
+  const cleanliness = clamp(
+    Math.round(100 - floorDirt * 0.65 - restroomDirt * 0.25 - dirtyTableCount * 6),
+    0,
+    100
+  );
+
+  return { luxury, trendiness, atmosphere, cleanliness, seats, burnerSlots };
+}
+
+export interface EntryEvalContext {
+  starRating: number;
+  fame: number;
+  avgCustomerRating: number;
+  adEntryBonus: number;
+  decor: DecorMetrics;
+  weightedMenuPrice: number;
+  menuVarietyCount: number;
+  hasCompatibleSeat: boolean;
+  waitQueueLength: number;
+  minutesUntilClose: number;
+  acceptingGuests: boolean;
+}
+
+export function calcEntryProbability(archetype: CustomerArchetype, ctx: EntryEvalContext): number {
+  if (!ctx.acceptingGuests || ctx.minutesUntilClose < 18) return 0;
+  if (ctx.menuVarietyCount === 0) return 0;
+
+  const fameFactor = 0.2 + 0.26 * (ctx.fame / 100) + 0.04 * ctx.starRating;
+  const ratingMod = clamp((ctx.avgCustomerRating - 180) / 260, -0.22, 0.38);
+
+  // Authentic Bistro mechanic: Luxury fit band (+/- 18), too fancy intimidates students!
+  const luxDiff = Math.abs(ctx.decor.luxury - archetype.idealLuxury);
+  const luxFit = 1.0 - clamp((luxDiff - 18) / 85, 0, 0.52);
+  const trendFit = 0.88 + 0.22 * clamp(ctx.decor.trendiness / Math.max(20, archetype.idealTrendiness), 0, 1.2);
+  const atmoFactor = 0.84 + 0.32 * (ctx.decor.atmosphere / 100);
+  const decorMult = luxFit * trendFit * atmoFactor;
+
+  const priceRatio = ctx.weightedMenuPrice / Math.max(1, archetype.targetSpendPerPerson);
+  const priceMult =
+    priceRatio <= 1.0
+      ? 1.0 + 0.18 * (1.0 - priceRatio)
+      : Math.exp(-2.4 * Math.pow(priceRatio - 1.0, 1.5));
+
+  const varietyMult = 0.78 + 0.22 * Math.min(1, ctx.menuVarietyCount / 5);
+  const cleanMult =
+    ctx.decor.cleanliness >= 50
+      ? 1.0 + 0.08 * ((ctx.decor.cleanliness - 50) / 50)
+      : 0.45 + 0.55 * (ctx.decor.cleanliness / 50);
+
+  let seatMult = 1.0;
+  if (!ctx.hasCompatibleSeat) {
+    if (ctx.waitQueueLength >= archetype.maxQueueTolerance) return 0;
+    seatMult = Math.max(0.2, 0.7 - 0.18 * ctx.waitQueueLength);
+  }
+
+  const raw =
+    (fameFactor * (1 + ratingMod) + ctx.adEntryBonus) *
+    decorMult *
+    priceMult *
+    varietyMult *
+    cleanMult *
+    seatMult;
+  return clamp(raw, 0.04, 0.9);
+}
+
+export function calcDishTasteScore(
+  dish: DishState,
+  chef: StaffMember | undefined,
+  archetype: CustomerArchetype,
+  passWaitMins: number,
+  rng: () => number
+): number {
+  const qBonus = QUALITY_TIER_META[dish.qualityTier]?.tasteBonus ?? 0;
+
+  // Cook-time sweet spot prevents the classic 0-cook-time exploit!
+  const cookTimeRatio = dish.configuredCookTime / Math.max(1, dish.idealCookTime);
+  const cookTimeMod =
+    cookTimeRatio < 0.75
+      ? (-36 * (0.75 - cookTimeRatio)) / 0.75
+      : cookTimeRatio > 1.35
+        ? -12 * Math.min(1, cookTimeRatio - 1.35)
+        : 6 * (1 - Math.abs(cookTimeRatio - 1.0) / 0.35);
+
+  const flavorError =
+    Math.abs(dish.richness - archetype.prefRichness) +
+    Math.abs(dish.oiliness - archetype.prefOiliness) +
+    Math.abs(dish.spice - archetype.prefSpice) * 1.15 +
+    Math.abs(dish.portionLevel - archetype.prefPortion) * 0.7;
+  const flavorFit = 20 - flavorError * 3.4;
+
+  const tech = chef ? chef.stats.technique : 45;
+  const passion = chef ? chef.stats.passion : 45;
+  const flair = chef ? chef.stats.flair : 40;
+  const stability = chef ? chef.stats.stability : 55;
+  const exhaustionPenalty = chef && chef.stamina < 25 ? -10 : 0;
+
+  const specMod = chef
+    ? chef.weakCategory === dish.category
+      ? -18
+      : chef.specialtyCategory === dish.category
+        ? 8
+        : 0
+    : 0;
+  const variance = (rng() * 2 - 1) * ((100 - stability) * 0.25);
+  const chefContrib = 0.45 * tech + 0.12 * passion + 0.1 * flair + specMod + exhaustionPenalty + variance;
+
+  const masteryBonus = Math.min(8, Math.floor(dish.masteryXp / 5));
+  const passDecay = Math.max(0, (passWaitMins - 14) * 0.8);
+
+  return clamp(
+    Math.round(24 + dish.baseAppeal * 0.24 + qBonus + cookTimeMod + flavorFit + chefContrib * 0.46 + masteryBonus - passDecay),
+    5,
+    100
+  );
+}
+
+export interface MealEvalInput {
+  avgDishTasteScore: number;
+  priceValueScore: number;
+  minPatienceRatio: number;
+  avgWaiterCharm: number;
+  decorFitScore: number;
+  hygieneScore: number;
+  pairedDrinkBonus: boolean;
+  dreamDishBonus: boolean;
+  sawDirtyTable: boolean;
+  sawDirtyRestroom: boolean;
+  waiterExhausted: boolean;
+}
+
+export function calcCustomerEvaluation(meal: MealEvalInput): number {
+  const taste = clamp(meal.avgDishTasteScore, 0, 100);
+  const value = clamp(meal.priceValueScore, 0, 100);
+  const service = clamp(0.55 * meal.minPatienceRatio * 100 + 0.45 * meal.avgWaiterCharm, 0, 100);
+  const decor = clamp(meal.decorFitScore, 0, 100);
+  const hygiene = clamp(meal.hygieneScore, 0, 100);
+
+  const weighted = 0.35 * taste + 0.2 * value + 0.2 * service + 0.15 * decor + 0.1 * hygiene;
+  let score = weighted * 3.75 + (meal.pairedDrinkBonus ? 18 : 0) + (meal.dreamDishBonus ? 30 : 0);
+  if (meal.sawDirtyTable) score -= 28;
+  if (meal.sawDirtyRestroom) score -= 22;
+  if (meal.waiterExhausted) score -= 14;
+  return clamp(Math.round(score), 20, 500);
+}
+
+export function calcFairDailyWage(member: StaffMember): number {
+  if (member.role === 'chef') {
+    const avg =
+      (member.stats.technique + member.stats.mobility + member.stats.stability + member.stats.passion) / 4;
+    return Math.round(140 + avg * 8.2);
+  }
+  const avg = (member.stats.mobility + member.stats.observation + member.stats.charm) / 3;
+  return Math.round(95 + avg * 3.2);
+}
+
+export function calcMagazineRank(
+  avgEval: number,
+  fame: number,
+  rollingGuests: number,
+  decor: DecorMetrics
+): number {
+  const decorAvg = (decor.luxury + decor.trendiness + decor.atmosphere) / 3;
+  const score = 0.4 * avgEval + 0.3 * fame * 2.8 + 0.2 * Math.min(300, rollingGuests * 0.45) + 0.1 * decorAvg * 2.5;
+  // ~100 score -> #45, ~180 -> #20, ~250 -> #6, ~290+ -> #1
+  const rank = Math.round(52 - (score - 80) * 0.24);
+  return clamp(rank, 1, 50);
+}
+
+export interface StarRequirementCheck {
+  targetStar: number;
+  label: string;
+  current: number;
+  required: number;
+  met: boolean;
+}
+
+export function getNextStarRequirements(params: {
+  starRating: number;
+  cumulativeGuests: number;
+  rolling28Guests: number;
+  avgEvaluation: number;
+  lastMonthProfit: number;
+  lastMonthRevenue: number;
+  magazineRank: number;
+  fame: number;
+  avgChefTech: number;
+  avgStaffMorale: number;
+  cleanliness: number;
+  hasSecurity: boolean;
+  loanBalance: number;
+}): { nextStar: number; checks: StarRequirementCheck[]; allMet: boolean } {
+  const next = Math.min(5, params.starRating + 1);
+  if (params.starRating >= 5) {
+    return { nextStar: 5, checks: [], allMet: false };
+  }
+  const checks: StarRequirementCheck[] = [];
+  if (next === 1) {
+    checks.push(
+      { targetStar: 1, label: '累積來客數', current: params.cumulativeGuests, required: 40, met: params.cumulativeGuests >= 40 },
+      { targetStar: 1, label: '客人平均評價', current: params.avgEvaluation, required: 200, met: params.avgEvaluation >= 200 },
+      { targetStar: 1, label: '環境清潔度', current: params.cleanliness, required: 60, met: params.cleanliness >= 60 }
+    );
+  } else if (next === 2) {
+    checks.push(
+      { targetStar: 2, label: '累積來客數', current: params.cumulativeGuests, required: 150, met: params.cumulativeGuests >= 150 },
+      { targetStar: 2, label: '客人平均評價', current: params.avgEvaluation, required: 215, met: params.avgEvaluation >= 215 },
+      { targetStar: 2, label: '雜誌排行名次', current: params.magazineRank, required: 25, met: params.magazineRank <= 25 },
+      { targetStar: 2, label: '員工平均士氣', current: params.avgStaffMorale, required: 55, met: params.avgStaffMorale >= 55 }
+    );
+  } else if (next === 3) {
+    checks.push(
+      { targetStar: 3, label: '累積來客數', current: params.cumulativeGuests, required: 380, met: params.cumulativeGuests >= 380 },
+      { targetStar: 3, label: '客人平均評價', current: params.avgEvaluation, required: 230, met: params.avgEvaluation >= 230 },
+      { targetStar: 3, label: '雜誌排行名次', current: params.magazineRank, required: 12, met: params.magazineRank <= 12 },
+      { targetStar: 3, label: '主廚平均技術', current: params.avgChefTech, required: 58, met: params.avgChefTech >= 58 },
+      { targetStar: 3, label: '安全防護設備', current: params.hasSecurity ? 1 : 0, required: 1, met: params.hasSecurity }
+    );
+  } else if (next === 4) {
+    checks.push(
+      { targetStar: 4, label: '累積來客數', current: params.cumulativeGuests, required: 750, met: params.cumulativeGuests >= 750 },
+      { targetStar: 4, label: '客人平均評價', current: params.avgEvaluation, required: 245, met: params.avgEvaluation >= 245 },
+      { targetStar: 4, label: '餐廳知名度', current: Math.round(params.fame), required: 60, met: params.fame >= 60 },
+      { targetStar: 4, label: '雜誌排行名次', current: params.magazineRank, required: 5, met: params.magazineRank <= 5 },
+      { targetStar: 4, label: '無未償融資', current: params.loanBalance, required: 0, met: params.loanBalance <= 0 }
+    );
+  } else {
+    checks.push(
+      { targetStar: 5, label: '累積來客數', current: params.cumulativeGuests, required: 1400, met: params.cumulativeGuests >= 1400 },
+      { targetStar: 5, label: '客人平均評價', current: params.avgEvaluation, required: 265, met: params.avgEvaluation >= 265 },
+      { targetStar: 5, label: '餐廳知名度', current: Math.round(params.fame), required: 82, met: params.fame >= 82 },
+      { targetStar: 5, label: '雜誌排行冠軍', current: params.magazineRank, required: 1, met: params.magazineRank === 1 },
+      { targetStar: 5, label: '無未償融資', current: params.loanBalance, required: 0, met: params.loanBalance <= 0 }
+    );
+  }
+  return { nextStar: next, checks, allMet: checks.every((c) => c.met) };
+}

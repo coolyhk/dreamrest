@@ -1,0 +1,586 @@
+export type ScenarioId = 'tokyo' | 'newyork' | 'paris' | 'hongkong';
+export type GameMode = 'standard' | 'sandbox';
+export type SimSpeed = 0 | 1 | 2 | 4;
+export type DayPhase = 'PRE_OPEN' | 'OPEN' | 'CLOSING_DRAIN' | 'DAILY_SETTLEMENT';
+export type WeatherType = 'SUNNY' | 'CLOUDY' | 'RAIN';
+
+export type DishCategory =
+  | 'SOUP_SALAD'
+  | 'PASTA_RICE'
+  | 'GRILL_FRIED'
+  | 'DESSERT'
+  | 'DRINK'
+  | 'ALCOHOL'
+  | 'DREAM';
+
+export interface ScenarioConfig {
+  id: ScenarioId;
+  flagCode: 'JP' | 'US' | 'FR' | 'HK';
+  countryName: string;
+  district: string;
+  defaultName: string;
+  difficulty: 1 | 2 | 3;
+  tagline: string;
+  startingCash: number;
+  monthlyRent: number;
+  baseFootTraffic: number;
+  idealLuxury: number;
+  idealTrendiness: number;
+  priceToleranceMult: number;
+  weekendBoost: number;
+  weekdayBoost: number;
+  floorStyle: FloorStyle;
+  wallStyle: WallStyle;
+  tableclothStyle: TableclothStyle;
+  trafficBar: number;
+  spendBar: number;
+  rentBar: number;
+}
+
+export interface DishCatalogEntry {
+  id: string;
+  name: string;
+  enName: string;
+  category: DishCategory;
+  unlockStar: number;
+  baseIngredientCost: number;
+  baseFairPrice: number;
+  idealCookTime: number;
+  pairedAlcoholId?: string;
+  perishable: boolean;
+  baseAppeal: number;
+  defaultRichness: 1 | 2 | 3 | 4 | 5;
+  defaultOiliness: 1 | 2 | 3 | 4 | 5;
+  defaultSpice: 1 | 2 | 3 | 4 | 5;
+  starterEnabled: boolean;
+  starterStock: number;
+}
+
+export interface DishState extends DishCatalogEntry {
+  enabled: boolean;
+  price: number;
+  prepStock: number;
+  remainingStock: number;
+  qualityTier: 1 | 2 | 3 | 4 | 5;
+  portionLevel: 1 | 2 | 3 | 4 | 5;
+  richness: 1 | 2 | 3 | 4 | 5;
+  oiliness: 1 | 2 | 3 | 4 | 5;
+  spice: 1 | 2 | 3 | 4 | 5;
+  configuredCookTime: number;
+  masteryXp: number;
+  soldToday: number;
+  revenueToday: number;
+  lowStockWarned: boolean;
+  soldOutWarned: boolean;
+  totalSoldAllTime: number;
+}
+
+export type StaffRole = 'chef' | 'waiter';
+
+export interface WaiterDuties {
+  host: boolean;
+  cashier: boolean;
+  serve: boolean;
+  clean: boolean;
+}
+
+export interface StaffStats {
+  mobility: number;
+  technique: number;
+  stability: number;
+  passion: number;
+  flair: number;
+  observation: number;
+  charm: number;
+  endurance: number;
+  learning: number;
+  talent: number;
+}
+
+export type StaffActionState =
+  | 'IDLE'
+  | 'WALKING'
+  | 'GREETING'
+  | 'TAKING_ORDER'
+  | 'COOKING'
+  | 'PICKING_UP'
+  | 'SERVING'
+  | 'CASHIERING'
+  | 'BUSING'
+  | 'CLEANING_RESTROOM';
+
+export interface StaffCatalogEntry {
+  id: string;
+  name: string;
+  role: StaffRole;
+  avatarId: 'chef-head' | 'waiter-star' | 'mentor-owner';
+  spriteVariant: string;
+  bio: string;
+  unlockStar: number;
+  dailyWage: number;
+  signingFee: number;
+  traits: string[];
+  stats: StaffStats;
+  specialtyCategory?: DishCategory;
+  weakCategory?: DishCategory;
+  starterHired?: boolean;
+}
+
+export interface StaffMember extends StaffCatalogEntry {
+  hired: boolean;
+  stamina: number;
+  morale: number;
+  xp: number;
+  level: number;
+  duties: WaiterDuties;
+  badgeColor: string;
+  state: StaffActionState;
+  x: number;
+  z: number;
+  facing: { x: number; z: number };
+  path: Array<{ tx: number; tz: number }>;
+  carryDishId: string | null;
+  carryOrderId: string | null;
+  assignedTaskId: string | null;
+  taskTimer: number;
+  taskDuration: number;
+  targetX: number;
+  targetZ: number;
+  lastRaiseDay: number;
+}
+
+export type CustomerArchetypeId =
+  | 'STUDENT'
+  | 'OFFICE_WORKER'
+  | 'COUPLE'
+  | 'FAMILY'
+  | 'SENIOR'
+  | 'TOURIST_GROUP'
+  | 'WEALTHY_DINER'
+  | 'FOOD_CRITIC_VIP';
+
+export interface CustomerArchetype {
+  id: CustomerArchetypeId;
+  name: string;
+  spriteKeys: string[];
+  partySizes: Array<{ size: number; weight: number }>;
+  targetSpendPerPerson: number;
+  patienceScale: number;
+  eatMin: number;
+  chatMin: number;
+  idealLuxury: number;
+  idealTrendiness: number;
+  prefRichness: number;
+  prefOiliness: number;
+  prefSpice: number;
+  prefPortion: number;
+  drinkProb: number;
+  alcoholProb: number;
+  dessertProb: number;
+  ratingWeight: number;
+  maxQueueTolerance: number;
+  preferredCategories: DishCategory[];
+}
+
+export type CustomerState =
+  | 'PASS_BY'
+  | 'APPROACH_DOOR'
+  | 'WAIT_FOR_HOST'
+  | 'WALK_TO_SEAT'
+  | 'SEATED_DECIDING'
+  | 'WAIT_FOR_WAITER_ORDER'
+  | 'ORDERED_WAIT_FOOD'
+  | 'EATING'
+  | 'POST_MEAL_CHAT'
+  | 'USE_RESTROOM'
+  | 'GO_TO_REGISTER'
+  | 'WAIT_AT_REGISTER'
+  | 'PAYING'
+  | 'LEAVING'
+  | 'LEAVE_ANGRY';
+
+export interface OrderedItem {
+  dishId: string;
+  orderId: string;
+  pricePaid: number;
+  tasteScore: number;
+  ready: boolean;
+  served: boolean;
+  cookedByChefId?: string;
+}
+
+export interface CustomerEntity {
+  id: string;
+  partyId: string;
+  seatIndex: number;
+  spriteKey: string;
+  x: number;
+  z: number;
+  facing: { x: number; z: number };
+  isSitting: boolean;
+  isEating: boolean;
+  eatProgress: number;
+  dishId: string | null;
+}
+
+export interface CustomerParty {
+  id: string;
+  archetypeId: CustomerArchetypeId;
+  size: number;
+  members: CustomerEntity[];
+  state: CustomerState;
+  stateTimer: number;
+  x: number;
+  z: number;
+  facing: { x: number; z: number };
+  path: Array<{ tx: number; tz: number }>;
+  assignedTableId: string | null;
+  patience: number;
+  maxPatience: number;
+  minPatienceRatio: number;
+  orders: OrderedItem[];
+  billTotal: number;
+  tipAmount: number;
+  thoughtText: string | null;
+  reaction: 'heart' | 'star' | 'sparkle' | 'anger' | 'sweat' | null;
+  reactionTimer: number;
+  bubbleDishId: string | null;
+  entryEvaluated: boolean;
+  waiterAssignedId: string | null;
+  sawDirtyTable: boolean;
+  sawDirtyRestroom: boolean;
+  waiterCharmSample: number;
+  waiterExhaustedSample: boolean;
+  soldOutHit: boolean;
+  pairedDrinkBonus: boolean;
+  dreamDishOrdered: boolean;
+  visitedRestroom: boolean;
+  isVip: boolean;
+  streetDir: 1 | -1;
+}
+
+export interface KitchenOrder {
+  id: string;
+  partyId: string;
+  tableId: string;
+  dishId: string;
+  pricePaid: number;
+  memberIndex: number;
+  status: 'QUEUED' | 'COOKING' | 'READY_ON_PASS' | 'PICKED_UP' | 'SERVED';
+  chefId: string | null;
+  waiterId: string | null;
+  cookProgress: number;
+  cookDuration: number;
+  passWaitMins: number;
+  tasteScore: number;
+}
+
+export type FurnitureType =
+  | 'table_2'
+  | 'table_4'
+  | 'table_6'
+  | 'table_luxury'
+  | 'register'
+  | 'kitchen_stove'
+  | 'kitchen_pass'
+  | 'restroom'
+  | 'plant_boxwood'
+  | 'lamp_floor'
+  | 'painting_easel'
+  | 'statue_antique'
+  | 'jukebox'
+  | 'chandelier'
+  | 'cctv'
+  | 'sprinkler';
+
+export type FloorStyle = 'terrazzo' | 'checker' | 'parquet';
+export type WallStyle = 'brick_walnut' | 'paris_cream' | 'timber_warm';
+export type TableclothStyle = 'peach' | 'ivory' | 'burgundy';
+
+export interface FurnitureCatalogEntry {
+  type: FurnitureType;
+  name: string;
+  category: 'tables' | 'kitchen' | 'service' | 'decor';
+  width: number;
+  depth: number;
+  seats: number;
+  cost: number;
+  sellRefundRatio: number;
+  luxury: number;
+  trendiness: number;
+  atmosphere: number;
+  auraRadius: number;
+  burnerSlots: number;
+  description: string;
+  unlockStar: number;
+  essential?: boolean;
+}
+
+export interface PlacedFurniture {
+  id: string;
+  type: FurnitureType;
+  tileX: number;
+  tileZ: number;
+  rotation: 0 | 1 | 2 | 3;
+  width: number;
+  depth: number;
+  seats: number;
+  occupiedByPartyId: string | null;
+  isDirty: boolean;
+  durability: number;
+  luxury: number;
+  trendiness: number;
+  atmosphere: number;
+  auraRadius: number;
+  burnerSlots: number;
+  cost: number;
+}
+
+export interface SurfaceTheme {
+  floorStyle: FloorStyle;
+  wallStyle: WallStyle;
+  tableclothStyle: TableclothStyle;
+}
+
+export type AutoRestockMode = 'MANUAL' | 'REPEAT_YESTERDAY' | 'SMART_FORECAST';
+export type BgmStyle = 'AUTO' | 'MORNING' | 'DAYTIME' | 'EVENING';
+export type UniformStyle = 'apron' | 'vest' | 'butler';
+
+export interface OperationsConfig {
+  openHour: number;
+  closeHour: number;
+  acTemp: 'OFF' | 'NORMAL' | 'COMFORT';
+  bgmStyle: BgmStyle;
+  uniformStyle: UniformStyle;
+  autoRestockMode: AutoRestockMode;
+  acceptingGuests: boolean;
+  restroomCleanInterval: 30 | 60 | 120;
+}
+
+export interface MarketingCampaignDef {
+  id: string;
+  name: string;
+  description: string;
+  cost: number;
+  durationDays: number;
+  entryBonus: number;
+  trafficMult: number;
+  dailyFameGain: number;
+  vipBoost: number;
+  targetTags: string[];
+}
+
+export interface ActiveCampaign {
+  id: string;
+  daysLeft: number;
+}
+
+export type TickerSeverity = 'info' | 'positive' | 'warning' | 'critical' | 'vip';
+
+export interface TickerEvent {
+  id: string;
+  timestamp: string;
+  severity: TickerSeverity;
+  message: string;
+  focusTarget?: { type: 'customer' | 'staff' | 'table' | 'world'; id?: string; x?: number; z?: number };
+  quickAction?: { label: string; panel: 'menu' | 'inventory' | 'staff' | 'marketing' | 'finance' | 'settings'; filterId?: string };
+}
+
+export interface DailyLedger {
+  dayIndex: number;
+  year: number;
+  month: number;
+  dayOfMonth: number;
+  weekday: number;
+  foodSales: number;
+  drinkSales: number;
+  tips: number;
+  totalRevenue: number;
+  ingredientCost: number;
+  wasteCost: number;
+  staffWages: number;
+  rent: number;
+  utilities: number;
+  adCost: number;
+  cleaningCost: number;
+  repairCost: number;
+  totalExpenses: number;
+  netProfit: number;
+  guestsServed: number;
+  guestsLostAngry: number;
+  avgEvaluation: number;
+  starRatingBefore: number;
+  starRatingAfter: number;
+  magazineRank: number;
+  topDishId: string | null;
+  topDishCount: number;
+  tipForTomorrow: string;
+  grade: 'GREAT' | 'GOOD' | 'WARN';
+  dishBreakdown: Array<{ dishId: string; name: string; count: number; revenue: number; profit: number }>;
+}
+
+export interface DecorMetrics {
+  luxury: number;
+  trendiness: number;
+  atmosphere: number;
+  cleanliness: number;
+  seats: number;
+  burnerSlots: number;
+}
+
+export interface GraphicsSettings {
+  tiltShiftEnabled: boolean;
+  tiltShiftStrength: number;
+  bloomEnabled: boolean;
+  bloomIntensity: number;
+  shadowQuality: 'low' | 'medium' | 'high';
+  colorGrade: 'classic_warm' | 'paris_dusk' | 'tokyo_neon' | 'daylight';
+  cameraQuarterTurn: 0 | 1 | 2 | 3;
+}
+
+export type SimEventType =
+  | 'door_enter'
+  | 'order_placed'
+  | 'cook_start'
+  | 'cook_ready'
+  | 'dish_served'
+  | 'eat_bite'
+  | 'payment'
+  | 'customer_happy'
+  | 'customer_impatient'
+  | 'customer_angry'
+  | 'vip_arrival'
+  | 'low_stock'
+  | 'sold_out'
+  | 'star_upgrade'
+  | 'day_open'
+  | 'day_close'
+  | 'build_change'
+  | 'floating_popup'
+  | 'particle_burst';
+
+export interface SimEvent {
+  type: SimEventType;
+  x?: number;
+  z?: number;
+  text?: string;
+  tone?: 'gold' | 'emerald' | 'coral' | 'ivory';
+  burst?: 'star' | 'heart' | 'coin' | 'anger';
+  amount?: number;
+  dishId?: string;
+  star?: number;
+}
+
+export interface SelectedEntityInfo {
+  type: 'customer' | 'staff' | 'furniture';
+  id: string;
+}
+
+export interface HudSnapshot {
+  initialized: boolean;
+  scenarioId: ScenarioId;
+  gameMode: GameMode;
+  restaurantName: string;
+  district: string;
+  flagCode: 'JP' | 'US' | 'FR' | 'HK';
+  dayPhase: DayPhase;
+  year: number;
+  month: number;
+  dayOfMonth: number;
+  weekday: number;
+  dayIndex: number;
+  clockMinutes: number;
+  weather: WeatherType;
+  tomorrowWeather: WeatherType;
+  speed: SimSpeed;
+  cash: number;
+  loanBalance: number;
+  todayGuests: number;
+  todayRevenue: number;
+  todayFoodSales: number;
+  todayDrinkSales: number;
+  todayTips: number;
+  todayIngredientSpent: number;
+  todayGuestsLost: number;
+  seatedCount: number;
+  maxSeats: number;
+  activeChefsCooking: number;
+  starRating: number;
+  starScore: number;
+  avgEvaluation: number;
+  fame: number;
+  magazineRank: number;
+  cumulativeGuests: number;
+  rolling28Guests: number;
+  lastMonthRevenue: number;
+  lastMonthProfit: number;
+  floorDirt: number;
+  restroomDirt: number;
+  decor: DecorMetrics;
+  surfaces: SurfaceTheme;
+  operations: OperationsConfig;
+  dishes: DishState[];
+  staff: StaffMember[];
+  activeCampaigns: ActiveCampaign[];
+  ticker: TickerEvent[];
+  ledgerHistory: DailyLedger[];
+  latestLedger: DailyLedger | null;
+  lowStockCount: number;
+  soldOutCount: number;
+  hasPathWarning: boolean;
+  pathWarningText: string | null;
+  activeMarketPriceIndex: number;
+  activeEventBanner: string | null;
+  furniture: PlacedFurniture[];
+  customers: CustomerParty[];
+  kitchenOrders: KitchenOrder[];
+}
+
+export interface SaveSlotMeta {
+  slotId: string;
+  fileName: string;
+  restaurantName: string;
+  scenarioId: ScenarioId;
+  flagCode: 'JP' | 'US' | 'FR' | 'HK';
+  year: number;
+  month: number;
+  dayOfMonth: number;
+  cash: number;
+  starRating: number;
+  savedAt: string;
+}
+
+export interface SerializedGameState {
+  version: number;
+  scenarioId: ScenarioId;
+  gameMode: GameMode;
+  restaurantName: string;
+  year: number;
+  month: number;
+  dayOfMonth: number;
+  weekday: number;
+  dayIndex: number;
+  clockMinutes: number;
+  dayPhase: DayPhase;
+  weather: WeatherType;
+  tomorrowWeather: WeatherType;
+  cash: number;
+  loanBalance: number;
+  starRating: number;
+  fame: number;
+  magazineRank: number;
+  cumulativeGuests: number;
+  evalHistory: number[];
+  floorDirt: number;
+  restroomDirt: number;
+  surfaces: SurfaceTheme;
+  operations: OperationsConfig;
+  dishes: DishState[];
+  staff: StaffMember[];
+  furniture: PlacedFurniture[];
+  activeCampaigns: ActiveCampaign[];
+  ledgerHistory: DailyLedger[];
+  ticker: TickerEvent[];
+  yesterdaySoldMap: Record<string, number>;
+  recentSalesHistory: Array<Record<string, number>>;
+}

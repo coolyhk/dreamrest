@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { BistroSimulation } from '../BistroSimulation';
+import { CUSTOMER_ARCHETYPES, SCENARIOS } from '../catalogs';
+import { calcDecorMetrics, calcDishTasteScore, calcEntryProbability, calcFairPrice } from '../formulas';
+import { buildBlockedGrid, findPath, validateLayoutReachability } from '../gridMath';
+
+describe('Dream Bistro Simulation Core', () => {
+  it('validates starter layout reachability and detects blocked layouts', () => {
+    const sim = new BistroSimulation('newyork', 'Paradise', 'standard', false);
+    const res = validateLayoutReachability(sim.furniture);
+    expect(res.ok).toBe(true);
+
+    const blocked = buildBlockedGrid(sim.furniture);
+    const path = findPath(blocked, { tx: 4, tz: 11 }, { tx: 8, tz: 8 });
+    expect(path.length).toBeGreaterThan(0);
+
+    // Placing furniture directly on entrance must fail
+    const badPlace = sim.placeFurniture('table_2', 4, 11, 0);
+    expect(badPlace.ok).toBe(false);
+  });
+
+  it('models luxury fit & price elasticity in entry probability', () => {
+    const student = CUSTOMER_ARCHETYPES.STUDENT;
+    const wealthy = CUSTOMER_ARCHETYPES.WEALTHY_DINER;
+    const baseCtx = {
+      starRating: 2,
+      fame: 40,
+      avgCustomerRating: 225,
+      adEntryBonus: 0,
+      menuVarietyCount: 5,
+      hasCompatibleSeat: true,
+      waitQueueLength: 0,
+      minutesUntilClose: 180,
+      acceptingGuests: true,
+    };
+    const lowLux = { luxury: 24, trendiness: 48, atmosphere: 60, cleanliness: 90, seats: 24, burnerSlots: 4 };
+    const highLux = { luxury: 90, trendiness: 68, atmosphere: 75, cleanliness: 95, seats: 24, burnerSlots: 4 };
+
+    const studentBudget = calcEntryProbability(student, { ...baseCtx, decor: lowLux, weightedMenuPrice: 220 });
+    const studentExpensiveFancy = calcEntryProbability(student, { ...baseCtx, decor: highLux, weightedMenuPrice: 520 });
+    expect(studentBudget).toBeGreaterThan(studentExpensiveFancy * 2);
+
+    const wealthyFancy = calcEntryProbability(wealthy, { ...baseCtx, decor: highLux, weightedMenuPrice: 700 });
+    const wealthyCheap = calcEntryProbability(wealthy, { ...baseCtx, decor: lowLux, weightedMenuPrice: 700 });
+    expect(wealthyFancy).toBeGreaterThan(wealthyCheap);
+  });
+
+  it('penalizes rushed cook time (<0.75 * ideal) and rewards quality tier & specialty', () => {
+    const sim = new BistroSimulation('tokyo');
+    const omurice = sim.dishes.find((d) => d.id === 'omurice')!;
+    const chef = sim.staff.find((s) => s.id === 'chef_kobayashi')!; // specialty: PASTA_RICE
+    const arch = CUSTOMER_ARCHETYPES.OFFICE_WORKER;
+
+    const normal = calcDishTasteScore(
+      { ...omurice, configuredCookTime: omurice.idealCookTime, qualityTier: 3 },
+      chef,
+      arch,
+      0,
+      () => 0.5
+    );
+    const rushed = calcDishTasteScore(
+      { ...omurice, configuredCookTime: 1, qualityTier: 3 },
+      chef,
+      arch,
+      0,
+      () => 0.5
+    );
+    const premium = calcDishTasteScore(
+      { ...omurice, configuredCookTime: omurice.idealCookTime, qualityTier: 5 },
+      chef,
+      arch,
+      0,
+      () => 0.5
+    );
+    expect(normal).toBeGreaterThan(rushed + 15);
+    expect(premium).toBeGreaterThan(normal + 10);
+  });
+
+  it('computes sensible fair prices & decor metrics', () => {
+    const sim = new BistroSimulation('paris');
+    const decor = calcDecorMetrics(sim.furniture, sim.surfaces, sim.operations, 0, 0);
+    expect(decor.seats).toBeGreaterThanOrEqual(20);
+    expect(decor.burnerSlots).toBe(4);
+    expect(decor.cleanliness).toBe(100);
+
+    const steak = sim.dishes.find((d) => d.id === 'sirloin_steak')!;
+    const parisFair = calcFairPrice(steak, 2, SCENARIOS.paris);
+    const tokyoFair = calcFairPrice(steak, 2, SCENARIOS.tokyo);
+    expect(parisFair).toBeGreaterThan(tokyoFair);
+  });
+
+  it('simulates a full business day through settlement without NaN or deadlocks', () => {
+    const sim = new BistroSimulation('newyork', 'Paradise', 'standard', true);
+    sim.setRngSeed(42);
+    sim.setSpeed(1);
+    let safety = 0;
+    while (sim.dayPhase !== 'DAILY_SETTLEMENT' && safety < 6000) {
+      sim.fixedTick(0.2); // 0.4 sim min per step -> ~1800 steps for 11h day
+      safety += 1;
+    }
+    expect(sim.dayPhase).toBe('DAILY_SETTLEMENT');
+    expect(sim.latestLedger).not.toBeNull();
+    const ledger = sim.latestLedger!;
+    expect(Number.isNaN(ledger.netProfit)).toBe(false);
+    expect(Number.isNaN(sim.cash)).toBe(false);
+    expect(ledger.guestsServed).toBeGreaterThan(0);
+    expect(ledger.totalRevenue).toBeGreaterThan(0);
+
+    // Advance cleanly to next day
+    sim.startNextDay();
+    expect(sim.dayIndex).toBe(2);
+    expect(sim.dayPhase).toBe('OPEN');
+    expect(sim.dayOfMonth).toBe(2);
+  });
+});

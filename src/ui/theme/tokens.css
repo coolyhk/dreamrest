@@ -1,0 +1,258 @@
+:root {
+  /* Smoked Walnut & Espresso Glass */
+  --bg-walnut-950: #140e0b;
+  --bg-walnut-900: #1e1612;
+  --bg-walnut-800: #2c211b;
+  --bg-walnut-700: #3e2f26;
+  --hud-glass: rgba(24, 17, 13, 0.88);
+  --hud-glass-dense: rgba(20, 14, 11, 0.94);
+
+  /* Bistro Cream Parchment Ledgers */
+  --bg-parchment-50: #faf6ee;
+  --bg-parchment-100: #f2e9d8;
+  --bg-parchment-200: #e5d7be;
+  --ink-espresso: #261a14;
+  --ink-umber: #634f42;
+  --ink-ivory: #f5ece0;
+  --ink-muted: #bba896;
+
+  /* Burnished Brass & Champagne Gold */
+  --brass-700: #7d5d2e;
+  --brass-500: #c89b54;
+  --brass-400: #e2bc76;
+  --brass-300: #f5dda4;
+
+  /* Semantic Bistro Signals */
+  --sig-profit-dark: #68d08f;
+  --sig-profit-light: #246b42;
+  --sig-loss-dark: #f06e63;
+  --sig-loss-light: #b83b32;
+  --sig-warn: #e8a23a;
+  --sig-vip: #f5d378;
+  --sig-info: #6ea8dc;
+
+  /* Typography */
+  --font-display: 'Noto Serif TC', 'Songti TC', Georgia, serif;
+  --font-sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Noto Sans TC', monospace;
+
+  /* Radii & Shadows */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-hud: inset 0 0 0 1px rgba(245, 221, 164, 0.14), 0 8px 24px rgba(10, 6, 4, 0.56);
+  --shadow-folio: inset 0 0 0 3px var(--bg-parchment-200), 0 22px 54px rgba(10, 6, 4, 0.68);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #161b2c;
+  color: var(--ink-ivory);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+}
+
+.bistro-hud-panel {
+  background: var(--hud-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--brass-700);
+  box-shadow: var(--shadow-hud);
+  border-radius: var(--radius-md);
+}
+
+.bistro-parchment {
+  background: linear-gradient(180deg, var(--bg-parchment-50) 0%, var(--bg-parchment-100) 100%);
+  color: var(--ink-espresso);
+  border: 1.5px solid var(--brass-500);
+  box-shadow: var(--shadow-folio);
+  border-radius: var(--radius-lg);
+}
+
+/* Reusable Brass Buttons */
+.btn-brass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--brass-400);
+  background: linear-gradient(180deg, #d8ab5b 0%, #a87b32 100%);
+  color: #1c120b;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.12s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 248, 224, 0.55);
+}
+
+.btn-brass:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-brass:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-brass:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-walnut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--brass-700);
+  background: rgba(44, 33, 27, 0.92);
+  color: var(--ink-ivory);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-walnut:hover:not(:disabled) {
+  background: var(--bg-walnut-700);
+  border-color: var(--brass-400);
+}
+
+.btn-walnut.active {
+  background: linear-gradient(180deg, #d8ab5b 0%, #a87b32 100%);
+  color: #1a110b;
+  border-color: var(--brass-300);
+}
+
+.btn-parchment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #b59a74;
+  background: #fffaf0;
+  color: var(--ink-espresso);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-parchment:hover:not(:disabled) {
+  background: #f5ebd8;
+  border-color: var(--brass-500);
+}
+
+.btn-parchment.active {
+  background: #2c211b;
+  color: var(--brass-300);
+  border-color: var(--brass-500);
+}
+
+.btn-parchment:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Custom Scrollbar for parchment modals */
+.folio-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.folio-scroll::-webkit-scrollbar-track {
+  background: rgba(125, 93, 46, 0.12);
+  border-radius: 99px;
+}
+.folio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(125, 93, 46, 0.45);
+  border-radius: 99px;
+}
+.folio-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(125, 93, 46, 0.68);
+}
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -70%) scale(1.05);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -150%) scale(0.95);
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes stampThud {
+  0% {
+    opacity: 0;
+    transform: rotate(-16deg) scale(1.9);
+  }
+  65% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(1);
+  }
+}
+
+@keyframes pulseSoft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}

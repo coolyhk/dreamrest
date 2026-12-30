@@ -1,0 +1,424 @@
+import * as THREE from 'three';
+import { createKitchenSubwayTile, createTablecloth } from '../art/textures/pbrGenerator';
+import { getFurnitureWorldCenter, getSeatWorldPositions } from '../sim/gridMath';
+import type { FurnitureType, PlacedFurniture, TableclothStyle } from '../sim/types';
+
+export class FurnitureFactory {
+  private readonly clothMats: Record<TableclothStyle, THREE.MeshStandardMaterial>;
+  private readonly woodMat: THREE.MeshStandardMaterial;
+  private readonly mahoganyMat: THREE.MeshStandardMaterial;
+  private readonly brassMat: THREE.MeshStandardMaterial;
+  private readonly steelMat: THREE.MeshStandardMaterial;
+  private readonly subwayMat: THREE.MeshStandardMaterial;
+  private readonly lampShadeGreen: THREE.MeshStandardMaterial;
+  private readonly lampShadeAmber: THREE.MeshStandardMaterial;
+  private readonly lampBulbMat: THREE.MeshStandardMaterial;
+  private readonly stoveFlameMat: THREE.MeshStandardMaterial;
+  private readonly plantMat: THREE.MeshStandardMaterial;
+  private readonly potMat: THREE.MeshStandardMaterial;
+  private readonly dirtyBadgeMat: THREE.MeshBasicMaterial;
+  private readonly disposables: Array<{ dispose: () => void }> = [];
+
+  private currentCloth: TableclothStyle = 'peach';
+
+  constructor() {
+    const peach = createTablecloth('peach');
+    const ivory = createTablecloth('ivory');
+    const burgundy = createTablecloth('burgundy');
+    const subway = createKitchenSubwayTile();
+    for (const t of [peach, ivory, burgundy, subway]) {
+      this.disposables.push(t.map, t.roughnessMap, t.bumpMap);
+    }
+
+    this.clothMats = {
+      peach: this.reg(new THREE.MeshStandardMaterial({ ...peach, bumpScale: 0.03, roughness: 0.85 })),
+      ivory: this.reg(new THREE.MeshStandardMaterial({ ...ivory, bumpScale: 0.03, roughness: 0.85 })),
+      burgundy: this.reg(new THREE.MeshStandardMaterial({ ...burgundy, bumpScale: 0.03, roughness: 0.85 })),
+    };
+    this.woodMat = this.reg(new THREE.MeshStandardMaterial({ color: '#543322', roughness: 0.72 }));
+    this.mahoganyMat = this.reg(new THREE.MeshStandardMaterial({ color: '#422219', roughness: 0.48, metalness: 0.08 }));
+    this.brassMat = this.reg(new THREE.MeshStandardMaterial({ color: '#C99A49', roughness: 0.32, metalness: 0.8 }));
+    this.steelMat = this.reg(new THREE.MeshStandardMaterial({ color: '#A5AEBA', roughness: 0.3, metalness: 0.82 }));
+    this.subwayMat = this.reg(new THREE.MeshStandardMaterial({ ...subway, roughness: 0.38, bumpScale: 0.02 }));
+    this.lampShadeGreen = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#2A8A5C',
+        emissive: '#38B574',
+        emissiveIntensity: 0.85,
+        roughness: 0.35,
+      })
+    );
+    this.lampShadeAmber = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#F5C469',
+        emissive: '#FFA940',
+        emissiveIntensity: 1.5,
+        roughness: 0.3,
+      })
+    );
+    this.lampBulbMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#FFF3CC',
+        emissive: '#FFB952',
+        emissiveIntensity: 2.2,
+      })
+    );
+    this.stoveFlameMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#FF9E3D',
+        emissive: '#FF5E1A',
+        emissiveIntensity: 2.4,
+      })
+    );
+    this.plantMat = this.reg(new THREE.MeshStandardMaterial({ color: '#2F7A48', roughness: 0.85 }));
+    this.potMat = this.reg(new THREE.MeshStandardMaterial({ color: '#8F4D34', roughness: 0.82 }));
+    this.dirtyBadgeMat = this.reg(new THREE.MeshBasicMaterial({ color: '#8F6A48' }));
+  }
+
+  setTableclothStyle(style: TableclothStyle): void {
+    this.currentCloth = style;
+  }
+
+  updateGlow(lampFactor: number, elapsedSec: number): void {
+    const f = 1 + Math.sin(elapsedSec * 6.0) * 0.14;
+    this.lampBulbMat.emissiveIntensity = 0.85 + lampFactor * 1.4;
+    this.lampShadeGreen.emissiveIntensity = 0.45 + lampFactor * 0.9;
+    this.lampShadeAmber.emissiveIntensity = 0.65 + lampFactor * 1.25;
+    this.stoveFlameMat.emissiveIntensity = 1.65 + 0.95 * f;
+  }
+
+  buildMesh(item: PlacedFurniture): THREE.Group {
+    const g = new THREE.Group();
+    const c = getFurnitureWorldCenter(item);
+    g.position.set(c.x, 0, c.z);
+    g.userData = { furnitureId: item.id, type: item.type };
+
+    const rotY = item.rotation * (Math.PI / 2);
+    const inner = new THREE.Group();
+    inner.rotation.y = rotY;
+    g.add(inner);
+
+    const w = item.width;
+    const d = item.depth;
+
+    switch (item.type) {
+      case 'table_2':
+      case 'table_4':
+      case 'table_6':
+      case 'table_luxury': {
+        const tw = w - 0.14;
+        const td = d - 0.18;
+        const clothMat = item.type === 'table_luxury' ? this.clothMats.burgundy : this.clothMats[this.currentCloth];
+        // Pedestal legs
+        const legCount = item.type === 'table_6' ? 2 : 1;
+        for (let i = 0; i < legCount; i++) {
+          const lx = legCount === 2 ? (i === 0 ? -0.75 : 0.75) : 0;
+          const leg = new THREE.Mesh(this.box(0.14, 0.56, 0.14), this.woodMat);
+          leg.position.set(lx, 0.28, 0);
+          leg.castShadow = true;
+          inner.add(leg);
+        }
+        // Draped tabletop cloth
+        const top = new THREE.Mesh(this.box(tw, 0.28, td), clothMat);
+        top.position.y = 0.6;
+        top.castShadow = true;
+        top.receiveShadow = true;
+        inner.add(top);
+
+        // Warm banker table lamp (green or amber homage to Bistro 2!)
+        const lampBase = new THREE.Mesh(this.cyl(0.05, 0.08, 0.16), this.brassMat);
+        lampBase.position.set(0, 0.82, 0);
+        inner.add(lampBase);
+        const shade = new THREE.Mesh(
+          this.cyl(0.08, 0.16, 0.14),
+          item.type === 'table_luxury' || item.type === 'table_2' ? this.lampShadeAmber : this.lampShadeGreen
+        );
+        shade.position.set(0, 0.94, 0);
+        inner.add(shade);
+
+        // Chairs positioned directly in world-aligned seat coordinates (not rotated inner)
+        const seats = getSeatWorldPositions(item);
+        for (const s of seats) {
+          const ch = this.buildChair();
+          ch.position.set(s.x - c.x, 0, s.z - c.z);
+          ch.rotation.y = Math.atan2(s.faceX, s.faceZ);
+          g.add(ch);
+        }
+
+        // Dirty table plate stack indicator
+        if (item.isDirty) {
+          const dirty = new THREE.Mesh(this.cyl(0.14, 0.12, 0.06), this.dirtyBadgeMat);
+          dirty.position.set(0.28, 0.77, 0.12);
+          g.add(dirty);
+        }
+        break;
+      }
+
+      case 'register': {
+        const counter = new THREE.Mesh(this.box(w - 0.1, 0.92, d - 0.18), this.mahoganyMat);
+        counter.position.y = 0.46;
+        counter.castShadow = true;
+        counter.receiveShadow = true;
+        inner.add(counter);
+        const topSlab = new THREE.Mesh(this.box(w - 0.02, 0.08, d - 0.1), this.brassMat);
+        topSlab.position.y = 0.94;
+        inner.add(topSlab);
+        // Vintage register box + glowing green LCD display
+        const regBox = new THREE.Mesh(this.box(0.55, 0.36, 0.45), this.steelMat);
+        regBox.position.set(-0.35, 1.16, 0);
+        regBox.castShadow = true;
+        inner.add(regBox);
+        const screen = new THREE.Mesh(
+          this.box(0.32, 0.12, 0.05),
+          this.reg(new THREE.MeshStandardMaterial({ color: '#8CFFA8', emissive: '#38D970', emissiveIntensity: 1.8 }))
+        );
+        screen.position.set(-0.35, 1.38, 0.16);
+        inner.add(screen);
+        // Menu ledger book
+        const book = new THREE.Mesh(this.box(0.38, 0.06, 0.28), this.clothMats.burgundy);
+        book.position.set(0.45, 1.01, 0);
+        inner.add(book);
+        break;
+      }
+
+      case 'kitchen_stove': {
+        const body = new THREE.Mesh(this.box(w - 0.06, 0.88, d - 0.08), this.steelMat);
+        body.position.y = 0.44;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        inner.add(body);
+        // Glowing gas burners
+        for (const bx of [-0.45, 0.45]) {
+          const grate = new THREE.Mesh(this.cyl(0.24, 0.26, 0.05), this.mahoganyMat);
+          grate.position.set(bx, 0.91, 0);
+          inner.add(grate);
+          const flame = new THREE.Mesh(this.cyl(0.14, 0.16, 0.06), this.stoveFlameMat);
+          flame.position.set(bx, 0.94, 0);
+          inner.add(flame);
+        }
+        // Copper pot
+        const pot = new THREE.Mesh(
+          this.cyl(0.16, 0.15, 0.22),
+          this.reg(new THREE.MeshStandardMaterial({ color: '#C97B4B', roughness: 0.3, metalness: 0.72 }))
+        );
+        pot.position.set(-0.45, 1.06, 0);
+        inner.add(pot);
+        // Exhaust hood floating cleanly above stove
+        const hood = new THREE.Mesh(this.box(w, 0.32, d + 0.1), this.steelMat);
+        hood.position.set(0, 2.38, 0);
+        hood.castShadow = true;
+        inner.add(hood);
+        break;
+      }
+
+      case 'kitchen_pass': {
+        const base = new THREE.Mesh(this.box(w - 0.1, 0.88, d - 0.06), this.subwayMat);
+        base.position.y = 0.44;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        inner.add(base);
+        const shelf = new THREE.Mesh(this.box(w + 0.05, 0.08, d), this.woodMat);
+        shelf.position.y = 0.92;
+        shelf.castShadow = true;
+        inner.add(shelf);
+        // Service bell!
+        const bell = new THREE.Mesh(this.cyl(0.06, 0.11, 0.08), this.brassMat);
+        bell.position.set(0, 1.0, -0.55);
+        inner.add(bell);
+        break;
+      }
+
+      case 'restroom': {
+        const booth = new THREE.Mesh(this.box(w - 0.1, 2.15, d - 0.1), this.subwayMat);
+        booth.position.y = 1.075;
+        booth.castShadow = true;
+        booth.receiveShadow = true;
+        inner.add(booth);
+        const door = new THREE.Mesh(this.box(0.12, 1.65, 0.8), this.woodMat);
+        door.position.set(-w / 2 + 0.03, 0.825, 0);
+        inner.add(door);
+        const trim = new THREE.Mesh(this.box(w - 0.06, 0.12, d - 0.06), this.mahoganyMat);
+        trim.position.y = 2.18;
+        inner.add(trim);
+        break;
+      }
+
+      case 'plant_boxwood': {
+        const pot = new THREE.Mesh(this.cyl(0.24, 0.18, 0.42), this.potMat);
+        pot.position.y = 0.21;
+        pot.castShadow = true;
+        inner.add(pot);
+        const bush = new THREE.Mesh(this.reg(new THREE.DodecahedronGeometry(0.36, 0)), this.plantMat);
+        bush.position.y = 0.68;
+        bush.castShadow = true;
+        inner.add(bush);
+        break;
+      }
+
+      case 'lamp_floor': {
+        const base = new THREE.Mesh(this.cyl(0.14, 0.2, 0.08), this.brassMat);
+        base.position.y = 0.04;
+        inner.add(base);
+        const pole = new THREE.Mesh(this.cyl(0.035, 0.04, 1.72), this.brassMat);
+        pole.position.y = 0.9;
+        pole.castShadow = true;
+        inner.add(pole);
+        const shade = new THREE.Mesh(this.cyl(0.18, 0.28, 0.34), this.lampShadeAmber);
+        shade.position.y = 1.85;
+        inner.add(shade);
+        break;
+      }
+
+      case 'painting_easel': {
+        const stand = new THREE.Mesh(this.box(0.12, 1.45, 0.12), this.woodMat);
+        stand.position.y = 0.725;
+        stand.rotation.x = -0.15;
+        stand.castShadow = true;
+        inner.add(stand);
+        const canvas = new THREE.Mesh(this.box(0.66, 0.56, 0.06), this.clothMats.ivory);
+        canvas.position.set(0, 1.05, 0.08);
+        canvas.rotation.x = -0.15;
+        canvas.castShadow = true;
+        inner.add(canvas);
+        const frame = new THREE.Mesh(this.box(0.72, 0.62, 0.04), this.brassMat);
+        frame.position.set(0, 1.05, 0.06);
+        frame.rotation.x = -0.15;
+        inner.add(frame);
+        break;
+      }
+
+      case 'statue_antique': {
+        const ped = new THREE.Mesh(this.box(0.55, 0.72, 0.55), this.subwayMat);
+        ped.position.y = 0.36;
+        ped.castShadow = true;
+        inner.add(ped);
+        const bust = new THREE.Mesh(this.cyl(0.16, 0.22, 0.68), this.clothMats.ivory);
+        bust.position.y = 1.06;
+        bust.castShadow = true;
+        inner.add(bust);
+        const head = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.18, 10, 10)), this.clothMats.ivory);
+        head.position.y = 1.54;
+        inner.add(head);
+        break;
+      }
+
+      case 'jukebox': {
+        const body = new THREE.Mesh(this.box(0.68, 1.18, 0.48), this.mahoganyMat);
+        body.position.y = 0.59;
+        body.castShadow = true;
+        inner.add(body);
+        const arch = new THREE.Mesh(this.cyl(0.32, 0.32, 0.46), this.lampShadeAmber);
+        arch.rotation.x = Math.PI / 2;
+        arch.position.set(0, 1.18, 0);
+        inner.add(arch);
+        break;
+      }
+
+      case 'chandelier': {
+        const chain = new THREE.Mesh(this.cyl(0.03, 0.03, 0.9), this.brassMat);
+        chain.position.y = 3.1;
+        inner.add(chain);
+        const ring = new THREE.Mesh(this.reg(new THREE.TorusGeometry(0.45, 0.04, 6, 12)), this.brassMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 2.68;
+        inner.add(ring);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const bulb = new THREE.Mesh(this.reg(new THREE.SphereGeometry(0.08, 6, 6)), this.lampBulbMat);
+          bulb.position.set(Math.cos(ang) * 0.45, 2.75, Math.sin(ang) * 0.45);
+          inner.add(bulb);
+        }
+        break;
+      }
+
+      case 'cctv': {
+        const cam = new THREE.Mesh(this.box(0.24, 0.14, 0.32), this.steelMat);
+        cam.position.set(0, 2.35, 0);
+        inner.add(cam);
+        const led = new THREE.Mesh(
+          this.reg(new THREE.SphereGeometry(0.04, 6, 6)),
+          this.reg(new THREE.MeshBasicMaterial({ color: '#FF453A' }))
+        );
+        led.position.set(0, 2.35, 0.17);
+        inner.add(led);
+        break;
+      }
+
+      case 'sprinkler': {
+        const disc = new THREE.Mesh(this.cyl(0.18, 0.18, 0.06), this.brassMat);
+        disc.position.y = 2.8;
+        inner.add(disc);
+        break;
+      }
+    }
+
+    return g;
+  }
+
+  buildGhostMesh(type: FurnitureType, valid: boolean): THREE.Group {
+    const mock: PlacedFurniture = {
+      id: 'ghost',
+      type,
+      tileX: 0,
+      tileZ: 0,
+      rotation: 0,
+      width: type === 'table_6' ? 3 : type === 'table_4' || type === 'table_luxury' || type === 'kitchen_stove' || type === 'register' || type === 'restroom' ? 2 : 1,
+      depth: type === 'kitchen_pass' || type === 'restroom' ? 2 : 1,
+      seats: 0,
+      occupiedByPartyId: null,
+      isDirty: false,
+      durability: 100,
+      luxury: 0,
+      trendiness: 0,
+      atmosphere: 0,
+      auraRadius: 0,
+      burnerSlots: 0,
+      cost: 0,
+    };
+    const g = this.buildMesh(mock);
+    g.position.set(0, 0, 0);
+    const ghostMat = new THREE.MeshBasicMaterial({
+      color: valid ? '#38D97A' : '#F0564A',
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    g.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        (obj as THREE.Mesh).material = ghostMat;
+        (obj as THREE.Mesh).castShadow = false;
+      }
+    });
+    return g;
+  }
+
+  private buildChair(): THREE.Group {
+    const ch = new THREE.Group();
+    const seat = new THREE.Mesh(this.box(0.36, 0.06, 0.34), this.woodMat);
+    seat.position.y = 0.36;
+    seat.castShadow = true;
+    ch.add(seat);
+    const back = new THREE.Mesh(this.box(0.36, 0.42, 0.06), this.woodMat);
+    back.position.set(0, 0.6, -0.15);
+    back.castShadow = true;
+    ch.add(back);
+    return ch;
+  }
+
+  private box(w: number, h: number, d: number): THREE.BoxGeometry {
+    return this.reg(new THREE.BoxGeometry(w, h, d));
+  }
+
+  private cyl(rt: number, rb: number, h: number): THREE.CylinderGeometry {
+    return this.reg(new THREE.CylinderGeometry(rt, rb, h, 8));
+  }
+
+  private reg<T extends { dispose: () => void }>(d: T): T {
+    this.disposables.push(d);
+    return d;
+  }
+
+  dispose(): void {
+    for (const d of this.disposables) d.dispose();
+  }
+}
