@@ -153,6 +153,8 @@ export class BistroEngine {
   private readonly selectRing: THREE.Mesh;
   private ghostGroup: THREE.Group | null = null;
   private ghostKey = '';
+  private ghostValid = true;
+  private readonly furnMeshMap = new Map<string, { sig: string; mesh: THREE.Group }>();
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -502,6 +504,7 @@ export class BistroEngine {
   private clearGhost(): void {
     if (this.ghostGroup) {
       this.scene.remove(this.ghostGroup);
+      this.furnFactory.disposeGroup(this.ghostGroup);
       this.ghostGroup = null;
       this.ghostKey = '';
     }
@@ -544,13 +547,18 @@ export class BistroEngine {
       this.sim.unlockedPlots
     ).valid;
 
-    const key = `${activeType}:${valid}:${def.width}x${def.depth}`;
+    // Only rebuild ghost geometry when furniture type/size changes; validity toggles swap shared materials in-place (zero GPU allocs!)
+    const key = `${activeType}:${def.width}x${def.depth}`;
     if (key !== this.ghostKey) {
       this.clearGhost();
       const g = this.furnFactory.buildGhostMesh(activeType, valid, def.width, def.depth);
       this.ghostGroup = g;
       this.ghostKey = key;
+      this.ghostValid = valid;
       this.scene.add(g);
+    } else if (this.ghostGroup && valid !== this.ghostValid) {
+      this.ghostValid = valid;
+      this.furnFactory.setGhostValid(this.ghostGroup, valid);
     }
 
     const fp = getRotatedFootprint(def.width, def.depth, this.buildState.rotation);
@@ -582,6 +590,8 @@ export class BistroEngine {
     const sig =
       plotsSig +
       '|' +
+      this.sim.kitchenPlotId +
+      '|' +
       cloth +
       '|' +
       this.sim.surfaces.floorStyle +
@@ -607,20 +617,47 @@ export class BistroEngine {
     this.diorama.applySurfaceTheme(this.sim.surfaces);
     this.furnFactory.setTableclothStyle(cloth);
 
-    while (this.furnGroup.children.length > 0) {
-      this.furnGroup.remove(this.furnGroup.children[0]);
-    }
+    // Incremental diffing: ONLY rebuild furniture items that were added/moved/rotated/dirtied,
+    // and cleanly dispose transient GPU buffers of removed/replaced items (eliminates mobile OOM crashes!)
+    const aliveIds = new Set<string>();
     this.stovePositions = [];
+
     for (const item of this.sim.furniture) {
-      const m = this.furnFactory.buildMesh(item);
-      m.userData.furnitureId = item.id;
-      if (this.buildState.active && this.buildState.tool === 'move' && this.buildState.movingId === item.id) {
-        m.visible = false;
+      aliveIds.add(item.id);
+      const itemSig = `${item.type}:${item.tileX},${item.tileZ},${item.rotation},${item.isDirty ? 1 : 0}:${cloth}`;
+      const existing = this.furnMeshMap.get(item.id);
+
+      let mesh: THREE.Group;
+      if (existing && existing.sig === itemSig) {
+        mesh = existing.mesh;
+      } else {
+        if (existing) {
+          this.furnGroup.remove(existing.mesh);
+          this.furnFactory.disposeGroup(existing.mesh);
+        }
+        mesh = this.furnFactory.buildMesh(item);
+        mesh.userData.furnitureId = item.id;
+        this.furnGroup.add(mesh);
+        this.furnMeshMap.set(item.id, { sig: itemSig, mesh });
       }
-      this.furnGroup.add(m);
+
+      mesh.visible = !(
+        this.buildState.active &&
+        this.buildState.tool === 'move' &&
+        this.buildState.movingId === item.id
+      );
+
       if (item.type === 'kitchen_stove' || item.type === 'kitchen_oven' || item.type === 'table_teppan_4') {
         const c = getFurnitureWorldCenter(item);
         this.stovePositions.push({ x: c.x, z: c.z });
+      }
+    }
+
+    for (const [id, entry] of this.furnMeshMap) {
+      if (!aliveIds.has(id)) {
+        this.furnGroup.remove(entry.mesh);
+        this.furnFactory.disposeGroup(entry.mesh);
+        this.furnMeshMap.delete(id);
       }
     }
   }
@@ -1178,6 +1215,11 @@ export class BistroEngine {
     window.visualViewport?.removeEventListener('resize', this.onResize);
 
     this.clearGhost();
+    for (const entry of this.furnMeshMap.values()) {
+      this.furnGroup.remove(entry.mesh);
+      this.furnFactory.disposeGroup(entry.mesh);
+    }
+    this.furnMeshMap.clear();
     for (const s of this.billboardSlots) {
       s.geom.dispose();
       s.dishGeom.dispose();

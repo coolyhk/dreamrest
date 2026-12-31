@@ -56,6 +56,15 @@ export class FurnitureFactory {
   private readonly aquariumMat: THREE.MeshStandardMaterial;
   private readonly masterpieceMats = new Map<MasterpieceType, { mat: THREE.MeshStandardMaterial; aspect: number }>();
   private readonly disposables: Array<{ dispose: () => void }> = [];
+  private readonly sharedResources = new Set<object>();
+  private readonly boxCache = new Map<string, THREE.BoxGeometry>();
+  private readonly cylCache = new Map<string, THREE.CylinderGeometry>();
+  private readonly ghostValidMat: THREE.MeshBasicMaterial;
+  private readonly ghostInvalidMat: THREE.MeshBasicMaterial;
+  private readonly arrowOutlineMat: THREE.MeshBasicMaterial;
+  private readonly arrowValidMat: THREE.MeshBasicMaterial;
+  private readonly arrowInvalidMat: THREE.MeshBasicMaterial;
+  private isConstructing = true;
 
   private currentCloth: TableclothStyle = 'peach';
 
@@ -391,6 +400,23 @@ export class FurnitureFactory {
       );
       this.masterpieceMats.set(at, { mat, aspect: set.aspect });
     }
+
+    this.ghostValidMat = this.reg(
+      new THREE.MeshBasicMaterial({ color: '#38D97A', transparent: true, opacity: 0.48, depthWrite: false })
+    );
+    this.ghostInvalidMat = this.reg(
+      new THREE.MeshBasicMaterial({ color: '#F0564A', transparent: true, opacity: 0.48, depthWrite: false })
+    );
+    this.arrowOutlineMat = this.reg(
+      new THREE.MeshBasicMaterial({ color: '#1A110B', side: THREE.DoubleSide, depthTest: false, depthWrite: false })
+    );
+    this.arrowValidMat = this.reg(
+      new THREE.MeshBasicMaterial({ color: '#FFE055', side: THREE.DoubleSide, depthTest: false, depthWrite: false })
+    );
+    this.arrowInvalidMat = this.reg(
+      new THREE.MeshBasicMaterial({ color: '#FF7A70', side: THREE.DoubleSide, depthTest: false, depthWrite: false })
+    );
+    this.isConstructing = false;
   }
 
   setTableclothStyle(style: TableclothStyle): void {
@@ -3012,37 +3038,27 @@ export class FurnitureFactory {
     };
     const g = this.buildMesh(mock);
     g.position.set(0, 0, 0);
-    const ghostMat = new THREE.MeshBasicMaterial({
-      color: valid ? '#38D97A' : '#F0564A',
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-    });
+    const ghostMat = valid ? this.ghostValidMat : this.ghostInvalidMat;
     g.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
-        (obj as THREE.Mesh).material = ghostMat;
-        (obj as THREE.Mesh).castShadow = false;
+        const mesh = obj as THREE.Mesh;
+        if (mesh.material && !Array.isArray(mesh.material) && !this.sharedResources.has(mesh.material)) {
+          mesh.material.dispose();
+        }
+        mesh.material = ghostMat;
+        mesh.userData.isGhostBody = true;
+        mesh.castShadow = false;
       }
     });
 
     // Crisp bright 3D Front-Direction Arrow pointing toward local +Z (front of object)!
     const arrowGroup = new THREE.Group();
-    const outlineMat = new THREE.MeshBasicMaterial({
-      color: '#1A110B',
-      side: THREE.DoubleSide,
-      depthTest: false,
-      depthWrite: false,
-    });
-    const arrowMat = new THREE.MeshBasicMaterial({
-      color: valid ? '#FFE055' : '#FF7A70',
-      side: THREE.DoubleSide,
-      depthTest: false,
-      depthWrite: false,
-    });
+    const outlineMat = this.arrowOutlineMat;
+    const arrowMat = valid ? this.arrowValidMat : this.arrowInvalidMat;
 
     const frontEdgeZ = depth / 2 + 0.14;
     // Dark outline base (renderOrder 24 — always drawn UNDER the golden arrow!)
-    const shaftOutline = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.48), outlineMat);
+    const shaftOutline = new THREE.Mesh(this.box(0.24, 0.04, 0.48), outlineMat);
     shaftOutline.position.set(0, 0.12, frontEdgeZ + 0.18);
     shaftOutline.renderOrder = 24;
 
@@ -3053,21 +3069,58 @@ export class FurnitureFactory {
     headOutline.renderOrder = 24;
 
     // Bright golden arrow core (renderOrder 26 — always drawn cleanly ON TOP!)
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.42), arrowMat);
+    const shaft = new THREE.Mesh(this.box(0.15, 0.06, 0.42), arrowMat);
     shaft.position.set(0, 0.15, frontEdgeZ + 0.18);
     shaft.renderOrder = 26;
+    shaft.userData.isGhostArrowCore = true;
 
     const head = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.42, 4), arrowMat);
     head.rotation.set(Math.PI / 2, Math.PI / 4, 0);
     head.scale.set(1, 1, 0.28);
     head.position.set(0, 0.15, frontEdgeZ + 0.56);
     head.renderOrder = 26;
+    head.userData.isGhostArrowCore = true;
 
     arrowGroup.add(shaftOutline, headOutline, shaft, head);
     arrowGroup.name = 'front_direction_arrow';
     g.add(arrowGroup);
 
     return g;
+  }
+
+  /** Fast zero-allocation validity tint swap for active build ghost */
+  setGhostValid(group: THREE.Group, valid: boolean): void {
+    const bodyMat = valid ? this.ghostValidMat : this.ghostInvalidMat;
+    const arrowMat = valid ? this.arrowValidMat : this.arrowInvalidMat;
+    group.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.userData.isGhostBody) mesh.material = bodyMat;
+        else if (mesh.userData.isGhostArrowCore) mesh.material = arrowMat;
+      }
+    });
+  }
+
+  /** Cleanly dispose all transient (non-shared) GPU geometries & materials inside a removed furniture/ghost group */
+  disposeGroup(group: THREE.Object3D): void {
+    const disposedGeoms = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
+    group.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry && !this.sharedResources.has(mesh.geometry) && !disposedGeoms.has(mesh.geometry)) {
+          disposedGeoms.add(mesh.geometry);
+          mesh.geometry.dispose();
+        }
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+          if (mat && !this.sharedResources.has(mat) && !disposedMats.has(mat)) {
+            disposedMats.add(mat);
+            mat.dispose();
+          }
+        }
+      }
+    });
   }
 
   private buildChair(): THREE.Group {
@@ -3420,19 +3473,42 @@ export class FurnitureFactory {
   }
 
   private box(w: number, h: number, d: number): THREE.BoxGeometry {
-    return this.reg(new THREE.BoxGeometry(w, h, d));
+    const key = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)}`;
+    let geo = this.boxCache.get(key);
+    if (!geo) {
+      geo = new THREE.BoxGeometry(w, h, d);
+      this.boxCache.set(key, geo);
+      this.sharedResources.add(geo);
+      this.disposables.push(geo);
+    }
+    return geo;
   }
 
   private cyl(rt: number, rb: number, h: number): THREE.CylinderGeometry {
-    return this.reg(new THREE.CylinderGeometry(rt, rb, h, 14));
+    const key = `${rt.toFixed(3)},${rb.toFixed(3)},${h.toFixed(3)}`;
+    let geo = this.cylCache.get(key);
+    if (!geo) {
+      geo = new THREE.CylinderGeometry(rt, rb, h, 14);
+      this.cylCache.set(key, geo);
+      this.sharedResources.add(geo);
+      this.disposables.push(geo);
+    }
+    return geo;
   }
 
   private reg<T extends { dispose: () => void }>(d: T): T {
-    this.disposables.push(d);
+    if (this.isConstructing) {
+      this.sharedResources.add(d as unknown as object);
+      this.disposables.push(d);
+    }
     return d;
   }
 
   dispose(): void {
     for (const d of this.disposables) d.dispose();
+    this.disposables.length = 0;
+    this.sharedResources.clear();
+    this.boxCache.clear();
+    this.cylCache.clear();
   }
 }
