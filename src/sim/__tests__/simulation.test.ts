@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BistroSimulation } from '../BistroSimulation';
 import { CUSTOMER_ARCHETYPES, SCENARIOS } from '../catalogs';
+import { CHEF_AVATARS, WAITER_AVATARS } from '../expansionCatalogs';
 import {
   calcDecorMetrics,
   calcDishTasteScore,
@@ -474,6 +475,70 @@ describe('Dream Bistro Simulation Core', () => {
     expect(front2?.tz).toBe(reg.tileZ - 1);
     expect(back2?.tz).toBe(reg.tileZ + 1);
   });
+
+  it('scales starting cash, ingredient costs, and daily rent/wages by difficulty and persists difficulty in saves', () => {
+    const simCasual = new BistroSimulation('tokyo', 'Casual', 'standard', false);
+    simCasual.startNewGame('tokyo', 'Casual', 'standard', false, 'casual');
+    const simMaster = new BistroSimulation('tokyo', 'Master', 'standard', false);
+    simMaster.startNewGame('tokyo', 'Master', 'standard', false, 'master');
+
+    expect(simMaster.cash).toBeLessThan(simCasual.cash);
+    expect(simMaster.difficulty).toBe('master');
+    expect(simCasual.difficulty).toBe('casual');
+
+    const dish = simCasual.dishes.find((d) => d.enabled)!;
+    const beforeCasual = simCasual.cash;
+    simCasual.buyStock(dish.id, 10, false);
+    const spentCasual = beforeCasual - simCasual.cash;
+
+    const beforeMaster = simMaster.cash;
+    simMaster.buyStock(dish.id, 10, false);
+    const spentMaster = beforeMaster - simMaster.cash;
+    expect(spentMaster).toBeGreaterThan(spentCasual);
+
+    const saved = simMaster.serialize();
+    const restored = new BistroSimulation('tokyo', 'Restored', 'standard', false);
+    restored.deserialize(saved);
+    expect(restored.difficulty).toBe('master');
+  });
+
+  it('gates staff recruitment by restaurant starRating and strictly separates chef vs waiter portraits', () => {
+    const sim = new BistroSimulation('tokyo', '夢幻洋食屋', 'standard', false);
+    expect(sim.starRating).toBe(1);
+    sim.cash = 500000;
+
+    const candidates = sim.staff.filter((s) => !s.hired);
+    expect(candidates.length).toBeGreaterThanOrEqual(8);
+
+    // Every candidate must strictly use role-appropriate uniform portraits (no mixed civilian portraitId)
+    const chefSet = new Set<string>(CHEF_AVATARS);
+    const waiterSet = new Set<string>(WAITER_AVATARS);
+    for (const c of candidates) {
+      expect(c.portraitId).toBeUndefined();
+      if (c.role === 'chef') {
+        expect(chefSet.has(c.avatarId)).toBe(true);
+        expect(waiterSet.has(c.avatarId)).toBe(false);
+      } else {
+        expect(waiterSet.has(c.avatarId)).toBe(true);
+        expect(chefSet.has(c.avatarId)).toBe(false);
+      }
+    }
+
+    // At 1★, rare (2★) and legendary (3★) candidates must be locked from hiring
+    const lockedCand = candidates.find((c) => c.unlockStar >= 2);
+    expect(lockedCand).toBeDefined();
+    expect(sim.hireStaff(lockedCand!.id)).toBe(false);
+
+    // Common (1★) candidates CAN be hired immediately at 1★
+    const openCand = candidates.find((c) => c.unlockStar <= 1);
+    expect(openCand).toBeDefined();
+    expect(sim.hireStaff(openCand!.id)).toBe(true);
+
+    // Once restaurant reaches required starRating, higher-tier candidate unlocks!
+    sim.starRating = lockedCand!.unlockStar;
+    expect(sim.hireStaff(lockedCand!.id)).toBe(true);
+  });
 });
+
 
 

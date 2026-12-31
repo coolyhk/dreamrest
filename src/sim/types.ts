@@ -3,6 +3,7 @@ import type { ShowcaseArtKey } from '../art/showcaseAssets';
 export type ScenarioId = 'tokyo' | 'newyork' | 'paris' | 'hongkong' | 'kyoto_jp';
 export type NationalityCode = 'US' | 'UK' | 'JP' | 'CN' | 'HK';
 export type GameMode = 'standard' | 'sandbox';
+export type DifficultyLevel = 'casual' | 'normal' | 'hard' | 'master';
 export type SimSpeed = 0 | 1 | 2 | 4;
 export type DayPhase = 'PRE_OPEN' | 'OPEN' | 'CLOSING_DRAIN' | 'DAILY_SETTLEMENT';
 export type WeatherType = 'SUNNY' | 'CLOUDY' | 'RAIN';
@@ -751,6 +752,7 @@ export interface HudSnapshot {
   kitchen: KitchenCapabilities;
   unlockedPlots: PlotId[];
   kitchenPlotId: PlotId;
+  difficulty: DifficultyLevel;
   surfaces: SurfaceTheme;
   operations: OperationsConfig;
   dishes: DishState[];
@@ -798,6 +800,7 @@ export interface SerializedGameState {
   version: number;
   scenarioId: ScenarioId;
   gameMode: GameMode;
+  difficulty?: DifficultyLevel;
   restaurantName: string;
   year: number;
   month: number;

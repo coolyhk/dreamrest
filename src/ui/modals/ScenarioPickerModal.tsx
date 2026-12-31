@@ -15,10 +15,13 @@ import {
 import { SHOWCASE_ART } from '../../art/showcaseAssets';
 import { audioEngine } from '../../audio/AudioEngine';
 import { SCENARIO_LIST, SCENARIOS } from '../../sim/catalogs';
+import { DIFFICULTY_CONFIGS } from '../../sim/expansionCatalogs';
 import { loadGameFromSlot } from '../../sim/saveStorage';
-import type { GameMode, ScenarioId } from '../../sim/types';
+import type { DifficultyLevel, GameMode, ScenarioId } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
 import { FlagBadge } from '../primitives/FlagBadge';
+
+const DIFFICULTY_ORDER: DifficultyLevel[] = ['casual', 'normal', 'hard', 'master'];
 
 const STAGE_BADGES: Record<ScenarioId, { label: string; tip: string; accent: string }> = {
   tokyo: {
@@ -88,12 +91,18 @@ export const ScenarioPickerModal: React.FC = () => {
   const [picked, setPicked] = useState<ScenarioId>('newyork');
   const [name, setName] = useState<string>(SCENARIOS.newyork.defaultName);
   const [mode, setMode] = useState<GameMode>('standard');
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>('normal');
 
   if (!show) return null;
 
   const autoMeta = saveMetas.auto;
   const activeStage = SCENARIOS[picked];
   const activeMeta = STAGE_BADGES[picked];
+  const activeDiff = DIFFICULTY_CONFIGS[difficulty];
+  const effectiveStartCash =
+    mode === 'sandbox'
+      ? 9999999
+      : Math.round((activeStage.startingCash * activeDiff.startingCashMult) / 500) * 500;
 
   const handleSelectScenario = (id: ScenarioId) => {
     audioEngine.playSfx('ui_click');
@@ -114,7 +123,7 @@ export const ScenarioPickerModal: React.FC = () => {
 
   const handleStart = () => {
     void audioEngine.unlock();
-    simInstance.startNewGame(picked, name, mode, false);
+    simInstance.startNewGame(picked, name, mode, false, difficulty);
     simInstance.setSpeed(1);
     audioEngine.setBgmMood('daytime');
     audioEngine.playSfx('day_open');
@@ -122,7 +131,7 @@ export const ScenarioPickerModal: React.FC = () => {
     setShow(false);
     setView('home');
     syncSnapshot(true);
-    showToast(`「${name.trim() || activeStage.defaultName}」盛大開幕！`);
+    showToast(`「${name.trim() || activeStage.defaultName}」（${activeDiff.label}）盛大開幕！`);
   };
 
   const handleContinue = () => {
@@ -349,18 +358,46 @@ export const ScenarioPickerModal: React.FC = () => {
               </div>
             </div>
 
+            {/* 4-Tier Game Difficulty Selector */}
+            <div className="stage-metrics-card" style={{ gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+                <span style={{ fontWeight: 700, color: '#f5d378' }}>經營難度</span>
+                <span style={{ color: '#cbb79e', fontSize: 11 }}>{activeDiff.label}</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
+                {DIFFICULTY_ORDER.map((dKey) => {
+                  const cfg = DIFFICULTY_CONFIGS[dKey];
+                  const active = difficulty === dKey;
+                  return (
+                    <button
+                      key={dKey}
+                      className={`btn-walnut ${active ? 'active' : ''}`}
+                      style={{ padding: '5px 4px', fontSize: 11.5 }}
+                      onClick={() => {
+                        audioEngine.playSfx('ui_click');
+                        setDifficulty(dKey);
+                      }}
+                    >
+                      {cfg.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ fontSize: 11, color: '#c7b39b', lineHeight: 1.35 }}>{activeDiff.description}</div>
+            </div>
+
             {/* Economy & Interior Style Summary */}
             <div className="stage-kpi-row">
               <div className="stage-kpi-pill">
                 <span>開業資金</span>
                 <strong className="tabular" style={{ color: '#f5d378' }}>
-                  {mode === 'sandbox' ? '無限資金' : `$${activeStage.startingCash.toLocaleString()}`}
+                  {mode === 'sandbox' ? '無限資金' : `$${effectiveStartCash.toLocaleString()}`}
                 </strong>
               </div>
               <div className="stage-kpi-pill">
                 <span>每月店租</span>
                 <strong className="tabular" style={{ color: '#f09c82' }}>
-                  ${activeStage.monthlyRent.toLocaleString()}
+                  ${Math.round(activeStage.monthlyRent * activeDiff.rentMult).toLocaleString()}
                 </strong>
               </div>
             </div>

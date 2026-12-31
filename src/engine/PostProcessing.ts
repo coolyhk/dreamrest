@@ -52,6 +52,9 @@ export class PostProcessingPipeline {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly isSoftware: boolean;
+  private readonly isMobile: boolean;
+  private readonly isAndroid: boolean;
+  private readonly supportsHalfFloatRt: boolean;
 
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
@@ -64,6 +67,7 @@ export class PostProcessingPipeline {
   private height: number;
   private pixelRatio: number;
   private currentAaMode: AntialiasMode = 'msaa';
+  private useHdrTarget = false;
   private failed = false;
 
   constructor(
@@ -83,17 +87,30 @@ export class PostProcessingPipeline {
     this.pixelRatio = Math.max(0.5, initialPixelRatio);
     this.currentAaMode = initialAaMode;
 
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    this.isAndroid = /Android/i.test(ua);
+    this.isMobile = this.isAndroid || /iPhone|iPad|iPod|Mobile/i.test(ua);
+
     let isSoftware = false;
+    let supportsHalfFloatRt = false;
     try {
       const gl = renderer.getContext();
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
       const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
       const stdRenderer = String(gl.getParameter(gl.RENDERER) ?? '');
       isSoftware = /swiftshader|llvmpipe|software|subzero/i.test(`${unmasked} ${stdRenderer}`);
+      const isWebGL2 = renderer.capabilities.isWebGL2;
+      const hasColorBuf = Boolean(
+        gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float')
+      );
+      // Desktop hardware WebGL2 supports HalfFloatType reliably; mobile drivers (Android Adreno/Mali/Xclipse & iOS Metal) are far safer with UnsignedByteType + calibrated LDR bloom!
+      supportsHalfFloatRt = !isSoftware && !this.isMobile && isWebGL2 && hasColorBuf;
     } catch {
       isSoftware = false;
+      supportsHalfFloatRt = false;
     }
     this.isSoftware = isSoftware;
+    this.supportsHalfFloatRt = supportsHalfFloatRt;
     this.rebuildComposer();
   }
 
@@ -107,11 +124,14 @@ export class PostProcessingPipeline {
     const mode = this.currentAaMode;
 
     try {
+      // Never use multisampled offscreen render targets on mobile GPUs (causes Android blackouts / iOS bloom loss)
       const wantMsaa = mode === 'msaa' || mode === 'msaa_smaa';
-      const samples = wantMsaa && !this.isSoftware ? 4 : 0;
+      const samples = wantMsaa && !this.isSoftware && !this.isMobile ? 4 : 0;
+      const useHdr = this.supportsHalfFloatRt;
+      this.useHdrTarget = useHdr;
 
       this.renderTarget = new THREE.WebGLRenderTarget(Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr)), {
-        type: this.isSoftware ? THREE.UnsignedByteType : THREE.HalfFloatType,
+        type: useHdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
         samples,
       });
 
@@ -120,14 +140,37 @@ export class PostProcessingPipeline {
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-      // Quarter-res bloom on software WebGL, half-res on hardware for soft Octopath glow!
-      const bloomDiv = this.isSoftware ? 4 : 2;
+      // Quarter-res bloom on software/mobile WebGL, half-res on desktop HDR!
+      // Crucial: LDR targets clamp pixel brightness to 1.0, so threshold MUST be < 1.0 (0.68) for iOS & Android bloom to shine!
+      const bloomDiv = this.isSoftware || this.isMobile ? 3 : 2;
+      const bloomThreshold = useHdr ? 0.92 : 0.68;
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor((w * pr) / bloomDiv)), Math.max(1, Math.floor((h * pr) / bloomDiv))),
-        0.38,
-        0.44,
-        1.08
+        useHdr ? 0.38 : 0.44,
+        useHdr ? 0.44 : 0.42,
+        bloomThreshold
       );
+
+      // Force UnrealBloomPass internal ping-pong targets to UnsignedByteType on mobile/Android/software
+      // so Adreno/Mali/Xclipse drivers never hit HalfFloat framebuffer corruption!
+      if (!useHdr) {
+        const bp = this.bloomPass as unknown as {
+          renderTargetBright?: THREE.WebGLRenderTarget;
+          renderTargetsHorizontal?: THREE.WebGLRenderTarget[];
+          renderTargetsVertical?: THREE.WebGLRenderTarget[];
+        };
+        const allBloomTargets = [
+          bp.renderTargetBright,
+          ...(bp.renderTargetsHorizontal ?? []),
+          ...(bp.renderTargetsVertical ?? []),
+        ];
+        for (const rt of allBloomTargets) {
+          if (rt) {
+            rt.texture.type = THREE.UnsignedByteType;
+            rt.texture.needsUpdate = true;
+          }
+        }
+      }
       this.composer.addPass(this.bloomPass);
 
       this.tiltPass = new ShaderPass(TiltShiftGradeShader);
@@ -136,15 +179,21 @@ export class PostProcessingPipeline {
 
       this.composer.addPass(new OutputPass());
 
-      // Post-output anti-aliasing passes
-      if (mode === 'fxaa' || (mode === 'msaa' && this.isSoftware)) {
+      // Post-output anti-aliasing passes (on mobile, gracefully use lightweight FXAA when MSAA is requested)
+      if (mode === 'fxaa' || (mode === 'msaa' && (this.isSoftware || this.isMobile))) {
         this.fxaaPass = new ShaderPass(FXAAShader);
         this.fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * pr), 1 / Math.max(1, h * pr));
         this.composer.addPass(this.fxaaPass);
       } else if (mode === 'msaa_smaa') {
-        this.smaaPass = new SMAAPass();
-        this.smaaPass.setSize(Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr)));
-        this.composer.addPass(this.smaaPass);
+        if (this.isMobile) {
+          this.fxaaPass = new ShaderPass(FXAAShader);
+          this.fxaaPass.material.uniforms.resolution.value.set(1 / Math.max(1, w * pr), 1 / Math.max(1, h * pr));
+          this.composer.addPass(this.fxaaPass);
+        } else {
+          this.smaaPass = new SMAAPass();
+          this.smaaPass.setSize(Math.max(1, Math.round(w * pr)), Math.max(1, Math.round(h * pr)));
+          this.composer.addPass(this.smaaPass);
+        }
       }
     } catch {
       this.failed = true;
@@ -171,7 +220,7 @@ export class PostProcessingPipeline {
     const w = this.width;
     const h = this.height;
     const pr = this.pixelRatio;
-    const bloomDiv = this.isSoftware ? 4 : 2;
+    const bloomDiv = this.isSoftware || this.isMobile ? 3 : 2;
 
     if (this.composer) {
       this.composer.setPixelRatio(pr);
@@ -195,7 +244,9 @@ export class PostProcessingPipeline {
   applySettings(settings: GraphicsSettings, todBloomBase: number): void {
     if (this.bloomPass) {
       this.bloomPass.enabled = settings.bloomEnabled;
-      this.bloomPass.strength = todBloomBase * (0.45 + settings.bloomIntensity * 0.9);
+      this.bloomPass.threshold = this.useHdrTarget ? 0.92 : 0.68;
+      const mobileLift = this.useHdrTarget ? 1.0 : 1.15;
+      this.bloomPass.strength = todBloomBase * (0.45 + settings.bloomIntensity * 0.92) * mobileLift;
     }
     if (this.tiltPass) {
       this.tiltPass.uniforms.uTiltShiftEnabled.value = settings.tiltShiftEnabled ? 1.0 : 0.0;
@@ -212,7 +263,12 @@ export class PostProcessingPipeline {
 
   render(scene: THREE.Scene, camera: THREE.Camera): void {
     if (this.composer && !this.failed) {
-      this.composer.render();
+      try {
+        this.composer.render();
+      } catch {
+        this.failed = true;
+        this.renderer.render(scene, camera);
+      }
     } else {
       this.renderer.render(scene, camera);
     }

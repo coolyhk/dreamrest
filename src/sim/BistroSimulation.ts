@@ -15,6 +15,7 @@ import {
   APPEAL_THEMES_CATALOG,
   CONSUMABLE_BY_ID,
   CONSUMABLE_CATALOG,
+  DIFFICULTY_CONFIGS,
   EQUIPMENT_BY_ID,
   EQUIPMENT_CATALOG,
   MYSTERY_ORGANIZATIONS,
@@ -72,6 +73,7 @@ import type {
   CustomerParty,
   DailyLedger,
   DayPhase,
+  DifficultyLevel,
   DishState,
   EquipmentSlot,
   FloorStyle,
@@ -123,6 +125,7 @@ const JAPANESE_STARTER_DISHES = new Set([
 export class BistroSimulation {
   scenarioId: ScenarioId = 'newyork';
   gameMode: GameMode = 'standard';
+  difficulty: DifficultyLevel = 'normal';
   restaurantName = 'Paradise';
   dayPhase: DayPhase = 'OPEN';
   year = 1;
@@ -235,10 +238,28 @@ export class BistroSimulation {
     return SCENARIOS[this.scenarioId];
   }
 
-  startNewGame(scenarioId: ScenarioId, customName?: string, mode: GameMode = 'standard', demoMode = false): void {
+  setDifficulty(level: DifficultyLevel): void {
+    this.difficulty = level;
+    const cfg = DIFFICULTY_CONFIGS[level];
+    this.pushTicker('info', `已切換經營難度為「${cfg.label}」`);
+  }
+
+  getDifficultyConfig() {
+    return DIFFICULTY_CONFIGS[this.difficulty] ?? DIFFICULTY_CONFIGS.normal;
+  }
+
+  startNewGame(
+    scenarioId: ScenarioId,
+    customName?: string,
+    mode: GameMode = 'standard',
+    demoMode = false,
+    difficulty: DifficultyLevel = 'normal'
+  ): void {
     const scenario = SCENARIOS[scenarioId];
     this.scenarioId = scenarioId;
     this.gameMode = mode;
+    this.difficulty = difficulty;
+    const diffCfg = this.getDifficultyConfig();
     this.restaurantName = (customName ?? scenario.defaultName).trim() || scenario.defaultName;
     if (!this.hasCustomSeed) {
       // Fresh randomness on every new game so recruitment pools differ each run!
@@ -255,7 +276,10 @@ export class BistroSimulation {
     this.tomorrowWeather = this.rollWeather();
     this.speed = 1;
 
-    this.cash = mode === 'sandbox' ? 9999999 : scenario.startingCash;
+    this.cash =
+      mode === 'sandbox'
+        ? 9999999
+        : Math.round((scenario.startingCash * diffCfg.startingCashMult) / 500) * 500;
     this.loanBalance = 0;
     this.starRating = scenario.id === 'newyork' ? 2 : 1;
     this.fame = scenario.id === 'paris' ? 35 : scenario.id === 'kyoto_jp' ? 34 : scenario.id === 'newyork' ? 32 : 24;
@@ -395,7 +419,13 @@ export class BistroSimulation {
     });
 
     const existingNames = new Set(starterHiredStaff.map((s) => s.name));
-    const randomCandidates = generateRandomCandidatePool(() => this.rng(), 10, scenarioId, existingNames);
+    const randomCandidates = generateRandomCandidatePool(
+      () => this.rng(),
+      10,
+      scenarioId,
+      existingNames,
+      this.starRating
+    );
     this.staff = [...starterHiredStaff, ...randomCandidates];
 
     // Starter Layout — Japanese Ryotei layout for kyoto_jp, classic Bistro 2 Paradise layout for western stages!
@@ -1194,7 +1224,14 @@ export class BistroSimulation {
             : 1.0;
     const isQueueing = party.state === 'WAIT_FOR_HOST' || party.state === 'WAIT_AT_REGISTER';
     const queueSave = isQueueing ? kitchen.queuePatienceSaveMult : 1.0;
-    const effectiveAmount = amount * kitchen.patienceSaveMult * tableSave * queueSave * (1 - traitMods.patienceSave);
+    const diffCfg = this.getDifficultyConfig();
+    const effectiveAmount =
+      amount *
+      kitchen.patienceSaveMult *
+      tableSave *
+      queueSave *
+      (1 - traitMods.patienceSave) *
+      diffCfg.patienceDrainMult;
 
     const prevRatio = party.patience / party.maxPatience;
     party.patience = Math.max(0, party.patience - effectiveAmount);
@@ -1303,21 +1340,26 @@ export class BistroSimulation {
     const luxDiff = Math.abs(decor.luxury - arch.idealLuxury);
     const decorFit = clamp(75 + (decor.atmosphere - 50) * 0.45 - Math.max(0, luxDiff - 18) * 0.65, 20, 100);
 
-    const evalScore = calcCustomerEvaluation({
-      avgDishTasteScore: avgTaste,
-      priceValueScore: valueScore,
-      minPatienceRatio: party.minPatienceRatio,
-      avgWaiterCharm: party.waiterCharmSample,
-      decorFitScore: decorFit,
-      hygieneScore: decor.cleanliness,
-      pairedDrinkBonus: party.pairedDrinkBonus,
-      dreamDishBonus: party.dreamDishOrdered,
-      sawDirtyTable: party.sawDirtyTable,
-      sawDirtyRestroom: party.sawDirtyRestroom,
-      waiterExhausted: party.waiterExhaustedSample,
-    });
+    const diffCfg = this.getDifficultyConfig();
+    const evalScore = clamp(
+      calcCustomerEvaluation({
+        avgDishTasteScore: avgTaste,
+        priceValueScore: valueScore,
+        minPatienceRatio: party.minPatienceRatio,
+        avgWaiterCharm: party.waiterCharmSample,
+        decorFitScore: decorFit,
+        hygieneScore: decor.cleanliness,
+        pairedDrinkBonus: party.pairedDrinkBonus,
+        dreamDishBonus: party.dreamDishOrdered,
+        sawDirtyTable: party.sawDirtyTable,
+        sawDirtyRestroom: party.sawDirtyRestroom,
+        waiterExhausted: party.waiterExhaustedSample,
+      }) + diffCfg.evalBonus,
+      40,
+      500
+    );
 
-    const bill = Math.max(party.billTotal, party.size * 120);
+    const bill = Math.round(Math.max(party.billTotal, party.size * 120) * diffCfg.revenueMult);
     const baseTip = evalScore >= 240 ? Math.round(bill * (0.04 + (evalScore - 240) / 1300)) : 0;
     const tip = Math.round(baseTip * kitchen.tipMult * (1 + traitMods.tipBonus));
     const vendingBonus =
@@ -2113,6 +2155,7 @@ export class BistroSimulation {
     // Waste calculation for leftover perishables (Commercial Fridges preserve stock into tomorrow!)
     const kitchen = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
     const traitMods = calcTraitModifiers(this.activeTraitIds);
+    const diffCfg = this.getDifficultyConfig();
     let wasteCost = 0;
     let savedByFridgeCount = 0;
     const soldMap: Record<string, number> = {};
@@ -2122,7 +2165,9 @@ export class BistroSimulation {
         const preserved = Math.round(d.remainingStock * kitchen.spoilageReduction);
         const spoiled = Math.max(0, d.remainingStock - preserved);
         savedByFridgeCount += preserved;
-        wasteCost += spoiled * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction);
+        wasteCost += Math.round(
+          spoiled * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult
+        );
         d.remainingStock = preserved;
       }
     }
@@ -2136,13 +2181,16 @@ export class BistroSimulation {
     this.recentSalesHistory.push(soldMap);
     if (this.recentSalesHistory.length > 7) this.recentSalesHistory.shift();
 
-    const staffWages = this.staff.filter((s) => s.hired).reduce((s, m) => s + m.dailyWage, 0);
-    const rent = Math.round(scenario.monthlyRent / 28) + (this.unlockedPlots.length - 1) * 320;
+    const staffWages = Math.round(
+      this.staff.filter((s) => s.hired).reduce((s, m) => s + m.dailyWage, 0) * diffCfg.wageMult
+    );
+    const baseRent = Math.round(scenario.monthlyRent / 28) + (this.unlockedPlots.length - 1) * 420;
+    const rent = Math.round(baseRent * diffCfg.rentMult);
     const acCost = this.operations.acTemp === 'COMFORT' ? 220 : this.operations.acTemp === 'NORMAL' ? 110 : 30;
-    const utilities =
-      240 +
-      acCost +
-      this.furniture.filter((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven').length * 140;
+    const utilities = Math.round(
+      (260 + acCost + this.furniture.filter((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven').length * 160) *
+        diffCfg.rentMult
+    );
     const totalExpenses =
       this.todayIngredientSpent +
       staffWages +
@@ -2485,7 +2533,8 @@ export class BistroSimulation {
     const d = this.dishes.find((item) => item.id === dishId);
     if (!d || qty <= 0 || !d.researched) return false;
     const traitMods = calcTraitModifiers(this.activeTraitIds);
-    const mult = emergency && this.dayPhase === 'OPEN' ? 1.2 : 1.0;
+    const diffCfg = this.getDifficultyConfig();
+    const mult = (emergency && this.dayPhase === 'OPEN' ? 1.2 : 1.0) * diffCfg.ingredientCostMult;
     const cost = Math.round(qty * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction) * mult);
     if (this.cash < cost) return false;
     this.cash -= cost;
@@ -2501,12 +2550,15 @@ export class BistroSimulation {
   restockAllLow(): number {
     let totalCost = 0;
     const traitMods = calcTraitModifiers(this.activeTraitIds);
+    const diffCfg = this.getDifficultyConfig();
     for (const d of this.dishes) {
       if (!d.enabled || !d.researched) continue;
       const target = Math.max(20, d.starterStock);
       const need = Math.max(0, target - d.remainingStock);
       if (need > 0 && this.buyStock(d.id, need, false)) {
-        totalCost += need * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction);
+        totalCost += Math.round(
+          need * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult
+        );
       }
     }
     return totalCost;
@@ -2515,6 +2567,7 @@ export class BistroSimulation {
   hireStaff(staffId: string): boolean {
     const s = this.staff.find((m) => m.id === staffId);
     if (!s || s.hired) return false;
+    if (this.gameMode !== 'sandbox' && this.starRating < s.unlockStar) return false;
     if (this.cash < s.signingFee) return false;
     this.cash -= s.signingFee;
     s.hired = true;
@@ -2541,7 +2594,7 @@ export class BistroSimulation {
     return true;
   }
 
-  /** Refresh candidate pool with fresh randomized 5-nation talent! */
+  /** Refresh candidate pool with fresh randomized 5-nation talent scaled to current restaurant star level! */
   refreshCandidates(paid = true): { ok: boolean; reason?: string } {
     const cost = paid && this.gameMode !== 'sandbox' ? 1200 : 0;
     if (cost > 0 && this.cash < cost) {
@@ -2550,9 +2603,15 @@ export class BistroSimulation {
     if (cost > 0) this.cash -= cost;
     const hired = this.staff.filter((s) => s.hired);
     const existingNames = new Set(hired.map((s) => s.name));
-    const fresh = generateRandomCandidatePool(() => this.rng(), 10, this.scenarioId, existingNames);
+    const fresh = generateRandomCandidatePool(
+      () => this.rng(),
+      10,
+      this.scenarioId,
+      existingNames,
+      this.starRating
+    );
     this.staff = [...hired, ...fresh];
-    this.pushTicker('info', '已刷新國際人材應徵名單！快去物色各國潛力主廚與侍應！');
+    this.pushTicker('info', `已依目前 ${this.starRating}★ 餐廳等級刷新國際應徵名單！`);
     return { ok: true };
   }
 
@@ -3291,6 +3350,7 @@ export class BistroSimulation {
       kitchen,
       unlockedPlots: [...this.unlockedPlots],
       kitchenPlotId: this.kitchenPlotId,
+      difficulty: this.difficulty,
       surfaces: { ...this.surfaces },
       operations: { ...this.operations },
       dishes: this.dishes.map((d) => ({ ...d })),
@@ -3326,6 +3386,7 @@ export class BistroSimulation {
       version: 3,
       scenarioId: this.scenarioId,
       gameMode: this.gameMode,
+      difficulty: this.difficulty,
       restaurantName: this.restaurantName,
       year: this.year,
       month: this.month,
@@ -3371,6 +3432,7 @@ export class BistroSimulation {
   deserialize(data: SerializedGameState): void {
     this.scenarioId = data.scenarioId;
     this.gameMode = data.gameMode;
+    this.difficulty = data.difficulty ?? 'normal';
     this.restaurantName = data.restaurantName;
     this.year = data.year;
     this.month = data.month;

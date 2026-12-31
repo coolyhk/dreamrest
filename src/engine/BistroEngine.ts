@@ -182,6 +182,8 @@ export class BistroEngine {
   private fpsFrameCount = 0;
   private fpsTimeAccum = 0;
   private readonly isSoftwareRenderer: boolean;
+  private readonly isMobileDevice: boolean;
+  private readonly isAndroidDevice: boolean;
   private disposed = false;
 
   // Multi-touch & mouse pan/pinch/twist-orbit tracking
@@ -214,10 +216,17 @@ export class BistroEngine {
     this.graphics = { ...initialGraphics };
     this.callbacks = callbacks;
 
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    this.isAndroidDevice = /Android/i.test(ua);
+    this.isMobileDevice = this.isAndroidDevice || /iPhone|iPad|iPod|Mobile/i.test(ua);
+
     const w = Math.max(320, container.clientWidth);
     const h = Math.max(240, container.clientHeight);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isMobileDevice,
+      powerPreference: this.isMobileDevice ? 'default' : 'high-performance',
+    });
     const gl = this.renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
@@ -230,21 +239,34 @@ export class BistroEngine {
     this.renderer.setSize(w, h);
     this.renderer.domElement.style.touchAction = 'none';
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = this.isAndroidDevice ? 1.14 : 1.08;
     container.appendChild(this.renderer.domElement);
 
-    // Subtle realistic PBR environment reflections (RoomEnvironment IBL!)
-    try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const roomEnv = new RoomEnvironment();
-      this.envRT = pmrem.fromScene(roomEnv, 0.04);
-      roomEnv.dispose();
-      pmrem.dispose();
-      this.scene.environment = initialGraphics.realisticMaterials ? this.envRT.texture : null;
-      this.scene.environmentIntensity = 0.24;
-    } catch {
+    // Gracefully recover if mobile OS suspends WebGL context on tab switch
+    this.renderer.domElement.addEventListener(
+      'webglcontextlost',
+      (e) => {
+        e.preventDefault();
+      },
+      false
+    );
+
+    // Subtle realistic PBR environment reflections (skip PMREM on Android to prevent Adreno/Mali/Xclipse black-PBR driver bug!)
+    if (!this.isAndroidDevice) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        const roomEnv = new RoomEnvironment();
+        this.envRT = pmrem.fromScene(roomEnv, 0.04);
+        roomEnv.dispose();
+        pmrem.dispose();
+        this.scene.environment = initialGraphics.realisticMaterials ? this.envRT.texture : null;
+        this.scene.environmentIntensity = 0.24;
+      } catch {
+        this.envRT = null;
+      }
+    } else {
       this.envRT = null;
     }
 
@@ -374,13 +396,16 @@ export class BistroEngine {
   }
 
   private computeEffectivePixelRatio(resolutionScale: number): number {
-    const baseDpr = this.isSoftwareRenderer ? 1.0 : Math.min(window.devicePixelRatio || 1, 2.0);
-    const maxCap = this.isSoftwareRenderer ? 1.5 : 3.0;
+    const baseDpr = this.isSoftwareRenderer
+      ? 1.0
+      : Math.min(window.devicePixelRatio || 1, this.isMobileDevice ? 1.5 : 2.0);
+    const maxCap = this.isSoftwareRenderer ? 1.5 : this.isMobileDevice ? 1.75 : 3.0;
     return THREE.MathUtils.clamp(baseDpr * resolutionScale, 0.5, maxCap);
   }
 
   private applyShadowQuality(q: GraphicsSettings['shadowQuality']): void {
-    const effective = this.isSoftwareRenderer && (q === 'high' || q === 'ultra') ? 'medium' : q;
+    const effective =
+      (this.isSoftwareRenderer || this.isMobileDevice) && (q === 'high' || q === 'ultra') ? 'medium' : q;
     this.lighting.setShadowQuality(effective);
   }
 

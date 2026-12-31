@@ -1,16 +1,20 @@
 import React, { useState } from 'react';
-import { Award, RefreshCw, Shield, Sparkles, UserMinus, UserPlus, X } from 'lucide-react';
-import { getNationPortrait } from '../../art/customerPortraits';
-import { SHOWCASE_ART } from '../../art/showcaseAssets';
+import { Award, Lock, RefreshCw, Shield, Sparkles, UserMinus, UserPlus, X } from 'lucide-react';
+import { SHOWCASE_ART, type ShowcaseArtKey } from '../../art/showcaseAssets';
 import { audioEngine } from '../../audio/AudioEngine';
 import {
+  CHEF_AVATARS,
   CONSUMABLE_BY_ID,
   EQUIPMENT_BY_ID,
   NATIONALITY_META,
+  WAITER_AVATARS,
 } from '../../sim/expansionCatalogs';
 import { calcFairDailyWage, getEffectiveStaffStats } from '../../sim/formulas';
 import type { EquipmentSlot, StaffMember } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
+
+const CHEF_AVATAR_SET = new Set<string>(CHEF_AVATARS);
+const WAITER_AVATAR_SET = new Set<string>(WAITER_AVATARS);
 
 const RARITY_LABELS: Record<string, { text: string; bg: string; fg: string }> = {
   legendary: { text: 'SSR 傳奇', bg: 'rgba(218,165,32,0.22)', fg: '#8f5a00' },
@@ -34,8 +38,18 @@ export const StaffPanel: React.FC = () => {
   const consumableEntries = Object.entries(s.ownedConsumables).filter(([, qty]) => qty > 0);
   const moraleIcon = (m: number) => (m >= 65 ? '😊' : m >= 35 ? '😐' : '😣');
 
-  const getStaffPortrait = (m: StaffMember) =>
-    m.portraitId ? getNationPortrait(m.portraitId) : SHOWCASE_ART[m.avatarId];
+  // Strictly separate Chef uniform portraits vs Waiter uniform portraits (never mix roles or civilian customer faces!)
+  const getStaffPortrait = (m: StaffMember): string => {
+    const validSet = m.role === 'chef' ? CHEF_AVATAR_SET : WAITER_AVATAR_SET;
+    if (m.avatarId && validSet.has(m.avatarId)) {
+      return SHOWCASE_ART[m.avatarId];
+    }
+    const pool = m.role === 'chef' ? CHEF_AVATARS : WAITER_AVATARS;
+    let hash = 0;
+    for (let i = 0; i < m.id.length; i++) hash = (hash * 31 + m.id.charCodeAt(i)) >>> 0;
+    const fallbackKey: ShowcaseArtKey = pool[hash % pool.length];
+    return SHOWCASE_ART[fallbackKey];
+  };
 
   const renderEquipSlots = (m: StaffMember) => {
     const toolOwned = m.equippedToolUid ? s.ownedEquipment.find((e) => e.uid === m.equippedToolUid) : null;
@@ -448,7 +462,9 @@ export const StaffPanel: React.FC = () => {
           {tab === 'recruit' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
               <div className="folio-utility-strip" style={{ marginBottom: 0 }}>
-                <span style={{ fontSize: 12 }}>🌍 🇺🇸 🇬🇧 🇯🇵 🇨🇳 🇭🇰 隨機人材</span>
+                <span style={{ fontSize: 11.5 }}>
+                  ⭐ 目前 <strong>{s.starRating}★</strong> 餐廳 · 1★潛力 / 2★精銳 / 3★傳奇
+                </span>
                 <button
                   className="btn-brass"
                   style={{ padding: '4px 10px', fontSize: 11.5 }}
@@ -457,7 +473,7 @@ export const StaffPanel: React.FC = () => {
                     if (res.ok) {
                       audioEngine.playSfx('ui_panel', { variant: 'open' });
                       syncSnapshot();
-                      showToast('已刷新國際名單！');
+                      showToast(`已依 ${s.starRating}★ 等級刷新名單！`);
                     } else {
                       audioEngine.playSfx('build_invalid');
                       showToast(res.reason ?? '刷新失敗');
@@ -470,11 +486,11 @@ export const StaffPanel: React.FC = () => {
 
               <div className="card-grid-2">
                 {candidates.map((m) => {
-                  const locked = s.starRating < m.unlockStar;
+                  const locked = s.gameMode !== 'sandbox' && s.starRating < m.unlockStar;
                   const nat = m.nationality ? NATIONALITY_META[m.nationality] : null;
                   const rar = RARITY_LABELS[m.rarity ?? 'common'] ?? RARITY_LABELS.common;
                   return (
-                    <div key={m.id} className="parchment-card" style={{ opacity: locked ? 0.62 : 1 }}>
+                    <div key={m.id} className="parchment-card" style={{ opacity: locked ? 0.68 : 1 }}>
                       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                         <img src={getStaffPortrait(m)} alt={m.name} className="staff-portrait" />
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -531,7 +547,15 @@ export const StaffPanel: React.FC = () => {
                             }
                           }}
                         >
-                          <UserPlus size={12} /> {locked ? `需 ${m.unlockStar}★` : '錄用'}
+                          {locked ? (
+                            <>
+                              <Lock size={11} /> 需 {m.unlockStar}★
+                            </>
+                          ) : (
+                            <>
+                              <UserPlus size={12} /> 錄用
+                            </>
+                          )}
                         </button>
                       </div>
                     </div>

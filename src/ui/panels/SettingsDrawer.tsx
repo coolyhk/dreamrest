@@ -10,9 +10,12 @@ import {
   X,
 } from 'lucide-react';
 import { audioEngine } from '../../audio/AudioEngine';
+import { DIFFICULTY_CONFIGS } from '../../sim/expansionCatalogs';
 import { SAVE_SLOTS, loadGameFromSlot, saveGameToSlot } from '../../sim/saveStorage';
-import type { AntialiasMode, GraphicsPreset, GraphicsSettings } from '../../sim/types';
+import type { AntialiasMode, DifficultyLevel, GraphicsPreset, GraphicsSettings } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
+
+const DIFFICULTY_ORDER: DifficultyLevel[] = ['casual', 'normal', 'hard', 'master'];
 
 interface SettingsDrawerProps {
   onRotateCamera: (delta: 1 | -1) => void;
@@ -25,6 +28,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ onRotateCamera, 
   const [tab, setTab] = useState<SettingsTab>('graphics');
 
   const showTitleScreen = useGameStore((st) => st.showTitleScreen);
+  const currentDifficulty = useGameStore((st) => st.snapshot.difficulty);
   const openPanel = useGameStore((st) => st.openPanel);
   const graphics = useGameStore((st) => st.graphics);
   const updateGraphics = useGameStore((st) => st.updateGraphics);
@@ -258,10 +262,40 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({ onRotateCamera, 
           </>
         )}
 
-        {/* TAB 2: TOUCH & CAMERA CONTROL SETTINGS */}
+        {/* TAB 2: GAMEPLAY DIFFICULTY & TOUCH/CAMERA CONTROL SETTINGS */}
         {tab === 'controls' && (
           <div className="settings-section">
-            <div className="settings-section-title"><Gamepad2 size={13} /> 觸控與鏡頭方向設定</div>
+            <div className="settings-section-title"><Sparkles size={13} /> 經營難度設定</div>
+            <div className="control-option-card">
+              <div className="control-option-label">
+                目前難度：{DIFFICULTY_CONFIGS[currentDifficulty]?.label ?? '標準經營'}
+              </div>
+              <div className="control-option-hint">
+                {DIFFICULTY_CONFIGS[currentDifficulty]?.description}
+              </div>
+              <div className="settings-btn-grid-4">
+                {DIFFICULTY_ORDER.map((dKey) => {
+                  const cfg = DIFFICULTY_CONFIGS[dKey];
+                  return (
+                    <button
+                      key={dKey}
+                      className={`btn-walnut ${currentDifficulty === dKey ? 'active' : ''}`}
+                      style={{ padding: '5px 4px', fontSize: 11 }}
+                      onClick={() => {
+                        audioEngine.playSfx('ui_click');
+                        simInstance.setDifficulty(dKey);
+                        syncSnapshot(true);
+                        showToast(`已切換經營難度為「${cfg.label}」`);
+                      }}
+                    >
+                      {cfg.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="settings-section-title" style={{ marginTop: 6 }}><Gamepad2 size={13} /> 觸控與鏡頭方向設定</div>
 
             <div className="control-option-card">
               <div className="control-option-label">手指左右拖移視角方向</div>

@@ -382,7 +382,76 @@ const WAITER_NAMES_BY_NAT: Record<NationalityCode, string[]> = {
   HK: ['阿朗', '嘉雯', '志偉', '芷晴'],
 };
 
-const CHEF_AVATARS: ShowcaseArtKey[] = [
+export interface DifficultyConfig {
+  id: 'casual' | 'normal' | 'hard' | 'master';
+  label: string;
+  shortLabel: string;
+  description: string;
+  startingCashMult: number;
+  revenueMult: number;
+  ingredientCostMult: number;
+  wageMult: number;
+  rentMult: number;
+  patienceDrainMult: number;
+  evalBonus: number;
+}
+
+export const DIFFICULTY_CONFIGS: Record<DifficultyConfig['id'], DifficultyConfig> = {
+  casual: {
+    id: 'casual',
+    label: '休閒經營',
+    shortLabel: '休閒',
+    description: '充裕資金、顧客有耐性，適合輕鬆裝潢與收集菜譜。',
+    startingCashMult: 1.25,
+    revenueMult: 1.0,
+    ingredientCostMult: 1.0,
+    wageMult: 0.85,
+    rentMult: 0.8,
+    patienceDrainMult: 0.8,
+    evalBonus: 12,
+  },
+  normal: {
+    id: 'normal',
+    label: '標準經營',
+    shortLabel: '標準',
+    description: '真實餐飲成本與利潤平衡，需兼顧進貨、人手與出餐節奏。',
+    startingCashMult: 0.85,
+    revenueMult: 0.78,
+    ingredientCostMult: 1.5,
+    wageMult: 1.25,
+    rentMult: 1.4,
+    patienceDrainMult: 1.15,
+    evalBonus: -10,
+  },
+  hard: {
+    id: 'hard',
+    label: '挑戰經營',
+    shortLabel: '挑戰',
+    description: '高租金與挑剔食客，必須精算菜單毛利與廚房動線！',
+    startingCashMult: 0.65,
+    revenueMult: 0.68,
+    ingredientCostMult: 1.8,
+    wageMult: 1.5,
+    rentMult: 1.9,
+    patienceDrainMult: 1.4,
+    evalBonus: -22,
+  },
+  master: {
+    id: 'master',
+    label: '地獄主廚',
+    shortLabel: '地獄',
+    description: '極限餐飲生存考驗：嚴苛評審、微薄毛利與瞬間翻桌壓力！',
+    startingCashMult: 0.5,
+    revenueMult: 0.6,
+    ingredientCostMult: 2.1,
+    wageMult: 1.8,
+    rentMult: 2.4,
+    patienceDrainMult: 1.65,
+    evalBonus: -34,
+  },
+};
+
+export const CHEF_AVATARS: ShowcaseArtKey[] = [
   'chef-head',
   'chef-steak',
   'chef-apprentice',
@@ -394,7 +463,7 @@ const CHEF_AVATARS: ShowcaseArtKey[] = [
   'chef-bianjichi',
 ];
 
-const WAITER_AVATARS: ShowcaseArtKey[] = [
+export const WAITER_AVATARS: ShowcaseArtKey[] = [
   'waiter-star',
   'waiter-sakura',
   'waiter-bruno',
@@ -402,6 +471,30 @@ const WAITER_AVATARS: ShowcaseArtKey[] = [
   'waiter-salvatore',
   'waiter-ajian',
   'waiter-satomi',
+];
+
+const CHEF_SPRITES = [
+  'chef_a',
+  'chef_b',
+  'chef_c',
+  'chef_pastry',
+  'chef_anna',
+  'chef_saucier',
+  'chef_steak',
+  'chef_iga',
+  'chef_mario',
+];
+
+const WAITER_SPRITES = [
+  'waiter_sakura',
+  'waiter_satomi',
+  'waiter_ajian',
+  'waiter_bruno',
+  'waiter_chihiro',
+  'waiter_salvatore',
+  'waiter_serina',
+  'waiter_f',
+  'waiter_m',
 ];
 
 const CHEF_BIOS: string[] = [
@@ -429,13 +522,13 @@ export function generateRandomCandidatePool(
   rng: () => number,
   count: number,
   scenarioId: string,
-  existingNames: Set<string>
+  existingNames: Set<string>,
+  starRating = 1
 ): StaffMember[] {
   const out: StaffMember[] = [];
   const badgePalette = ['#6EA8DC', '#E8A23A', '#68D08F', '#D982B5', '#5EC6C6', '#F5D378'];
   const usedChefAvatars = new Set<string>(['chef-head', 'chef-steak']);
   const usedWaiterAvatars = new Set<string>(['waiter-star', 'waiter-sakura']);
-  const usedPortraits = new Set<string>();
 
   for (let i = 0; i < count; i++) {
     const role: 'chef' | 'waiter' = i % 2 === 0 ? 'chef' : 'waiter';
@@ -456,10 +549,33 @@ export function generateRandomCandidatePool(
     }
     existingNames.add(pickedName);
 
-    const roll = rng();
-    const rarity: StaffRarity = roll > 0.82 ? 'legendary' : roll > 0.42 ? 'rare' : 'common';
-    const statBase = rarity === 'legendary' ? 76 : rarity === 'rare' ? 62 : 48;
-    const randStat = (bias = 0) => Math.min(96, Math.max(35, Math.round(statBase + bias + (rng() * 18 - 6))));
+    // Restaurant Star-Level gated rarity distribution:
+    // 1★: mostly R (1★ hireable) + preview SR (2★ locked) + 1 SSR (3★ locked)
+    // 2★: R (1★) & SR (2★ hireable) + preview SSR (3★ locked)
+    // 3★+: full access to R, SR, and SSR (3★/4★)!
+    let rarity: StaffRarity;
+    if (starRating <= 1) {
+      rarity = i < 6 ? 'common' : i < 9 ? 'rare' : 'legendary';
+    } else if (starRating === 2) {
+      rarity = i < 3 ? 'common' : i < 8 ? 'rare' : 'legendary';
+    } else {
+      const roll = rng();
+      rarity = roll > 0.62 ? 'legendary' : roll > 0.22 ? 'rare' : 'common';
+    }
+
+    const unlockStar =
+      rarity === 'legendary'
+        ? starRating >= 4 && rng() > 0.5
+          ? 4
+          : 3
+        : rarity === 'rare'
+          ? 2
+          : 1;
+    const statBase =
+      rarity === 'legendary' ? (unlockStar >= 4 ? 82 : 76) : rarity === 'rare' ? 60 : 45;
+    const statCap = rarity === 'legendary' ? 95 : rarity === 'rare' ? 76 : 60;
+    const randStat = (bias = 0) =>
+      Math.min(statCap, Math.max(32, Math.round(statBase + bias + (rng() * 14 - 6))));
 
     const spec =
       role === 'chef'
@@ -473,6 +589,7 @@ export function generateRandomCandidatePool(
     const t2 = traitPool[(traitPool.indexOf(t1) + 1 + Math.floor(rng() * (traitPool.length - 1))) % traitPool.length];
     const rarityTag = rarity === 'legendary' ? '傳奇星才' : rarity === 'rare' ? '精銳好手' : '潛力新人';
 
+    // Strictly separate Chef uniform portraits vs Waiter uniform portraits (never mix with civilian customer portraits!)
     const avatarList = role === 'chef' ? CHEF_AVATARS : WAITER_AVATARS;
     const usedSet = role === 'chef' ? usedChefAvatars : usedWaiterAvatars;
     const unusedAvatars = avatarList.filter((a) => !usedSet.has(a));
@@ -480,16 +597,16 @@ export function generateRandomCandidatePool(
     const avatarId = avatarPool[Math.floor(rng() * avatarPool.length)];
     usedSet.add(avatarId);
 
-    let portraitVariant = Math.floor(rng() * 5);
-    let portraitId = `${nat}_${portraitVariant}`;
-    for (let attempt = 0; attempt < 5 && usedPortraits.has(portraitId); attempt++) {
-      portraitVariant = (portraitVariant + 1) % 5;
-      portraitId = `${nat}_${portraitVariant}`;
-    }
-    usedPortraits.add(portraitId);
+    const spritePool = role === 'chef' ? CHEF_SPRITES : WAITER_SPRITES;
+    const spriteVariant = spritePool[Math.floor(rng() * spritePool.length)];
 
-    const dailyWage = rarity === 'legendary' ? 980 + Math.round(rng() * 260) : rarity === 'rare' ? 640 + Math.round(rng() * 180) : 420 + Math.round(rng() * 140);
-    const signingFee = Math.round((dailyWage * (rarity === 'legendary' ? 12 : rarity === 'rare' ? 8 : 5)) / 100) * 100;
+    const dailyWage =
+      rarity === 'legendary'
+        ? 1150 + Math.round(rng() * 320)
+        : rarity === 'rare'
+          ? 720 + Math.round(rng() * 200)
+          : 440 + Math.round(rng() * 140);
+    const signingFee = Math.round((dailyWage * (rarity === 'legendary' ? 14 : rarity === 'rare' ? 9 : 5)) / 100) * 100;
 
     randStaffSeq += 1;
     out.push({
@@ -497,26 +614,25 @@ export function generateRandomCandidatePool(
       name: pickedName,
       role,
       avatarId,
-      portraitId,
       nationality: nat,
       rarity,
-      spriteVariant: role === 'chef' ? (i % 3 === 0 ? 'chef_master' : 'chef_jr') : i % 3 === 0 ? 'waiter_f' : 'waiter_m',
+      spriteVariant,
       bio: (role === 'chef' ? CHEF_BIOS : WAITER_BIOS)[Math.floor(rng() * (role === 'chef' ? CHEF_BIOS.length : WAITER_BIOS.length))],
-      unlockStar: rarity === 'legendary' ? 1 : 0,
+      unlockStar,
       dailyWage: Math.round(dailyWage / 10) * 10,
       signingFee,
       traits: [rarityTag, t1, t2],
       stats: {
-        mobility: randStat(role === 'waiter' ? 10 : 0),
-        technique: randStat(role === 'chef' ? 12 : -12),
-        stability: randStat(4),
-        passion: randStat(4),
-        flair: randStat(role === 'chef' ? 8 : 0),
-        observation: randStat(role === 'waiter' ? 10 : 0),
-        charm: randStat(role === 'waiter' ? 12 : -4),
-        endurance: randStat(4),
-        learning: randStat(6),
-        talent: randStat(rarity === 'legendary' ? 12 : 4),
+        mobility: randStat(role === 'waiter' ? 8 : 0),
+        technique: randStat(role === 'chef' ? 10 : -10),
+        stability: randStat(3),
+        passion: randStat(3),
+        flair: randStat(role === 'chef' ? 6 : 0),
+        observation: randStat(role === 'waiter' ? 8 : 0),
+        charm: randStat(role === 'waiter' ? 10 : -4),
+        endurance: randStat(3),
+        learning: randStat(5),
+        talent: randStat(rarity === 'legendary' ? 10 : 3),
       },
       specialtyCategory: spec,
       hired: false,
