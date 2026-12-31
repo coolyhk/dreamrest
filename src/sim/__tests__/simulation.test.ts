@@ -14,6 +14,8 @@ import {
   canPlaceFurniture,
   findFurnitureSideTile,
   findPath,
+  getFurnitureWorldCenter,
+  getSeatWorldPositions,
   GRID_H,
   GRID_W,
   PLOT_BY_ID,
@@ -538,7 +540,47 @@ describe('Dream Bistro Simulation Core', () => {
     sim.starRating = lockedCand!.unlockStar;
     expect(sim.hireStaff(lockedCand!.id)).toBe(true);
   });
+
+  it('auto-heals colliding equipment UIDs from older saves, places 4 chairs outside table_luxury, and generates unique staff names', () => {
+    const sim = new BistroSimulation('tokyo', '夢幻洋食屋', 'sandbox', false);
+    const saved = sim.serialize();
+    // Simulate a legacy save with colliding eq_2 UIDs (tool + attire)
+    saved.ownedEquipment = [
+      { uid: 'eq_2', defId: 'eq_brass_stopwatch', equippedByStaffId: null },
+      { uid: 'eq_2', defId: 'eq_italian_loafers', equippedByStaffId: null },
+    ];
+    const restored = new BistroSimulation('tokyo', '夢幻洋食屋', 'sandbox', false);
+    restored.deserialize(saved);
+    expect(restored.ownedEquipment[0].uid).not.toBe(restored.ownedEquipment[1].uid);
+
+    const waiter = restored.staff.find((s) => s.hired && s.role === 'waiter')!;
+    expect(restored.equipItem(waiter.id, restored.ownedEquipment[0].uid).ok).toBe(true);
+    expect(restored.equipItem(waiter.id, restored.ownedEquipment[1].uid).ok).toBe(true);
+    expect(waiter.equippedToolUid).toBe(restored.ownedEquipment[0].uid);
+    expect(waiter.equippedAttireUid).toBe(restored.ownedEquipment[1].uid);
+
+    // table_luxury (2x1) must place all 4 seats outside the tabletop (|dz| > 0.5 for rot=0, |dx| > 0.5 for rot=1)
+    restored.unlockPlot('east_wing');
+    const placedLux = restored.placeFurniture('table_luxury', 16, 4, 0);
+    expect(placedLux.ok).toBe(true);
+    const lux = restored.furniture[restored.furniture.length - 1];
+    const c0 = getFurnitureWorldCenter(lux);
+    const seats0 = getSeatWorldPositions(lux);
+    expect(seats0.length).toBe(4);
+    for (const s of seats0) expect(Math.abs(s.z - c0.z)).toBeGreaterThan(0.5);
+
+    const luxRot = { ...lux, rotation: 1 as const };
+    const c1 = getFurnitureWorldCenter(luxRot);
+    const seats1 = getSeatWorldPositions(luxRot);
+    expect(seats1.length).toBe(4);
+    for (const s of seats1) expect(Math.abs(s.x - c1.x)).toBeGreaterThan(0.5);
+
+    // All 10 candidates must have unique names
+    const candNames = restored.staff.filter((s) => !s.hired).map((s) => s.name);
+    expect(new Set(candNames).size).toBe(candNames.length);
+  });
 });
+
 
 
 

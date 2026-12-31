@@ -365,22 +365,62 @@ export const APPEAL_THEMES_CATALOG: AppealThemeDef[] = [
   },
 ];
 
-// --- 6. Random Staff Candidate Generator (Fresh Every New Run + Refreshable!) ---
-const CHEF_NAMES_BY_NAT: Record<NationalityCode, string[]> = {
-  US: ['主廚・亞歷克斯', '主廚・馬可斯', '主廚・艾蜜莉', '主廚・傑森'],
-  UK: ['主廚・戈登爵士', '主廚・奧利佛', '主廚・夏洛特', '主廚・阿瑟'],
-  JP: ['板前・健太郎', '職人・小野二郎', '主廚・美咲', '主廚・龍之介'],
-  CN: ['名廚・林志豪', '主廚・陳曉峰', '主廚・蘇婉清', '主廚・周文博'],
-  HK: ['大廚・阿強哥', '主廚・港生', '主廚・家欣', '主廚・國榮'],
+// --- 6. Random Staff Candidate Generator (Rich Combinatorial 5-Nation Names!) ---
+const STAFF_SURNAMES_BY_NAT: Record<NationalityCode, string[]> = {
+  US: ['史密斯', '米勒', '泰勒', '威爾遜', '克拉克', '卡特', '摩根', '貝克', '布魯克斯', '帕克', '庫珀', '哈里斯'],
+  UK: ['溫莎', '貝克漢', '阿爾弗雷德', '肯辛頓', '布萊克', '休斯', '沃克', '班奈特', '哈里森', '格蘭特', '愛德華茲', '莫里斯'],
+  JP: ['佐藤', '鈴木', '高橋', '渡邊', '伊藤', '中村', '小林', '加藤', '吉田', '山田', '佐佐木', '松本', '井上', '木村', '林', '清水'],
+  CN: ['林', '陳', '蘇', '周', '陸', '沈', '顧', '許', '韓', '唐', '宋', '謝', '程', '葉', '杜', '姜'],
+  HK: ['陳', '李', '張', '黃', '何', '梁', '鄭', '郭', '羅', '鄧', '曾', '蔡', '廖', '譚', '霍', '黎'],
 };
 
-const WAITER_NAMES_BY_NAT: Record<NationalityCode, string[]> = {
-  US: ['克洛伊', '丹尼爾', '蘇菲亞', '萊恩'],
-  UK: ['威廉管家', '愛麗絲', '亨利', '維多利亞'],
-  JP: ['結衣', '翔太', '陽菜', '蓮'],
-  CN: ['曉明', '詩涵', '宇軒', '若曦'],
-  HK: ['阿朗', '嘉雯', '志偉', '芷晴'],
+const STAFF_GIVEN_BY_NAT: Record<NationalityCode, string[]> = {
+  US: ['亞歷克斯', '馬可斯', '艾蜜莉', '傑森', '克洛伊', '丹尼爾', '蘇菲亞', '萊恩', '盧卡斯', '奧利維亞', '伊森', '漢娜', '梅森', '佐伊', '諾亞', '莉莉'],
+  UK: ['戈登', '奧利佛', '夏洛特', '阿瑟', '威廉', '愛麗絲', '亨利', '維多利亞', '喬治', '艾瑪', '愛德華', '克拉拉', '西奧', '露西', '塞巴斯蒂安', '格蕾絲'],
+  JP: ['健太郎', '二郎', '美咲', '龍之介', '結衣', '翔太', '陽菜', '蓮', '大輔', '千尋', '拓海', '葵', '悠斗', '櫻', '晴人', '凜'],
+  CN: ['志豪', '曉峰', '婉清', '文博', '曉明', '詩涵', '宇軒', '若曦', '子墨', '嘉寧', '浩然', '語桐', '明遠', '清雅', '俊傑', '思琪'],
+  HK: ['家豪', '港生', '家欣', '國榮', '子朗', '嘉雯', '志偉', '芷晴', '俊軒', '樂兒', '栢豪', '心悠', '浩賢', '詠琪', '兆倫', '敏儀'],
 };
+
+const CHEF_TITLES_BY_NAT: Record<NationalityCode, string[]> = {
+  US: ['主廚', '料理長', '燒烤師'],
+  UK: ['主廚', '行政廚師', '爵士廚'],
+  JP: ['板前', '職人', '料理長', '主廚'],
+  CN: ['名廚', '主廚', '大廚'],
+  HK: ['大廚', '主廚', '師傅'],
+};
+
+function pickUniqueStaffName(
+  rng: () => number,
+  nat: NationalityCode,
+  role: 'chef' | 'waiter',
+  existingNames: Set<string>
+): string {
+  const surnames = STAFF_SURNAMES_BY_NAT[nat];
+  const givens = STAFF_GIVEN_BY_NAT[nat];
+  const chefTitles = CHEF_TITLES_BY_NAT[nat];
+
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const sur = surnames[Math.floor(rng() * surnames.length)];
+    const giv = givens[Math.floor(rng() * givens.length)];
+    let full: string;
+    if (nat === 'US' || nat === 'UK') {
+      full = role === 'chef' ? `${chefTitles[Math.floor(rng() * chefTitles.length)]}・${giv}` : `${giv}・${sur}`;
+      if (attempt >= 8 && role === 'chef') full = `${giv}・${sur}`;
+    } else if (nat === 'JP') {
+      full = role === 'chef' && attempt < 10 ? `${sur}${giv}` : `${sur} ${giv}`;
+    } else {
+      full = `${sur}${giv}`;
+    }
+    if (!existingNames.has(full)) {
+      existingNames.add(full);
+      return full;
+    }
+  }
+  const fallback = `${surnames[Math.floor(rng() * surnames.length)]}${givens[Math.floor(rng() * givens.length)]}`;
+  existingNames.add(fallback);
+  return fallback;
+}
 
 export interface DifficultyConfig {
   id: 'casual' | 'normal' | 'hard' | 'master';
@@ -542,12 +582,7 @@ export function generateRandomCandidatePool(
       nat = ALL_NATIONALITIES[Math.floor(rng() * ALL_NATIONALITIES.length)];
     }
 
-    const namePool = role === 'chef' ? CHEF_NAMES_BY_NAT[nat] : WAITER_NAMES_BY_NAT[nat];
-    let pickedName = namePool[Math.floor(rng() * namePool.length)];
-    if (existingNames.has(pickedName)) {
-      pickedName = `${pickedName}・${['二世', '新秀', '名匠', '達人'][Math.floor(rng() * 4)]}`;
-    }
-    existingNames.add(pickedName);
+    const pickedName = pickUniqueStaffName(rng, nat, role, existingNames);
 
     // Restaurant Star-Level gated rarity distribution:
     // 1★: mostly R (1★ hireable) + preview SR (2★ locked) + 1 SSR (3★ locked)

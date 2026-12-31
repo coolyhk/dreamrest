@@ -360,7 +360,7 @@ export function getSeatWorldPositions(
   const c = getFurnitureWorldCenter(item);
   const { w, d } = getRotatedFootprint(item.width, item.depth, item.rotation);
   const seats: Array<{ x: number; z: number; faceX: number; faceZ: number }> = [];
-  if (item.type === 'table_2' || item.type === 'table_marble_2' || item.type === 'table_luxury') {
+  if (item.type === 'table_2' || item.type === 'table_marble_2') {
     if (w >= d) {
       seats.push({ x: c.x - 0.56, z: c.z, faceX: 1, faceZ: 0 });
       seats.push({ x: c.x + 0.56, z: c.z, faceX: -1, faceZ: 0 });
@@ -368,9 +368,17 @@ export function getSeatWorldPositions(
       seats.push({ x: c.x, z: c.z - 0.56, faceX: 0, faceZ: 1 });
       seats.push({ x: c.x, z: c.z + 0.56, faceX: 0, faceZ: -1 });
     }
-    if (item.type === 'table_luxury') {
-      seats.push({ x: c.x, z: c.z - 0.68, faceX: 0, faceZ: 1 });
-      seats.push({ x: c.x, z: c.z + 0.68, faceX: 0, faceZ: -1 });
+  } else if (item.type === 'table_luxury') {
+    if (w >= d) {
+      seats.push({ x: c.x - 0.48, z: c.z - 0.62, faceX: 0, faceZ: 1 });
+      seats.push({ x: c.x + 0.48, z: c.z - 0.62, faceX: 0, faceZ: 1 });
+      seats.push({ x: c.x - 0.48, z: c.z + 0.62, faceX: 0, faceZ: -1 });
+      seats.push({ x: c.x + 0.48, z: c.z + 0.62, faceX: 0, faceZ: -1 });
+    } else {
+      seats.push({ x: c.x - 0.62, z: c.z - 0.48, faceX: 1, faceZ: 0 });
+      seats.push({ x: c.x - 0.62, z: c.z + 0.48, faceX: 1, faceZ: 0 });
+      seats.push({ x: c.x + 0.62, z: c.z - 0.48, faceX: -1, faceZ: 0 });
+      seats.push({ x: c.x + 0.62, z: c.z + 0.48, faceX: -1, faceZ: 0 });
     }
   } else if (
     item.type === 'table_4' ||

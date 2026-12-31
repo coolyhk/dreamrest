@@ -104,9 +104,10 @@ import type {
 } from './types';
 
 let idCounter = 1;
+const SESSION_UID_TAG = Date.now().toString(36);
 function uid(prefix: string): string {
   idCounter += 1;
-  return `${prefix}_${idCounter}`;
+  return `${prefix}_${SESSION_UID_TAG}_${idCounter}`;
 }
 
 const JAPANESE_STARTER_DISHES = new Set([
@@ -3456,7 +3457,19 @@ export class BistroSimulation {
     this.kitchenPlotId = data.kitchenPlotId ?? 'main';
     this.kairoPoints = data.kairoPoints ? { ...data.kairoPoints } : { culinary: 26, appeal: 20, craft: 18 };
     this.blindBoxTickets = data.blindBoxTickets ?? 2;
-    this.ownedEquipment = data.ownedEquipment ? data.ownedEquipment.map((e) => ({ ...e })) : [];
+    const seenEqUids = new Set<string>();
+    this.ownedEquipment = data.ownedEquipment
+      ? data.ownedEquipment.map((e) => {
+          let nextUid = e.uid;
+          if (seenEqUids.has(nextUid)) {
+            nextUid = uid('eq');
+            seenEqUids.add(nextUid);
+            return { ...e, uid: nextUid, equippedByStaffId: null };
+          }
+          seenEqUids.add(nextUid);
+          return { ...e };
+        })
+      : [];
     this.ownedConsumables = data.ownedConsumables ? { ...data.ownedConsumables } : {};
     this.activeTraitIds = data.activeTraitIds ? [...data.activeTraitIds] : [];
     this.unlockedAppealThemes = data.unlockedAppealThemes ? [...data.unlockedAppealThemes] : [];

@@ -868,8 +868,10 @@ function drawOctopathSprite(
   const sitDy = isSit ? 3 : 0;
   const breathDy = pose === 'idle2' ? 1 : 0;
   const strideDy = isWalk1 || isWalk2 ? -1 : 0;
-  const by = sitDy + breathDy + strideDy;
-  const hy = sitDy + breathDy + (pose === 'cook2' ? -1 : strideDy);
+  // +2px baseline shift anchors boots flush to the bottom edge (row 34 + 1px outline on row 35) so characters stand firmly on the floor!
+  const groundShift = 2;
+  const by = groundShift + sitDy + breathDy + strideDy;
+  const hy = groundShift + sitDy + breathDy + (pose === 'cook2' ? -1 : strideDy);
 
   // 1. Long / wavy back hair layer behind shoulders
   if (hStyle === 'long') {
@@ -880,7 +882,7 @@ function drawOctopathSprite(
 
   // 2. Staggered 3/4 legs & sculpted boots
   const legsGrid = isSit ? LEGS_SIT : isWalk1 ? LEGS_WALK1 : isWalk2 ? LEGS_WALK2 : LEGS_IDLE;
-  blitGrid(ctx, ox, oy, 7, isSit ? 27 : 26 + strideDy, legsGrid, colors);
+  blitGrid(ctx, ox, oy, 7, groundShift + (isSit ? 27 : 26 + strideDy), legsGrid, colors);
 
   // 3. Sculpted Octopath torso, tailored garment & angled arms
   const torsoGrid = getTorsoGrid(style, dir, pose);

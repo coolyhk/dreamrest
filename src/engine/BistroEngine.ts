@@ -144,7 +144,7 @@ export class BistroEngine {
   private readonly dishMat: THREE.MeshStandardMaterial;
   private readonly shadowTex: THREE.CanvasTexture;
   private readonly shadowMat: THREE.MeshBasicMaterial;
-  private readonly shadowGeo = new THREE.PlaneGeometry(0.76, 0.56);
+  private readonly shadowGeo = new THREE.PlaneGeometry(0.56, 0.4);
 
   // Build hover, floor grid & selection visuals
   private buildGrid: THREE.LineSegments;
@@ -675,9 +675,9 @@ export class BistroEngine {
       const uv = this.charAtlas.getUv(spriteKey, dir, pose);
       this.setPlaneUv(slot.geom, uv.u0, uv.v0, uv.du, uv.dv, flipX);
 
-      // Keep crisp 16-bit sprites strictly upright (zero diagonal pixel shimmer!) with subtle step lift
-      const stepLift = pose === 'walk1' || pose === 'walk2' || pose === 'carry2' ? 0.022 : 0;
-      slot.mesh.position.set(wx, (sitting ? 0.14 : 0) + stepLift, wz);
+      // Keep crisp 16-bit sprites strictly upright and planted firmly on the floor & contact shadow!
+      const stepLift = pose === 'walk1' || pose === 'walk2' || pose === 'carry2' ? 0.015 : 0;
+      slot.mesh.position.set(wx, (sitting ? 0.12 : -0.02) + stepLift, wz);
       slot.mesh.rotation.set(-0.2, camYaw, 0, 'YXZ');
       slot.mesh.visible = true;
 
