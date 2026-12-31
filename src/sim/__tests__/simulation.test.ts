@@ -579,6 +579,45 @@ describe('Dream Bistro Simulation Core', () => {
     const candNames = restored.staff.filter((s) => !s.hired).map((s) => s.name);
     expect(new Set(candNames).size).toBe(candNames.length);
   });
+
+  it('never reduces stats during trainStaff even when stats exceed talent/95, refuses to charge at 99, and raises waiter wages', () => {
+    const sim = new BistroSimulation('tokyo', '夢幻洋食屋', 'standard', false);
+    sim.cash = 50000;
+
+    // Chef whose stats already exceed talent (60) and 95
+    const chef = sim.staff.find((s) => s.hired && s.role === 'chef')!;
+    chef.stats.talent = 60;
+    chef.stats.mobility = 92;
+    chef.stats.technique = 97;
+    chef.stats.stability = 98;
+
+    expect(sim.trainStaff(chef.id)).toBe(true);
+    expect(chef.stats.mobility).toBe(95);
+    expect(chef.stats.technique).toBe(99);
+    expect(chef.stats.stability).toBe(99);
+
+    // Waiter whose stats exceed talent (55) and 95
+    const waiter = sim.staff.find((s) => s.hired && s.role === 'waiter')!;
+    waiter.stats.talent = 55;
+    waiter.stats.mobility = 96;
+    waiter.stats.charm = 97;
+    waiter.stats.observation = 98;
+
+    expect(sim.trainStaff(waiter.id)).toBe(true);
+    expect(waiter.stats.mobility).toBe(99);
+    expect(waiter.stats.charm).toBe(99);
+    expect(waiter.stats.observation).toBe(99);
+
+    // Once all trainable stats are 99, trainStaff must return false and NOT deduct cash
+    const cashBeforeMax = sim.cash;
+    expect(sim.trainStaff(waiter.id)).toBe(false);
+    expect(sim.cash).toBe(cashBeforeMax);
+
+    // Waiter raise wage works cleanly
+    const oldWage = waiter.dailyWage;
+    sim.updateStaffWage(waiter.id, oldWage + 50);
+    expect(waiter.dailyWage).toBe(oldWage + 50);
+  });
 });
 
 

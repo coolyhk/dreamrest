@@ -243,7 +243,7 @@ export class BistroEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = this.isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = this.isAndroidDevice ? 1.14 : 1.08;
+    this.renderer.toneMappingExposure = this.isAndroidDevice ? 1.24 : 1.12;
     container.appendChild(this.renderer.domElement);
 
     // Gracefully recover if mobile OS suspends WebGL context on tab switch
@@ -275,6 +275,9 @@ export class BistroEngine {
     this.camRig = new DioramaCamera(w / h, (turn) => callbacks.onQuarterChange(turn));
     this.camRig.setControls(initialControls);
     this.lighting = new LightingRig(this.scene);
+    if (!this.envRT) {
+      this.lighting.setAmbientBoost(1.24);
+    }
     this.applyShadowQuality(initialGraphics.shadowQuality);
     this.post = new PostProcessingPipeline(
       this.renderer,

@@ -19,78 +19,93 @@ interface TodKeyframe {
 const KEYFRAMES: TodKeyframe[] = [
   {
     hour: 8,
-    sunColor: '#FFE8C8',
-    sunInt: 1.55,
-    sunElev: 26,
+    sunColor: '#FFF0D6',
+    sunInt: 1.95,
+    sunElev: 30,
     sunAzim: 65,
-    hemiSky: '#B8D6F8',
-    hemiGround: '#6E5A4B',
-    hemiInt: 0.72,
-    lampInt: 0.25,
-    windowEmissive: 0.25,
-    bgColor: '#253245',
-    fogColor: '#253245',
-    bloomBoost: 0.35,
+    hemiSky: '#CBE2FC',
+    hemiGround: '#8B7664',
+    hemiInt: 1.05,
+    lampInt: 0.42,
+    windowEmissive: 0.3,
+    bgColor: '#3D5472',
+    fogColor: '#3D5472',
+    bloomBoost: 0.32,
   },
   {
     hour: 12.5,
-    sunColor: '#FFF7EC',
-    sunInt: 2.05,
-    sunElev: 56,
+    sunColor: '#FFFAF0',
+    sunInt: 2.45,
+    sunElev: 58,
     sunAzim: 125,
-    hemiSky: '#D6EBFF',
-    hemiGround: '#87705B',
-    hemiInt: 0.85,
-    lampInt: 0.12,
-    windowEmissive: 0.12,
-    bgColor: '#2A394F',
-    fogColor: '#2A394F',
-    bloomBoost: 0.36,
+    hemiSky: '#E2F1FF',
+    hemiGround: '#9E8770',
+    hemiInt: 1.22,
+    lampInt: 0.36,
+    windowEmissive: 0.22,
+    bgColor: '#486588',
+    fogColor: '#486588',
+    bloomBoost: 0.32,
   },
   {
-    hour: 17.0,
-    sunColor: '#FFA054',
-    sunInt: 2.15,
-    sunElev: 21,
-    sunAzim: 215,
-    hemiSky: '#FFBE88',
-    hemiGround: '#593B32',
-    hemiInt: 0.68,
-    lampInt: 0.9,
+    hour: 15.8,
+    sunColor: '#FFF1D4',
+    sunInt: 2.35,
+    sunElev: 44,
+    sunAzim: 175,
+    hemiSky: '#DCEBFF',
+    hemiGround: '#967C65',
+    hemiInt: 1.12,
+    lampInt: 0.48,
+    windowEmissive: 0.45,
+    bgColor: '#475D7D',
+    fogColor: '#475D7D',
+    bloomBoost: 0.38,
+  },
+  {
+    hour: 17.8,
+    sunColor: '#FFB068',
+    sunInt: 2.2,
+    sunElev: 22,
+    sunAzim: 220,
+    hemiSky: '#FFCAA0',
+    hemiGround: '#755346',
+    hemiInt: 0.88,
+    lampInt: 1.15,
     windowEmissive: 1.15,
-    bgColor: '#362436',
-    fogColor: '#362436',
-    bloomBoost: 0.48,
+    bgColor: '#463447',
+    fogColor: '#463447',
+    bloomBoost: 0.46,
   },
   {
-    hour: 19.8,
-    sunColor: '#7692D1',
-    sunInt: 0.68,
+    hour: 20.0,
+    sunColor: '#8CA6E0',
+    sunInt: 0.88,
     sunElev: 40,
     sunAzim: 260,
-    hemiSky: '#3A4F7D',
-    hemiGround: '#4A2F1F',
-    hemiInt: 0.54,
-    lampInt: 2.35,
+    hemiSky: '#4E6699',
+    hemiGround: '#5F412F',
+    hemiInt: 0.72,
+    lampInt: 2.45,
     windowEmissive: 2.0,
-    bgColor: '#161B2C',
-    fogColor: '#161B2C',
-    bloomBoost: 0.56,
+    bgColor: '#1E263D',
+    fogColor: '#1E263D',
+    bloomBoost: 0.54,
   },
   {
     hour: 23.0,
-    sunColor: '#5870B0',
-    sunInt: 0.5,
+    sunColor: '#6D86C4',
+    sunInt: 0.72,
     sunElev: 46,
     sunAzim: 285,
-    hemiSky: '#263459',
-    hemiGround: '#332018',
-    hemiInt: 0.42,
-    lampInt: 1.95,
-    windowEmissive: 1.75,
-    bgColor: '#0F1320',
-    fogColor: '#0F1320',
-    bloomBoost: 0.58,
+    hemiSky: '#3A4D7A',
+    hemiGround: '#4A3124',
+    hemiInt: 0.68,
+    lampInt: 2.35,
+    windowEmissive: 1.85,
+    bgColor: '#151C2E',
+    fogColor: '#151C2E',
+    bloomBoost: 0.56,
   },
 ];
 
@@ -98,22 +113,23 @@ export class LightingRig {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly zoneLights: THREE.PointLight[] = [];
-  readonly bgColor = new THREE.Color('#2A394F');
+  readonly bgColor = new THREE.Color('#486588');
   readonly fog: THREE.FogExp2;
 
-  lampGlowFactor = 0.25;
-  windowEmissiveFactor = 0.25;
+  lampGlowFactor = 0.42;
+  windowEmissiveFactor = 0.3;
   sunShaftFactor = 0.2;
-  bloomTarget = 0.42;
+  bloomTarget = 0.38;
 
+  private ambientBoost = 1.0;
   private readonly cA = new THREE.Color();
   private readonly cB = new THREE.Color();
 
   constructor(scene: THREE.Scene) {
-    this.hemi = new THREE.HemisphereLight('#D6EBFF', '#87705B', 0.85);
+    this.hemi = new THREE.HemisphereLight('#E2F1FF', '#9E8770', 1.22);
     scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight('#FFF7EC', 2.05);
+    this.sun = new THREE.DirectionalLight('#FFFAF0', 2.45);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 2;
@@ -128,25 +144,30 @@ export class LightingRig {
     this.sun.position.set(14, 22, 12);
     scene.add(this.sun);
 
-    this.fog = new THREE.FogExp2('#2A394F', 0.011);
+    this.fog = new THREE.FogExp2('#486588', 0.0085);
     scene.fog = this.fog;
     scene.background = this.bgColor;
 
     // Pooled bank of 6 non-shadow-casting warm Bistro PointLights
     const positions: Array<[number, number, number, string, number]> = [
-      [-2.0, 2.5, 5.2, '#FFBC6B', 9],    // Entrance / marquee awning glow
-      [-3.2, 2.4, -1.5, '#FFBA66', 10],  // Dining left
-      [1.2, 2.4, -1.8, '#FFC478', 10],   // Dining center-right
-      [4.4, 2.4, 3.2, '#FFA95C', 8],     // Kitchen warm stove bounce
-      [-5.6, 2.9, 7.6, '#FFB35C', 9.5],  // Sidewalk streetlamp left
-      [3.8, 2.9, 7.6, '#FFB35C', 9.5],   // Sidewalk streetlamp right
+      [-2.0, 2.5, 5.2, '#FFCA80', 11],    // Entrance / marquee awning glow
+      [-3.2, 2.6, -1.5, '#FFC87C', 12],   // Dining left
+      [1.2, 2.6, -1.8, '#FFD08E', 12],    // Dining center-right
+      [4.4, 2.6, 3.2, '#FFB86E', 10],     // Kitchen warm stove bounce
+      [-5.6, 2.9, 7.6, '#FFBE6B', 10.5],  // Sidewalk streetlamp left
+      [3.8, 2.9, 7.6, '#FFBE6B', 10.5],   // Sidewalk streetlamp right
     ];
     for (const [x, y, z, color, dist] of positions) {
-      const pl = new THREE.PointLight(color, 1.0, dist, 1.55);
+      const pl = new THREE.PointLight(color, 1.0, dist, 1.45);
       pl.position.set(x, y, z);
       scene.add(pl);
       this.zoneLights.push(pl);
     }
+  }
+
+  /** Boosts ambient/hemisphere/interior light when PMREM IBL is skipped (e.g. Android). */
+  setAmbientBoost(mult: number): void {
+    this.ambientBoost = THREE.MathUtils.clamp(mult, 0.8, 2.0);
   }
 
   setShadowQuality(q: 'low' | 'medium' | 'high' | 'ultra'): void {
@@ -180,7 +201,8 @@ export class LightingRig {
     this.cA.set(k0.sunColor);
     this.cB.set(k1.sunColor);
     this.sun.color.copy(this.cA).lerp(this.cB, t);
-    this.sun.intensity = THREE.MathUtils.lerp(k0.sunInt, k1.sunInt, t);
+    const sunBoost = 1 + (this.ambientBoost - 1) * 0.45;
+    this.sun.intensity = THREE.MathUtils.lerp(k0.sunInt, k1.sunInt, t) * sunBoost;
 
     const elev = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(k0.sunElev, k1.sunElev, t));
     const azim = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(k0.sunAzim, k1.sunAzim, t));
@@ -197,7 +219,7 @@ export class LightingRig {
     this.cA.set(k0.hemiGround);
     this.cB.set(k1.hemiGround);
     this.hemi.groundColor.copy(this.cA).lerp(this.cB, t);
-    this.hemi.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, t);
+    this.hemi.intensity = THREE.MathUtils.lerp(k0.hemiInt, k1.hemiInt, t) * this.ambientBoost;
 
     this.cA.set(k0.bgColor);
     this.cB.set(k1.bgColor);
@@ -208,16 +230,19 @@ export class LightingRig {
     this.windowEmissiveFactor = THREE.MathUtils.lerp(k0.windowEmissive, k1.windowEmissive, t);
     this.bloomTarget = THREE.MathUtils.lerp(k0.bloomBoost, k1.bloomBoost, t);
 
-    // Volumetric window sunbeams peak morning (9-11) & golden hour (15.5-18.5)
+    // Volumetric window sunbeams peak morning (9-11) & late afternoon golden hour (16.2-18.6)
     const morning = Math.max(0, 1 - Math.abs(hour - 10.5) / 2.2);
-    const golden = Math.max(0, 1 - Math.abs(hour - 16.8) / 2.0);
+    const golden = Math.max(0, 1 - Math.abs(hour - 17.4) / 2.0);
     this.sunShaftFactor = Math.max(morning * 0.5, golden * 0.9);
 
-    // Gentle candle/gas-lamp flicker
+    // Gentle candle/gas-lamp flicker with bright interior daytime floor
     this.zoneLights.forEach((pl, i) => {
-      const flicker = 1 + Math.sin(elapsedSec * (2.6 + i * 0.4) + i * 1.7) * 0.045;
-      const base = i === 3 ? Math.max(0.75, this.lampGlowFactor * 1.15) : this.lampGlowFactor * 1.5;
-      pl.intensity = base * flicker * 5.2;
+      const flicker = 1 + Math.sin(elapsedSec * (2.6 + i * 0.4) + i * 1.7) * 0.04;
+      const base =
+        i === 3
+          ? Math.max(0.95, this.lampGlowFactor * 1.2)
+          : Math.max(0.45, this.lampGlowFactor * 1.5);
+      pl.intensity = base * flicker * 5.2 * this.ambientBoost;
     });
   }
 }

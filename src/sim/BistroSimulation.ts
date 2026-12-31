@@ -2933,14 +2933,26 @@ export class BistroSimulation {
   trainStaff(staffId: string): boolean {
     const s = this.staff.find((m) => m.id === staffId && m.hired);
     if (!s || this.cash < 2500) return false;
-    this.cash -= 2500;
-    s.stats.mobility = Math.min(s.stats.talent, s.stats.mobility + 3);
+
+    const MAX_STAT = 99;
+    const prevMob = s.stats.mobility;
+    const prevTech = s.stats.technique;
+    const prevStab = s.stats.stability;
+    const prevCharm = s.stats.charm;
+    const prevObs = s.stats.observation;
+
     if (s.role === 'chef') {
-      s.stats.technique = Math.min(s.stats.talent, s.stats.technique + 4);
-      s.stats.stability = Math.min(s.stats.talent, s.stats.stability + 2);
+      if (prevMob >= MAX_STAT && prevTech >= MAX_STAT && prevStab >= MAX_STAT) return false;
+      this.cash -= 2500;
+      s.stats.mobility = Math.max(prevMob, Math.min(MAX_STAT, prevMob + 3));
+      s.stats.technique = Math.max(prevTech, Math.min(MAX_STAT, prevTech + 4));
+      s.stats.stability = Math.max(prevStab, Math.min(MAX_STAT, prevStab + 2));
     } else {
-      s.stats.charm = Math.min(95, s.stats.charm + 4);
-      s.stats.observation = Math.min(95, s.stats.observation + 3);
+      if (prevMob >= MAX_STAT && prevCharm >= MAX_STAT && prevObs >= MAX_STAT) return false;
+      this.cash -= 2500;
+      s.stats.mobility = Math.max(prevMob, Math.min(MAX_STAT, prevMob + 3));
+      s.stats.charm = Math.max(prevCharm, Math.min(MAX_STAT, prevCharm + 4));
+      s.stats.observation = Math.max(prevObs, Math.min(MAX_STAT, prevObs + 3));
     }
     s.morale = clamp(s.morale + 6, 0, 100);
     this.pushTicker('positive', `「${s.name}」完成專業特訓，能力大幅提升！`);

@@ -342,7 +342,11 @@ export const StaffPanel: React.FC = () => {
                               showToast(`${m.name} 完成特訓！`);
                             } else {
                               audioEngine.playSfx('build_invalid');
-                              showToast('資金不足（需 $2,500）');
+                              const maxed =
+                                m.stats.mobility >= 99 &&
+                                m.stats.technique >= 99 &&
+                                m.stats.stability >= 99;
+                              showToast(maxed ? `${m.name} 各項能力已達上限 99！` : '資金不足（需 $2,500）');
                             }
                           }}
                         >
@@ -425,9 +429,23 @@ export const StaffPanel: React.FC = () => {
                         </label>
                       ))}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                      <span className="tabular" style={{ fontSize: 11.5 }}><strong>${m.dailyWage}</strong>/日</span>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingTop: 6, borderTop: '1px dashed rgba(125,93,46,0.3)' }}>
+                      <span className="tabular" style={{ fontSize: 11.5 }}>
+                        <strong>${m.dailyWage}</strong>/日 <span style={{ color: '#7a6552' }}>(行${calcFairDailyWage(m)})</span>
+                      </span>
                       <div style={{ display: 'flex', gap: 4 }}>
+                        <button
+                          className="btn-parchment"
+                          style={{ padding: '3px 7px', fontSize: 11 }}
+                          onClick={() => {
+                            simInstance.updateStaffWage(m.id, m.dailyWage + 50);
+                            audioEngine.playSfx('ui_click');
+                            syncSnapshot();
+                            showToast(`已為「${m.name}」加薪至 $${m.dailyWage + 50}/日`);
+                          }}
+                        >
+                          +$50
+                        </button>
                         <button
                           className="btn-brass"
                           style={{ padding: '3px 8px', fontSize: 11 }}
@@ -436,7 +454,10 @@ export const StaffPanel: React.FC = () => {
                               audioEngine.playSfx('customer_happy');
                               syncSnapshot();
                               showToast(`${m.name} 完成特訓！`);
-                            } else showToast('資金不足（$2,500）');
+                            } else {
+                              audioEngine.playSfx('build_invalid');
+                              showToast(s.cash < 2500 ? '資金不足（需 $2,500）' : `${m.name} 各項能力已達上限 99！`);
+                            }
                           }}
                         >
                           <Award size={11} /> 特訓 $2,500
@@ -448,6 +469,7 @@ export const StaffPanel: React.FC = () => {
                             if (simInstance.fireStaff(m.id)) syncSnapshot();
                             else showToast('至少須保留 1 位侍應！');
                           }}
+                          title="解雇"
                         >
                           <UserMinus size={12} />
                         </button>
