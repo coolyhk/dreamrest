@@ -272,19 +272,21 @@ export class BistroEngine {
     this.charAtlas = buildCharacterAtlas();
     this.dishBank = buildDishSpriteBank();
 
-    // Opaque alpha-tested illustrated HD-2D billboard material (exact depth sorting & real character shadows!)
+    // Opaque alpha-tested 16-bit Octopath HD-2D billboard material (crisp pixels, exact depth sorting & real pixel shadows!)
     this.spriteMat = new THREE.MeshStandardMaterial({
       map: this.charAtlas.atlas,
-      alphaTest: 0.42,
+      alphaTest: 0.5,
       transparent: false,
-      roughness: 0.84,
-      metalness: 0.0,
+      roughness: 0.82,
+      metalness: 0.02,
+      emissive: '#221811',
+      emissiveIntensity: 0.16,
       side: THREE.DoubleSide,
     });
     this.spriteDepthMat = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
       map: this.charAtlas.atlas,
-      alphaTest: 0.42,
+      alphaTest: 0.5,
     });
     this.dishMat = new THREE.MeshStandardMaterial({
       map: this.dishBank.atlas,
@@ -301,10 +303,10 @@ export class BistroEngine {
       opacity: 0.72,
     });
 
-    // Pre-allocate 64 pooled character billboards (zero runtime allocations!)
+    // Pre-allocate 64 pooled character billboards (exact 32:38 square-pixel aspect ratio!)
     for (let i = 0; i < 64; i++) {
-      const geom = new THREE.PlaneGeometry(0.96, 1.28);
-      geom.translate(0, 0.64, 0);
+      const geom = new THREE.PlaneGeometry(1.12, 1.33);
+      geom.translate(0, 0.665, 0);
       const mesh = new THREE.Mesh(geom, this.spriteMat);
       mesh.customDepthMaterial = this.spriteDepthMat;
       mesh.castShadow = true;
@@ -614,10 +616,7 @@ export class BistroEngine {
     const camYaw = this.camRig.getAzimuth();
     const fwd = this.camRig.forwardXZ;
     const right = this.camRig.rightXZ;
-    const phaseIdx = Math.floor(this.elapsed * 5.6) % 2;
-    const walkFrame: SpritePose = phaseIdx === 0 ? 'walk1' : 'walk2';
-    const carryFrame: SpritePose = phaseIdx === 0 ? 'carry' : 'carry2';
-    const cookFrame: SpritePose = Math.floor(this.elapsed * 4.8) % 2 === 0 ? 'cook' : 'cook2';
+    const walkCycle: SpritePose[] = ['walk1', 'idle', 'walk2', 'idle'];
 
     let slotIdx = 0;
     const bubbles: ProjectedBubbleData[] = [];
@@ -634,9 +633,7 @@ export class BistroEngine {
       faceZ: number,
       pose: SpritePose,
       dishId: string | null,
-      sitting: boolean,
-      animPhaseSeed: number,
-      isActiveMotion: boolean
+      sitting: boolean
     ) => {
       if (slotIdx >= this.billboardSlots.length) return;
       const slot = this.billboardSlots[slotIdx++];
@@ -653,27 +650,10 @@ export class BistroEngine {
       const uv = this.charAtlas.getUv(spriteKey, dir, pose);
       this.setPlaneUv(slot.geom, uv.u0, uv.v0, uv.du, uv.dv, flipX);
 
-      // Subtle organic motion: walk bounce, cooking bounce, eating nod, or gentle idle breathing
-      const t = this.elapsed + animPhaseSeed;
-      const verticalBob =
-        pose === 'walk1' || pose === 'walk2' || pose === 'carry' || pose === 'carry2'
-          ? Math.abs(Math.sin(t * 9.5)) * 0.042
-          : pose === 'cook' || pose === 'cook2'
-            ? Math.abs(Math.sin(t * 8.2)) * 0.032
-            : pose === 'eat'
-              ? Math.sin(t * 5.2) * 0.015
-              : Math.sin(t * 2.4) * 0.008;
-      const leanZ =
-        pose === 'walk1' || pose === 'walk2'
-          ? Math.sin(t * 9.5) * 0.045
-          : pose === 'cook' || pose === 'cook2'
-            ? Math.sin(t * 8.2) * 0.055
-            : isActiveMotion
-              ? Math.sin(t * 6.0) * 0.035
-              : 0;
-
-      slot.mesh.position.set(wx, (sitting ? 0.14 : 0) + verticalBob, wz);
-      slot.mesh.rotation.set(-0.2, camYaw, leanZ, 'YXZ');
+      // Keep crisp 16-bit sprites strictly upright (zero diagonal pixel shimmer!) with subtle step lift
+      const stepLift = pose === 'walk1' || pose === 'walk2' || pose === 'carry2' ? 0.022 : 0;
+      slot.mesh.position.set(wx, (sitting ? 0.14 : 0) + stepLift, wz);
+      slot.mesh.rotation.set(-0.2, camYaw, 0, 'YXZ');
       slot.mesh.visible = true;
 
       slot.shadow.position.set(wx, 0.012, wz);
@@ -683,9 +663,9 @@ export class BistroEngine {
         const duv = this.dishBank.uvs[dishId];
         this.setPlaneUv(slot.dishGeom, duv.u0, duv.v0, duv.du, duv.dv, false);
         slot.dishMesh.position.set(
-          wx + (sitting ? faceX * 0.34 : right.x * (flipX ? -0.3 : 0.3)),
-          (sitting ? 0.86 : 0.9) + verticalBob * 0.7,
-          wz + (sitting ? faceZ * 0.34 : right.z * (flipX ? -0.3 : 0.3))
+          wx + (sitting ? faceX * 0.34 : right.x * (flipX ? -0.36 : 0.36)),
+          (sitting ? 0.86 : 0.86) + stepLift,
+          wz + (sitting ? faceZ * 0.34 : right.z * (flipX ? -0.36 : 0.36))
         );
         slot.dishMesh.rotation.set(-0.2, camYaw, 0, 'YXZ');
         slot.dishMesh.visible = true;
@@ -694,37 +674,27 @@ export class BistroEngine {
       }
     };
 
-    // Render Staff with lively role-specific poses
+    // Render Staff with authentic Octopath 4-step walk, idle breathing, carry & pan-toss frames
     for (let si = 0; si < this.sim.staff.length; si++) {
       const s = this.sim.staff[si];
       if (!s.hired) continue;
-      let pose: SpritePose = 'idle';
-      let isBusy = false;
+      const t = this.elapsed + si * 0.37;
+      const idleBreath: SpritePose = Math.floor(t * 1.6) % 2 === 0 ? 'idle' : 'idle2';
+      const walkPose: SpritePose = walkCycle[Math.floor(t * 6.4) % 4];
+      const carryPose: SpritePose = Math.floor(t * 5.4) % 2 === 0 ? 'carry' : 'carry2';
+      const cookPose: SpritePose = Math.floor(t * 4.4) % 2 === 0 ? 'cook' : 'cook2';
+
+      let pose: SpritePose = idleBreath;
       if (s.state === 'WALKING') {
-        pose = s.carryDishId ? carryFrame : walkFrame;
+        pose = s.carryDishId ? carryPose : walkPose;
       } else if (s.state === 'COOKING') {
-        pose = cookFrame;
-        isBusy = true;
+        pose = cookPose;
       } else if (s.carryDishId) {
         pose = 'carry';
-      } else if (s.state !== 'IDLE') {
-        pose = s.role === 'chef' ? cookFrame : 'idle';
-        isBusy = true;
+      } else if (s.state !== 'IDLE' && s.role === 'chef') {
+        pose = cookPose;
       }
-      placeSlot(
-        s.id,
-        'staff',
-        s.spriteVariant,
-        s.x,
-        s.z,
-        s.facing.x,
-        s.facing.z,
-        pose,
-        s.carryDishId,
-        false,
-        si * 1.13,
-        isBusy
-      );
+      placeSlot(s.id, 'staff', s.spriteVariant, s.x, s.z, s.facing.x, s.facing.z, pose, s.carryDishId, false);
     }
 
     // Render Customers & Project Expressive Emoji Speech Bubbles
@@ -732,6 +702,7 @@ export class BistroEngine {
       const party = this.sim.customers[pi];
       for (let mi = 0; mi < party.members.length; mi++) {
         const m = party.members[mi];
+        const t = this.elapsed + pi * 0.43 + mi * 0.29;
         const moving =
           party.state === 'PASS_BY' ||
           party.state === 'APPROACH_DOOR' ||
@@ -740,14 +711,16 @@ export class BistroEngine {
           party.state === 'USE_RESTROOM' ||
           party.state === 'LEAVING' ||
           party.state === 'LEAVE_ANGRY';
-        const eatingToggle = Math.floor((this.elapsed + pi * 0.6 + mi * 0.4) * 2.6) % 2 === 0;
+        const idleBreath: SpritePose = Math.floor(t * 1.45) % 2 === 0 ? 'idle' : 'idle2';
+        const walkPose: SpritePose = walkCycle[Math.floor(t * 6.2) % 4];
+        const eatingToggle = Math.floor(t * 2.4) % 2 === 0;
         const pose: SpritePose = m.isSitting
           ? m.isEating && eatingToggle
             ? 'eat'
             : 'sit'
           : moving
-            ? walkFrame
-            : 'idle';
+            ? walkPose
+            : idleBreath;
         placeSlot(
           party.id,
           'customer',
@@ -758,9 +731,7 @@ export class BistroEngine {
           m.facing.z,
           pose,
           m.isEating ? m.dishId : null,
-          m.isSitting,
-          pi * 0.87 + mi * 0.41,
-          party.state === 'PAYING' || party.state === 'POST_MEAL_CHAT'
+          m.isSitting
         );
       }
 
