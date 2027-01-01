@@ -32,10 +32,10 @@ const GRADE_PRESETS: Record<
   tokyo_neon: {
     shadow: '#182330',
     highlight: '#FFEBD6',
-    mix: 0.22,
-    sat: 1.18,
-    contrast: 1.08,
-    vig: 0.22,
+    mix: 0.16,
+    sat: 1.14,
+    contrast: 1.04,
+    vig: 0.20,
   },
   daylight: {
     shadow: '#2A333D',
@@ -140,14 +140,14 @@ export class PostProcessingPipeline {
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-      // Quarter-res bloom on software/mobile WebGL, half-res on desktop HDR!
-      // Crucial: LDR targets clamp pixel brightness to 1.0, so threshold MUST be < 1.0 (0.68) for iOS & Android bloom to shine!
+      // Calibrated selective bloom: only true emissives (lamps, flames, windows, neon) should glow —
+      // never white tablecloths, awnings, or bright tatami flooring!
       const bloomDiv = this.isSoftware || this.isMobile ? 3 : 2;
-      const bloomThreshold = useHdr ? 0.92 : 0.68;
+      const bloomThreshold = useHdr ? 1.18 : 0.92;
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor((w * pr) / bloomDiv)), Math.max(1, Math.floor((h * pr) / bloomDiv))),
-        useHdr ? 0.38 : 0.44,
-        useHdr ? 0.44 : 0.42,
+        useHdr ? 0.16 : 0.12,
+        useHdr ? 0.32 : 0.26,
         bloomThreshold
       );
 
@@ -243,10 +243,12 @@ export class PostProcessingPipeline {
 
   applySettings(settings: GraphicsSettings, todBloomBase: number): void {
     if (this.bloomPass) {
-      this.bloomPass.enabled = settings.bloomEnabled;
-      this.bloomPass.threshold = this.useHdrTarget ? 0.92 : 0.68;
-      const mobileLift = this.useHdrTarget ? 1.0 : 1.15;
-      this.bloomPass.strength = todBloomBase * (0.45 + settings.bloomIntensity * 0.92) * mobileLift;
+      const intensity = Math.max(0, Math.min(1, settings.bloomIntensity));
+      this.bloomPass.enabled = settings.bloomEnabled && intensity > 0.005;
+      this.bloomPass.threshold = this.useHdrTarget ? 1.18 : 0.92;
+      this.bloomPass.radius = this.useHdrTarget ? 0.32 : 0.26;
+      const platformScale = this.useHdrTarget ? 0.62 : 0.42;
+      this.bloomPass.strength = todBloomBase * (intensity * 1.15) * platformScale;
     }
     if (this.tiltPass) {
       this.tiltPass.uniforms.uTiltShiftEnabled.value = settings.tiltShiftEnabled ? 1.0 : 0.0;
