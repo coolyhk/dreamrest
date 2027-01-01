@@ -744,7 +744,7 @@ export class BistroSimulation {
     const kitchen = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
 
     this.tickCustomers(dtSimSec, dSimMin, blocked, congestion);
-    this.tickChefs(dSimMin);
+    this.tickChefs(dSimMin, blocked);
     this.tickWaiters(dtSimSec, dSimMin, blocked, congestion);
     this.tickKitchenPass(dSimMin);
     this.tickSmartMiddayRestock(dSimMin);
@@ -1611,7 +1611,7 @@ export class BistroSimulation {
     }
   }
 
-  private tickChefs(dSimMin: number): void {
+  private tickChefs(dSimMin: number, blocked: BlockedGrid): void {
     const chefs = this.staff.filter((s) => s.hired && s.role === 'chef');
     const cookStations = this.furniture.filter(
       (f) =>
@@ -1704,12 +1704,50 @@ export class BistroSimulation {
         }
       }
       chef.state = myOrders.length > 0 ? 'COOKING' : 'IDLE';
-      chef.facing = { x: 1, z: 0 };
-      const station = stationPool[chefs.indexOf(chef) % stationPool.length];
+      const chefIdx = chefs.indexOf(chef);
+      const station = stationPool[chefIdx % stationPool.length];
       if (station) {
         const sc = getFurnitureWorldCenter(station);
-        chef.x = sc.x - 1.15;
-        chef.z = sc.z;
+        const rotY = station.rotation * (Math.PI / 2);
+        // Local front of kitchen_stove / kitchen_oven / sushi_bar is +Z; rotates to (sin(rotY), cos(rotY))
+        const frontX = Math.round(Math.sin(rotY));
+        const frontZ = Math.round(Math.cos(rotY));
+        // Local lateral axis along stove width (+X) rotates to (cos(rotY), -sin(rotY))
+        const latX = Math.round(Math.cos(rotY));
+        const latZ = Math.round(-Math.sin(rotY));
+
+        // If multiple chefs share one 2-wide stove, place them side-by-side at left/right burners
+        const chefsOnStation = chefs.filter((_, i) => stationPool[i % stationPool.length] === station);
+        const slotIdx = chefsOnStation.indexOf(chef);
+        const latOffset =
+          chefsOnStation.length <= 1 || station.width < 2
+            ? 0
+            : (slotIdx % 2 === 0 ? -0.42 : 0.42);
+        const standDist = station.depth / 2 + 0.44;
+        const idealX = sc.x + frontX * standDist + latX * latOffset;
+        const idealZ = sc.z + frontZ * standDist + latZ * latOffset;
+        const idealTile = worldToTile(idealX, idealZ);
+
+        if (blocked.isWalkable(idealTile.tx, idealTile.tz)) {
+          chef.x = idealX;
+          chef.z = idealZ;
+          chef.facing = { x: -frontX, z: -frontZ };
+        } else {
+          const fallback = findFurnitureSideTile(station, 'front', blocked);
+          if (fallback) {
+            const wPos = tileToWorld(fallback.tx, fallback.tz);
+            chef.x = wPos.x;
+            chef.z = wPos.z;
+            const dx = sc.x - wPos.x;
+            const dz = sc.z - wPos.z;
+            const len = Math.hypot(dx, dz) || 1;
+            chef.facing = { x: dx / len, z: dz / len };
+          } else {
+            chef.x = idealX;
+            chef.z = idealZ;
+            chef.facing = { x: -frontX, z: -frontZ };
+          }
+        }
       }
     }
   }
@@ -3120,7 +3158,7 @@ export class BistroSimulation {
       if (!s.hired) continue;
       s.path = [];
       if (s.role === 'chef' && newStove) {
-        const adj = findAdjacentWalkableTile(newStove, blocked);
+        const adj = findFurnitureSideTile(newStove, 'front', blocked);
         if (adj) {
           const wPos = tileToWorld(adj.tx, adj.tz);
           s.x = wPos.x;

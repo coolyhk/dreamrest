@@ -140,14 +140,15 @@ export class PostProcessingPipeline {
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-      // Calibrated selective bloom: only true emissives (lamps, flames, windows, neon) should glow —
-      // never white tablecloths, awnings, or bright tatami flooring!
+      // Calibrated selective HD-2D bloom: threshold stays above bright diffuse white tablecloths/tatami
+      // (~0.72-0.80) while catching true emissives (lamps, glowing windows, stove flames, heat lamps)
+      // with a lush, warm Octopath-style halation!
       const bloomDiv = this.isSoftware || this.isMobile ? 3 : 2;
-      const bloomThreshold = useHdr ? 1.18 : 0.92;
+      const bloomThreshold = useHdr ? 1.05 : 0.84;
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor((w * pr) / bloomDiv)), Math.max(1, Math.floor((h * pr) / bloomDiv))),
-        useHdr ? 0.16 : 0.12,
-        useHdr ? 0.32 : 0.26,
+        useHdr ? 0.34 : 0.30,
+        useHdr ? 0.54 : 0.48,
         bloomThreshold
       );
 
@@ -245,10 +246,10 @@ export class PostProcessingPipeline {
     if (this.bloomPass) {
       const intensity = Math.max(0, Math.min(1, settings.bloomIntensity));
       this.bloomPass.enabled = settings.bloomEnabled && intensity > 0.005;
-      this.bloomPass.threshold = this.useHdrTarget ? 1.18 : 0.92;
-      this.bloomPass.radius = this.useHdrTarget ? 0.32 : 0.26;
-      const platformScale = this.useHdrTarget ? 0.62 : 0.42;
-      this.bloomPass.strength = todBloomBase * (intensity * 1.15) * platformScale;
+      this.bloomPass.threshold = this.useHdrTarget ? 1.05 : 0.84;
+      this.bloomPass.radius = this.useHdrTarget ? 0.54 : 0.48;
+      const platformScale = this.useHdrTarget ? 0.94 : 0.88;
+      this.bloomPass.strength = todBloomBase * (0.22 + intensity * 1.15) * platformScale;
     }
     if (this.tiltPass) {
       this.tiltPass.uniforms.uTiltShiftEnabled.value = settings.tiltShiftEnabled ? 1.0 : 0.0;

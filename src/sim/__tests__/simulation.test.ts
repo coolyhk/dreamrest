@@ -618,6 +618,48 @@ describe('Dream Bistro Simulation Core', () => {
     sim.updateStaffWage(waiter.id, oldWage + 50);
     expect(waiter.dailyWage).toBe(oldWage + 50);
   });
+
+  it('positions chefs directly in front (+Z local) of their stove facing the burners across rotations', () => {
+    const sim = new BistroSimulation('tokyo', '爐頭企位測試', 'sandbox', false);
+    const stove = sim.furniture.find((f) => f.type === 'kitchen_stove')!;
+    const chef = sim.staff.find((s) => s.hired && s.role === 'chef')!;
+    expect(stove).toBeDefined();
+    expect(chef).toBeDefined();
+
+    // Unlock east_wing so we have wide-open empty floor in all 4 directions
+    expect(sim.unlockPlot('east_wing').ok).toBe(true);
+    // Remove extra stoves so chef is deterministically assigned to this single stove
+    sim.furniture = sim.furniture.filter((f) => f.id === stove.id || (f.type !== 'kitchen_stove' && f.type !== 'kitchen_oven'));
+    // Place stove in open center at rotation 0 (front is +Z)
+    expect(sim.moveFurniture(stove.id, 16, 5, 0).ok).toBe(true);
+    sim.step(0.1);
+    const c0 = getFurnitureWorldCenter(stove);
+    expect(chef.z).toBeGreaterThan(c0.z + 0.5);
+    expect(Math.abs(chef.x - c0.x)).toBeLessThan(0.6);
+    expect(chef.facing.z).toBeLessThan(0);
+
+    // Rotate stove to 1 (front is +X)
+    expect(sim.moveFurniture(stove.id, 16, 5, 1).ok).toBe(true);
+    sim.step(0.1);
+    const c1 = getFurnitureWorldCenter(stove);
+    expect(chef.x).toBeGreaterThan(c1.x + 0.5);
+    expect(Math.abs(chef.z - c1.z)).toBeLessThan(0.6);
+    expect(chef.facing.x).toBeLessThan(0);
+
+    // Rotate stove to 2 (front is -Z)
+    expect(sim.moveFurniture(stove.id, 16, 5, 2).ok).toBe(true);
+    sim.step(0.1);
+    const c2 = getFurnitureWorldCenter(stove);
+    expect(chef.z).toBeLessThan(c2.z - 0.5);
+    expect(chef.facing.z).toBeGreaterThan(0);
+
+    // Rotate stove to 3 (front is -X)
+    expect(sim.moveFurniture(stove.id, 16, 5, 3).ok).toBe(true);
+    sim.step(0.1);
+    const c3 = getFurnitureWorldCenter(stove);
+    expect(chef.x).toBeLessThan(c3.x - 0.5);
+    expect(chef.facing.x).toBeGreaterThan(0);
+  });
 });
 
 
