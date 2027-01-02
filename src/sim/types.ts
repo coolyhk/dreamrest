@@ -63,6 +63,7 @@ export interface DishCatalogEntry {
   cuisine?: 'western' | 'japanese' | 'fusion';
   isResearchDish?: boolean;
   researchCostCp?: number;
+  unlockCostCp?: number;
   requiredChefSpecialty?: DishCategory;
   researchHint?: string;
 }
@@ -268,6 +269,7 @@ export interface StaffMember extends StaffCatalogEntry {
   targetX: number;
   targetZ: number;
   lastRaiseDay: number;
+  trainCount?: number;
 }
 
 export type CustomerArchetypeId =
@@ -583,6 +585,7 @@ export interface MarketingCampaignDef {
   trafficMult: number;
   dailyFameGain: number;
   vipBoost: number;
+  minFame?: number;
   targetTags: string[];
 }
 
@@ -777,6 +780,8 @@ export interface HudSnapshot {
   activeTraitIds: string[];
   unlockedAppealThemes: string[];
   unlockedBlueprints: FurnitureType[];
+  smartPosUnlocked: boolean;
+  unlockedDishIds: string[];
   furniture: PlacedFurniture[];
   customers: CustomerParty[];
   kitchenOrders: KitchenOrder[];
@@ -829,6 +834,8 @@ export interface SerializedGameState {
   activeTraitIds?: string[];
   unlockedAppealThemes?: string[];
   unlockedBlueprints?: FurnitureType[];
+  smartPosUnlocked?: boolean;
+  unlockedDishIds?: string[];
   mysteryCriticsPassed?: number;
   surfaces: SurfaceTheme;
   operations: OperationsConfig;

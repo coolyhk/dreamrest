@@ -8,7 +8,10 @@ import {
   calcEntryProbability,
   calcFairPrice,
   calcKitchenCapabilities,
+  calcStaffTrainingCost,
+  calcUnitIngredientCost,
 } from '../formulas';
+import { CURRENT_SAVE_VERSION, migrateSaveState } from '../saveStorage';
 import {
   buildBlockedGrid,
   canPlaceFurniture,
@@ -97,8 +100,8 @@ describe('Dream Bistro Simulation Core', () => {
   it('computes sensible fair prices & decor metrics', () => {
     const sim = new BistroSimulation('paris');
     const decor = calcDecorMetrics(sim.furniture, sim.surfaces, sim.operations, 0, 0);
-    expect(decor.seats).toBeGreaterThanOrEqual(20);
-    expect(decor.burnerSlots).toBe(4);
+    expect(decor.seats).toBe(10);
+    expect(decor.burnerSlots).toBe(2);
     expect(decor.cleanliness).toBe(100);
 
     const steak = sim.dishes.find((d) => d.id === 'sirloin_steak')!;
@@ -169,8 +172,12 @@ describe('Dream Bistro Simulation Core', () => {
     expect(sim.placeFurniture('kitchen_oven', 4, -3, 0).ok).toBe(false);
     // Cannot buy Northeast Wing before adjacent wing is unlocked
     expect(sim.unlockPlot('northeast_wing').ok).toBe(false);
+    // Bootstrap starting cash cannot afford multiple expansion plots right away
+    sim.cash = 10000;
+    expect(sim.unlockPlot('east_wing').ok).toBe(false);
 
-    // Unlock East Wing and North Wing
+    // Grant earned profit cash and unlock East Wing + North Wing
+    sim.cash = 400000;
     expect(sim.unlockPlot('east_wing').ok).toBe(true);
     expect(sim.unlockPlot('north_wing').ok).toBe(true);
     expect(sim.unlockedPlots).toContain('east_wing');
@@ -192,6 +199,7 @@ describe('Dream Bistro Simulation Core', () => {
     const sim = new BistroSimulation('newyork', 'Paradise', 'sandbox', false);
     sim.unlockPlot('north_wing');
     const beforeCaps = calcKitchenCapabilities(sim.furniture);
+    expect(beforeCaps.fridgeCount).toBe(0);
 
     expect(sim.placeFurniture('kitchen_oven', 2, -4, 0).ok).toBe(true);
     expect(sim.placeFurniture('kitchen_fridge', 5, -4, 0).ok).toBe(true);
@@ -203,7 +211,7 @@ describe('Dream Bistro Simulation Core', () => {
     const afterCaps = calcKitchenCapabilities(sim.furniture);
     expect(afterCaps.burnerSlots).toBe(beforeCaps.burnerSlots + 1);
     expect(afterCaps.ovenTasteBonus).toBeGreaterThanOrEqual(10);
-    expect(afterCaps.spoilageReduction).toBeGreaterThanOrEqual(0.7); // starter fridge + 2nd fridge = 70%
+    expect(afterCaps.spoilageReduction).toBeCloseTo(0.35, 2); // No starter fridge; 1st purchased fridge = 35%
     expect(afterCaps.busSpeedMult).toBeGreaterThanOrEqual(1.7);
     expect(afterCaps.cookSpeedMult).toBeGreaterThanOrEqual(1.15);
     expect(afterCaps.drinkOrderBonus).toBeGreaterThanOrEqual(0.18);
@@ -311,23 +319,29 @@ describe('Dream Bistro Simulation Core', () => {
     expect(snap.activeMysteryCritic?.orgId).toBe('michelin');
   });
 
-  it('launches Japanese Restaurant stage (kyoto_jp) with sushi/sashimi/tempura/teppanyaki & tatami layout', () => {
+  it('launches Japanese Restaurant stage (kyoto_jp) with 4 bootstrap dishes & luxury star/CP gates', () => {
     const sim = new BistroSimulation('kyoto_jp', '夢幻壽司亭', 'standard', true);
     expect(sim.surfaces.floorStyle).toBe('tatami_hinoki');
     expect(sim.surfaces.wallStyle).toBe('kyoto_shoji');
     expect(validateLayoutReachability(sim.furniture, sim.unlockedPlots).ok).toBe(true);
 
     const enabledIds = new Set(sim.dishes.filter((d) => d.enabled).map((d) => d.id));
-    expect(enabledIds.has('jp_nigiri_sushi')).toBe(true);
-    expect(enabledIds.has('jp_sashimi_moriawase')).toBe(true);
+    expect(enabledIds.size).toBe(4);
+    expect(enabledIds.has('jp_ramen_tonkotsu')).toBe(true);
     expect(enabledIds.has('jp_ebi_tempura')).toBe(true);
-    expect(enabledIds.has('jp_wagyu_teppanyaki')).toBe(true);
+    expect(enabledIds.has('jp_matcha_parfait')).toBe(true);
+    expect(enabledIds.has('draft_beer')).toBe(true);
+
+    // Luxury dishes start locked behind Star + CP
+    expect(sim.isDishUnlocked('jp_nigiri_sushi')).toBe(false);
+    expect(sim.isDishUnlocked('jp_sashimi_moriawase')).toBe(false);
+    expect(sim.isDishUnlocked('jp_wagyu_teppanyaki')).toBe(false);
 
     const furnTypes = new Set(sim.furniture.map((f) => f.type));
     expect(furnTypes.has('table_tatami_4')).toBe(true);
-    expect(furnTypes.has('table_teppan_4')).toBe(true);
-    expect(furnTypes.has('decor_sakura_tree')).toBe(true);
+    expect(furnTypes.has('table_marble_2')).toBe(true);
     expect(furnTypes.has('decor_golden_cat')).toBe(true);
+    expect(furnTypes.has('lamp_floor')).toBe(true);
 
     // 5-nation portraits are populated on customers
     expect(sim.customers.length).toBeGreaterThan(0);
@@ -399,10 +413,17 @@ describe('Dream Bistro Simulation Core', () => {
     expect(sim.getSnapshot(true).prioritizeMysteryCritic).toBe(false);
   });
 
-  it('actively auto-restocks low or sold-out dishes immediately and during business hours in SMART_FORECAST mode', () => {
+  it('actively auto-restocks low or sold-out dishes immediately and during business hours in SMART_FORECAST mode once 2★', () => {
     const sim = new BistroSimulation('tokyo', '夢幻洋食屋', 'standard', false);
     const enabledDishes = sim.dishes.filter((d) => d.enabled);
     expect(enabledDishes.length).toBeGreaterThan(0);
+
+    // Locked at 1★ in standard mode
+    expect(sim.setAutoRestockMode('SMART_FORECAST')).toBe(-1);
+    expect(sim.operations.autoRestockMode).toBe('MANUAL');
+
+    // Unlock at 2★
+    sim.starRating = 2;
 
     // Drain stock to 1 on first enabled dish and 0 on second
     enabledDishes[0].remainingStock = 1;
@@ -659,6 +680,159 @@ describe('Dream Bistro Simulation Core', () => {
     const c3 = getFurnitureWorldCenter(stove);
     expect(chef.x).toBeLessThan(c3.x - 0.5);
     expect(chef.facing.x).toBeGreaterThan(0);
+  });
+
+  it('applies diffCfg.ingredientCostMult to performAutoRestock and 1.10x surcharge to runSmartMiddayRestock', () => {
+    const sim = new BistroSimulation('tokyo', '補貨計價測試', 'standard', false);
+    sim.startNewGame('tokyo', '補貨計價測試', 'standard', false, 'master');
+    sim.starRating = 2; // Unlock SMART_FORECAST
+    sim.cash = 500000;
+    const dish = sim.dishes.find((d) => d.enabled)!;
+    const unitBase = calcUnitIngredientCost(dish, sim.marketPriceIndex, 0);
+    const mult = sim.getDifficultyConfig().ingredientCostMult; // 2.1 on master
+
+    // Test runSmartMiddayRestock() 1.10x rush surcharge + difficulty mult + ledger logging
+    for (const d of sim.dishes) {
+      if (d.enabled) d.remainingStock = 20;
+    }
+    dish.remainingStock = 1;
+    sim.operations.autoRestockMode = 'SMART_FORECAST';
+    sim.todayIngredientSpent = 0;
+    const cashBeforeMidday = sim.cash;
+    const batch = dish.perishable ? 8 : 12;
+    const expectedMiddayCost = Math.round(batch * unitBase * mult * 1.1);
+    expect(sim.runSmartMiddayRestock()).toBe(1);
+    expect(cashBeforeMidday - sim.cash).toBe(expectedMiddayCost);
+    expect(sim.todayIngredientSpent).toBe(expectedMiddayCost);
+
+    // Test performAutoRestock() via startNextDay() using REPEAT_YESTERDAY + difficulty mult
+    sim.operations.autoRestockMode = 'REPEAT_YESTERDAY';
+    for (const d of sim.dishes) {
+      if (d.enabled) {
+        d.remainingStock = 100;
+        sim.yesterdaySoldMap[d.id] = 10;
+      }
+    }
+    dish.remainingStock = 5;
+    sim.yesterdaySoldMap[dish.id] = 15; // need = 10
+    const expectedMorningCost = Math.round(10 * unitBase * mult);
+    // Avoid random market price fluctuations
+    sim.setRngSeed(1);
+    sim.activeEventDaysLeft = 5;
+    sim.marketPriceIndex = 1.0;
+    const cashBeforeNext = sim.cash;
+    sim.startNextDay();
+    expect(cashBeforeNext - sim.cash).toBe(expectedMorningCost);
+    expect(sim.todayIngredientSpent).toBe(expectedMorningCost);
+  });
+
+  it('scales trainStaff cash cost exponentially and charges CP starting at trainCount >= 2', () => {
+    expect(calcStaffTrainingCost(0)).toEqual({ cashCost: 2200, cpCost: 0 });
+    expect(calcStaffTrainingCost(1)).toEqual({ cashCost: 3100, cpCost: 0 });
+    expect(calcStaffTrainingCost(2)).toEqual({ cashCost: 4400, cpCost: 5 });
+    expect(calcStaffTrainingCost(3)).toEqual({ cashCost: 6300, cpCost: 10 });
+
+    const sim = new BistroSimulation('tokyo', '特訓遞增測試', 'standard', false);
+    sim.cash = 100000;
+    sim.kairoPoints.culinary = 10;
+    const chef = sim.staff.find((s) => s.hired && s.role === 'chef')!;
+    chef.stats.mobility = 40;
+    chef.stats.technique = 40;
+    chef.stats.stability = 40;
+    chef.trainCount = 0;
+
+    // 1st train: $2,200 + 0 CP
+    expect(sim.trainStaff(chef.id)).toBe(true);
+    expect(sim.cash).toBe(97800);
+    expect(sim.kairoPoints.culinary).toBe(10);
+    expect(chef.trainCount).toBe(1);
+
+    // 2nd train: $3,100 + 0 CP
+    expect(sim.trainStaff(chef.id)).toBe(true);
+    expect(sim.cash).toBe(94700);
+    expect(sim.kairoPoints.culinary).toBe(10);
+    expect(chef.trainCount).toBe(2);
+
+    // 3rd train: $4,400 + 5 CP
+    expect(sim.trainStaff(chef.id)).toBe(true);
+    expect(sim.cash).toBe(90300);
+    expect(sim.kairoPoints.culinary).toBe(5);
+    expect(chef.trainCount).toBe(3);
+
+    // 4th train requires 10 CP, only 5 left -> refused without charging
+    expect(sim.trainStaff(chef.id)).toBe(false);
+    expect(sim.cash).toBe(90300);
+    expect(sim.kairoPoints.culinary).toBe(5);
+    expect(chef.trainCount).toBe(3);
+  });
+
+  it('migrates legacy v3 save payloads cleanly to v4 via migrateSaveState', () => {
+    const sim = new BistroSimulation('tokyo', '舊存檔測試', 'standard', false);
+    const v3Raw = sim.serialize() as unknown as Record<string, unknown>;
+    v3Raw.version = 3;
+    v3Raw.starRating = 2;
+    delete v3Raw.smartPosUnlocked;
+    delete v3Raw.unlockedDishIds;
+    const rawStaff = (v3Raw.staff as Array<Record<string, unknown>>).map((s) => {
+      const copy = { ...s };
+      delete copy.trainCount;
+      return copy;
+    });
+    v3Raw.staff = rawStaff;
+
+    const migrated = migrateSaveState(v3Raw);
+    expect(migrated.version).toBe(CURRENT_SAVE_VERSION);
+    expect(migrated.version).toBe(4);
+    expect(migrated.smartPosUnlocked).toBe(true); // starRating >= 2
+    expect(migrated.staff.every((m) => m.trainCount === 0)).toBe(true);
+    expect(migrated.unlockedDishIds).toContain('omurice');
+    expect(migrated.unlockedDishIds).toContain('fried_chicken');
+
+    // Deserialize seamlessly
+    const restored = new BistroSimulation('tokyo', 'Restored', 'standard', false);
+    restored.deserialize(v3Raw as unknown as ReturnType<typeof sim.serialize>);
+    expect(restored.smartPosUnlocked).toBe(true);
+    expect(restored.staff.every((m) => m.trainCount === 0)).toBe(true);
+    expect(restored.unlockedDishIds).toContain('omurice');
+  });
+
+  it('locks automation and high-fame marketing on Day 1 Standard mode while unlocking all in Sandbox', () => {
+    const std = new BistroSimulation('tokyo', '白手興家', 'standard', false);
+    expect(std.starRating).toBe(1);
+    expect(std.canUseSmartForecast()).toBe(false);
+    expect(std.canUseAutoPrice()).toBe(false);
+    expect(std.canBuySmartPos()).toBe(false);
+    expect(std.applySuggestedPrices()).toBe(false);
+    expect(std.setAutoRestockMode('SMART_FORECAST')).toBe(-1);
+
+    // High-fame campaigns locked at Day 1 fame=16
+    expect(std.launchCampaign('magazine')).toBe(false);
+    expect(std.launchCampaign('tv_ad')).toBe(false);
+    expect(std.launchCampaign('signboard')).toBe(true);
+
+    // Smart POS purchasable on Day 3 for $6,500
+    std.dayIndex = 3;
+    std.cash = 10000;
+    expect(std.canBuySmartPos()).toBe(true);
+    expect(std.unlockSmartPos().ok).toBe(true);
+    expect(std.cash).toBe(3500);
+    expect(std.canUseAutoPrice()).toBe(true);
+    expect(std.applySuggestedPrices()).toBe(true);
+
+    // CP-gated luxury dish unlock works once star + CP met
+    expect(std.isDishUnlocked('red_wine')).toBe(false);
+    std.kairoPoints.culinary = 20;
+    expect(std.unlockDish('red_wine').ok).toBe(true);
+    expect(std.isDishUnlocked('red_wine')).toBe(true);
+    expect(std.kairoPoints.culinary).toBe(8);
+
+    // Sandbox unlocks everything immediately on Day 1
+    const sbx = new BistroSimulation('tokyo', '沙盒模式', 'sandbox', false);
+    expect(sbx.canUseSmartForecast()).toBe(true);
+    expect(sbx.canUseAutoPrice()).toBe(true);
+    expect(sbx.applySuggestedPrices()).toBe(true);
+    expect(sbx.launchCampaign('tv_ad')).toBe(true);
+    expect(sbx.isDishUnlocked('dream_wagyu')).toBe(true);
   });
 });
 

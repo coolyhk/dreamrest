@@ -1,5 +1,5 @@
 import React from 'react';
-import { DoorClosed, DoorOpen, Megaphone, Sparkles, X } from 'lucide-react';
+import { DoorClosed, DoorOpen, Lock, Megaphone, Sparkles, X } from 'lucide-react';
 import { audioEngine } from '../../audio/AudioEngine';
 import { MARKETING_CAMPAIGNS } from '../../sim/catalogs';
 import { simInstance, useGameStore } from '../../store/gameStore';
@@ -101,15 +101,25 @@ export const MarketingPanel: React.FC = () => {
           <div className="card-grid-3">
             {MARKETING_CAMPAIGNS.map((c) => {
               const active = s.activeCampaigns.find((a) => a.id === c.id);
+              const minFame = c.minFame ?? 0;
+              const fameLocked = s.gameMode !== 'sandbox' && s.fame < minFame;
               return (
                 <div
                   key={c.id}
                   className="parchment-card"
-                  style={{ borderColor: active ? '#2e7d4f' : '#cbb595', background: active ? '#f0f9f3' : '#fffcf5' }}
+                  style={{
+                    borderColor: active ? '#2e7d4f' : fameLocked ? '#b8a898' : '#cbb595',
+                    background: active ? '#f0f9f3' : '#fffcf5',
+                    opacity: fameLocked ? 0.72 : 1,
+                  }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                     <strong style={{ fontSize: 14 }}>{c.name}</strong>
-                    {active && <span className="tag-pill tag-bargain">剩 {active.daysLeft} 天</span>}
+                    {active ? (
+                      <span className="tag-pill tag-bargain">剩 {active.daysLeft} 天</span>
+                    ) : fameLocked ? (
+                      <span className="tag-pill tag-high">🔒 需知名 {minFame}</span>
+                    ) : null}
                   </div>
                   <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', fontSize: 11 }}>
                     <span className="tag-pill tag-fair">客流 ×{c.trafficMult.toFixed(2)}</span>
@@ -123,16 +133,20 @@ export const MarketingPanel: React.FC = () => {
                     <button
                       className="btn-brass"
                       style={{ padding: '4px 10px', fontSize: 11.5 }}
-                      disabled={Boolean(active) || s.cash < c.cost}
+                      disabled={Boolean(active) || fameLocked || s.cash < c.cost}
                       onClick={() => {
                         if (simInstance.launchCampaign(c.id)) {
                           audioEngine.playSfx('day_open');
                           syncSnapshot();
                           showToast(`已啟動「${c.name}」！`);
+                        } else if (fameLocked) {
+                          audioEngine.playSfx('build_invalid');
+                          showToast(`需知名度達 ${minFame} 方可刊登`);
                         }
                       }}
                     >
-                      <Megaphone size={12} /> {active ? '進行中' : '刊登'}
+                      {fameLocked ? <Lock size={12} /> : <Megaphone size={12} />}{' '}
+                      {active ? '進行中' : fameLocked ? `需 ${minFame}` : '刊登'}
                     </button>
                   </div>
                 </div>

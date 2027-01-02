@@ -540,6 +540,13 @@ export function calcFairDailyWage(member: StaffMember): number {
   return Math.round(95 + avg * 3.2);
 }
 
+export function calcStaffTrainingCost(trainCount = 0): { cashCost: number; cpCost: number } {
+  const count = Math.max(0, Math.floor(trainCount));
+  const cashCost = Math.round((2200 * Math.pow(1.42, count)) / 100) * 100;
+  const cpCost = count >= 2 ? (count - 1) * 5 : 0;
+  return { cashCost, cpCost };
+}
+
 export function calcMagazineRank(
   avgEval: number,
   fame: number,
