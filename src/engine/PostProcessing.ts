@@ -14,36 +14,36 @@ const GRADE_PRESETS: Record<
   { shadow: string; highlight: string; mix: number; sat: number; contrast: number; vig: number }
 > = {
   classic_warm: {
-    shadow: '#241B24',
-    highlight: '#FFE6BE',
-    mix: 0.18,
-    sat: 1.09,
-    contrast: 1.05,
-    vig: 0.24,
+    shadow: '#1E1D30',
+    highlight: '#FFE2B4',
+    mix: 0.22,
+    sat: 1.10,
+    contrast: 1.06,
+    vig: 0.22,
   },
   paris_dusk: {
-    shadow: '#1B1F38',
-    highlight: '#FFD29E',
-    mix: 0.26,
-    sat: 1.12,
-    contrast: 1.07,
-    vig: 0.30,
+    shadow: '#181E38',
+    highlight: '#FFCC92',
+    mix: 0.28,
+    sat: 1.13,
+    contrast: 1.08,
+    vig: 0.26,
   },
   tokyo_neon: {
-    shadow: '#182330',
-    highlight: '#FFEBD6',
-    mix: 0.16,
-    sat: 1.14,
-    contrast: 1.04,
+    shadow: '#152236',
+    highlight: '#FFE6CC',
+    mix: 0.20,
+    sat: 1.15,
+    contrast: 1.05,
     vig: 0.20,
   },
   daylight: {
-    shadow: '#2A333D',
-    highlight: '#FFFBF2',
-    mix: 0.08,
-    sat: 1.03,
-    contrast: 1.02,
-    vig: 0.14,
+    shadow: '#243040',
+    highlight: '#FFF6E4',
+    mix: 0.12,
+    sat: 1.05,
+    contrast: 1.03,
+    vig: 0.18,
   },
 };
 
@@ -144,10 +144,10 @@ export class PostProcessingPipeline {
       // (~0.72-0.80) while catching true emissives (lamps, glowing windows, stove flames, heat lamps)
       // with a lush, warm Octopath-style halation!
       const bloomDiv = this.isSoftware || this.isMobile ? 3 : 2;
-      const bloomThreshold = useHdr ? 1.05 : 0.84;
+      const bloomThreshold = useHdr ? 1.05 : 0.74;
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor((w * pr) / bloomDiv)), Math.max(1, Math.floor((h * pr) / bloomDiv))),
-        useHdr ? 0.34 : 0.30,
+        useHdr ? 0.34 : 0.28,
         useHdr ? 0.54 : 0.48,
         bloomThreshold
       );
@@ -246,9 +246,9 @@ export class PostProcessingPipeline {
     if (this.bloomPass) {
       const intensity = Math.max(0, Math.min(1, settings.bloomIntensity));
       this.bloomPass.enabled = settings.bloomEnabled && intensity > 0.005;
-      this.bloomPass.threshold = this.useHdrTarget ? 1.05 : 0.84;
+      this.bloomPass.threshold = this.useHdrTarget ? 1.05 : 0.74;
       this.bloomPass.radius = this.useHdrTarget ? 0.54 : 0.48;
-      const platformScale = this.useHdrTarget ? 0.94 : 0.88;
+      const platformScale = this.useHdrTarget ? 0.94 : 0.78;
       this.bloomPass.strength = todBloomBase * (0.22 + intensity * 1.15) * platformScale;
     }
     if (this.tiltPass) {

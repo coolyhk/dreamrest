@@ -21,6 +21,20 @@ import {
 import { getFurnitureWorldCenter, getSeatWorldPositions } from '../sim/gridMath';
 import type { FurnitureType, PlacedFurniture, TableclothStyle } from '../sim/types';
 
+const SKIP_CONTACT_AO_TYPES: ReadonlySet<FurnitureType> = new Set<FurnitureType>([
+  'painting_easel',
+  'painting_starry_night',
+  'painting_mona_lisa',
+  'painting_pearl_earring',
+  'painting_water_lilies',
+  'painting_great_wave',
+  'painting_sunflowers',
+  'chandelier',
+  'decor_imperial_chandelier',
+  'cctv',
+  'sprinkler',
+]);
+
 export class FurnitureFactory {
   private readonly clothMats: Record<TableclothStyle, THREE.MeshStandardMaterial>;
   private readonly woodMat: THREE.MeshStandardMaterial;
@@ -76,6 +90,8 @@ export class FurnitureFactory {
   private readonly arrowOutlineMat: THREE.MeshBasicMaterial;
   private readonly arrowValidMat: THREE.MeshBasicMaterial;
   private readonly arrowInvalidMat: THREE.MeshBasicMaterial;
+  private readonly contactAoGeo: THREE.PlaneGeometry;
+  private readonly contactAoMat: THREE.MeshBasicMaterial;
   private isConstructing = true;
 
   private currentCloth: TableclothStyle = 'peach';
@@ -524,6 +540,43 @@ export class FurnitureFactory {
     this.arrowInvalidMat = this.reg(
       new THREE.MeshBasicMaterial({ color: '#FF7A70', side: THREE.DoubleSide, depthTest: false, depthWrite: false })
     );
+
+    // Single shared procedural rounded-rect / radial warm Contact AO shadow under grounded floor furniture
+    const aoCanvas = document.createElement('canvas');
+    aoCanvas.width = 128;
+    aoCanvas.height = 128;
+    const aoCtx = aoCanvas.getContext('2d')!;
+    const aoGrad = aoCtx.createRadialGradient(64, 64, 10, 64, 64, 62);
+    aoGrad.addColorStop(0.0, 'rgba(26, 18, 12, 0.95)');
+    aoGrad.addColorStop(0.55, 'rgba(26, 18, 12, 0.58)');
+    aoGrad.addColorStop(0.82, 'rgba(26, 18, 12, 0.18)');
+    aoGrad.addColorStop(1.0, 'rgba(26, 18, 12, 0.0)');
+    aoCtx.fillStyle = aoGrad;
+    aoCtx.fillRect(0, 0, 128, 128);
+    // Soft inner rounded-rect bias so wide rectangular tables/stoves stay evenly grounded
+    const rectGrad = aoCtx.createRadialGradient(64, 64, 24, 64, 64, 58);
+    rectGrad.addColorStop(0.0, 'rgba(26, 18, 12, 0.55)');
+    rectGrad.addColorStop(0.7, 'rgba(26, 18, 12, 0.25)');
+    rectGrad.addColorStop(1.0, 'rgba(26, 18, 12, 0.0)');
+    aoCtx.fillStyle = rectGrad;
+    aoCtx.beginPath();
+    aoCtx.roundRect(10, 10, 108, 108, 22);
+    aoCtx.fill();
+
+    const contactAoTex = this.reg(new THREE.CanvasTexture(aoCanvas));
+    contactAoTex.colorSpace = THREE.SRGBColorSpace;
+    this.contactAoGeo = this.reg(new THREE.PlaneGeometry(1, 1));
+    this.contactAoMat = this.reg(
+      new THREE.MeshBasicMaterial({
+        map: contactAoTex,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      })
+    );
+
     this.isConstructing = false;
   }
 
@@ -533,10 +586,11 @@ export class FurnitureFactory {
 
   updateGlow(lampFactor: number, elapsedSec: number): void {
     const f = 1 + Math.sin(elapsedSec * 6.0) * 0.14;
-    this.lampBulbMat.emissiveIntensity = 0.85 + lampFactor * 1.4;
-    this.lampShadeGreen.emissiveIntensity = 0.45 + lampFactor * 0.9;
-    this.lampShadeAmber.emissiveIntensity = 0.65 + lampFactor * 1.25;
-    this.stoveFlameMat.emissiveIntensity = 1.65 + 0.95 * f;
+    this.lampBulbMat.emissiveIntensity = 1.25 + lampFactor * 1.45;
+    this.lampShadeGreen.emissiveIntensity = 0.55 + lampFactor * 0.9;
+    this.lampShadeAmber.emissiveIntensity = 0.95 + lampFactor * 1.25;
+    this.stoveFlameMat.emissiveIntensity = 2.0 + 0.95 * f;
+    this.ovenGlowMat.emissiveIntensity = 1.75 + 0.2 * f;
     this.aquariumMat.emissiveIntensity = 0.78 + Math.sin(elapsedSec * 2.4) * 0.14 + lampFactor * 0.25;
 
     // Gentle living water shimmer & ripple UV drift across all ponds & fountains!
@@ -3804,6 +3858,17 @@ export class FurnitureFactory {
       }
     }
 
+    if (!SKIP_CONTACT_AO_TYPES.has(item.type)) {
+      const aoMesh = new THREE.Mesh(this.contactAoGeo, this.contactAoMat);
+      aoMesh.rotation.x = -Math.PI / 2;
+      aoMesh.position.set(0, 0.008, 0);
+      aoMesh.scale.set(w + 0.14, d + 0.14, 1);
+      aoMesh.renderOrder = 1;
+      aoMesh.userData.isContactAo = true;
+      aoMesh.raycast = () => {};
+      inner.add(aoMesh);
+    }
+
     return g;
   }
 
@@ -3833,6 +3898,10 @@ export class FurnitureFactory {
     g.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
+        if (mesh.userData.isContactAo) {
+          mesh.visible = false;
+          return;
+        }
         if (mesh.material && !Array.isArray(mesh.material) && !this.sharedResources.has(mesh.material)) {
           mesh.material.dispose();
         }

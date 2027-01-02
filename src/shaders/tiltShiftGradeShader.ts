@@ -4,17 +4,17 @@ export const TiltShiftGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uResolution: { value: new THREE.Vector2(1280, 720) },
-    uFocusCenter: { value: 0.49 },
-    uFocusBand: { value: 0.16 },
-    uBlurMax: { value: 0.46 },
+    uFocusCenter: { value: 0.48 },
+    uFocusBand: { value: 0.21 },
+    uBlurMax: { value: 0.48 },
     uBlurStrength: { value: 2.2 },
     uTiltShiftEnabled: { value: 1.0 },
-    uVignette: { value: 0.24 },
-    uShadowTint: { value: new THREE.Color('#231C26') },
-    uHighlightTint: { value: new THREE.Color('#FFE8C4') },
-    uGradeMix: { value: 0.16 },
-    uSaturation: { value: 1.08 },
-    uContrast: { value: 1.05 },
+    uVignette: { value: 0.22 },
+    uShadowTint: { value: new THREE.Color('#1E1D30') },
+    uHighlightTint: { value: new THREE.Color('#FFE2B4') },
+    uGradeMix: { value: 0.22 },
+    uSaturation: { value: 1.10 },
+    uContrast: { value: 1.06 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -65,7 +65,7 @@ export const TiltShiftGradeShader = {
 
       // Gentle filmic split-tone color grade (cool twilight shadows / warm amber highlights)
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      vec3 graded = mix(col * mix(vec3(1.0), uShadowTint * 2.2, 0.28), col * uHighlightTint, smoothstep(0.25, 0.95, luma));
+      vec3 graded = mix(col * mix(vec3(1.0), uShadowTint * 2.1, 0.32), col * uHighlightTint, smoothstep(0.24, 0.94, luma));
       col = mix(col, graded, uGradeMix);
 
       // Contrast & saturation polish

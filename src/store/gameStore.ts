@@ -79,8 +79,9 @@ export const GRAPHICS_PRESET_PATCH: Record<GraphicsPreset, Partial<GraphicsSetti
     realisticMaterials: true,
     shadowQuality: 'medium',
     bloomEnabled: true,
-    bloomIntensity: 0.46,
-    tiltShiftEnabled: false,
+    bloomIntensity: 0.48,
+    tiltShiftEnabled: true,
+    tiltShiftStrength: 0.42,
   },
   high: {
     qualityPreset: 'high',

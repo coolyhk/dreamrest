@@ -21,7 +21,7 @@ import {
   canUnlockPlot,
   isTileOwned,
 } from '../sim/gridMath';
-import type { FloorStyle, PlotDef, PlotId, SurfaceTheme, WallStyle } from '../sim/types';
+import type { FloorStyle, PlotDef, PlotId, ScenarioId, SurfaceTheme, WallStyle } from '../sim/types';
 
 export interface WallSegment {
   group: THREE.Group;
@@ -29,6 +29,209 @@ export interface WallSegment {
   currentScale: number;
   isEntrance?: boolean;
   fadeMeshes: THREE.Mesh[];
+}
+
+function createSunShaftTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(64, 128);
+  for (let y = 0; y < 128; y++) {
+    // v=1 at top (y=0, near window glass), feathering smoothly to 0 at bottom (y=127, floor)
+    const v = 1 - y / 127;
+    const vertFade = Math.pow(v, 1.35) * Math.min(1, (1 - v) * 8.0 + 0.35);
+    for (let x = 0; x < 64; x++) {
+      const u = x / 63;
+      const edgeDist = Math.abs(u - 0.5) * 2.0; // 0 center -> 1 edge
+      const horizFade = Math.max(0, 1 - edgeDist * edgeDist);
+      const streak = 0.88 + 0.12 * Math.sin(u * Math.PI * 5.0);
+      const alpha = Math.max(0, Math.min(1, vertFade * horizFade * streak));
+      const idx = (y * 64 + x) * 4;
+      img.data[idx] = 255;
+      img.data[idx + 1] = 236;
+      img.data[idx + 2] = 192;
+      img.data[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSouthRoadTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  // Dark slate asphalt base
+  ctx.fillStyle = '#252933';
+  ctx.fillRect(0, 0, 512, 128);
+  // Subtle aggregate speckles
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let i = 0; i < 650; i++) {
+    const px = (i * 73) % 512;
+    const py = (i * 41) % 128;
+    ctx.fillRect(px, py, 2, 2);
+  }
+  // Curb gutter shadow along north edge (top)
+  const g = ctx.createLinearGradient(0, 0, 0, 18);
+  g.addColorStop(0, 'rgba(10,12,18,0.65)');
+  g.addColorStop(1, 'rgba(10,12,18,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 18);
+  // Subtle worn dashed center line
+  ctx.fillStyle = 'rgba(224, 198, 138, 0.36)';
+  for (let x = 12; x < 512; x += 44) {
+    if (x > 190 && x < 268) continue;
+    ctx.fillRect(x, 62, 22, 4);
+  }
+  // Crosswalk stripes aligned opposite the bistro entrance (world x ~ -2.0 on road center x=3.0, width=56 -> u ~ 0.41)
+  ctx.fillStyle = 'rgba(228, 226, 218, 0.42)';
+  for (let i = 0; i < 6; i++) {
+    ctx.fillRect(198, 14 + i * 18, 42, 10);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createPerimeterFacadeTexture(scenarioId: ScenarioId): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+  wallTint: string;
+  roofColor: string;
+  treeColor: string;
+} {
+  const isJp = scenarioId === 'tokyo' || scenarioId === 'kyoto_jp';
+  const isParis = scenarioId === 'paris';
+  const isHk = scenarioId === 'hongkong';
+
+  const baseBg = isJp ? '#3E332B' : isParis ? '#6E6659' : isHk ? '#2B313E' : '#402B27';
+  const trimCol = isJp ? '#251C16' : isParis ? '#4C4A52' : isHk ? '#3B4254' : '#261D1C';
+  const roofColor = isJp ? '#282320' : isParis ? '#39404F' : isHk ? '#2E3442' : '#2A2322';
+  const treeColor = isJp ? '#C989A3' : '#356640';
+
+  const mapC = document.createElement('canvas');
+  mapC.width = 512;
+  mapC.height = 256;
+  const ctx = mapC.getContext('2d')!;
+  const emC = document.createElement('canvas');
+  emC.width = 512;
+  emC.height = 256;
+  const ectx = emC.getContext('2d')!;
+
+  ctx.fillStyle = baseBg;
+  ctx.fillRect(0, 0, 512, 256);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, 512, 256);
+
+  // Subtle architectural band lines
+  ctx.fillStyle = trimCol;
+  for (let y = 0; y < 256; y += 64) {
+    ctx.fillRect(0, y, 512, isParis ? 5 : 4);
+  }
+  if (isJp) {
+    // Timber ground-floor wainscoting & vertical slats
+    ctx.fillStyle = '#2B2018';
+    ctx.fillRect(0, 178, 512, 78);
+    ctx.fillStyle = 'rgba(20,14,10,0.45)';
+    for (let x = 0; x < 512; x += 14) ctx.fillRect(x, 178, 3, 78);
+  }
+
+  // Multi-row glowing warm windows across the building silhouette
+  const cols = isHk ? 10 : 8;
+  const rows = isHk ? 4 : 3;
+  const cellW = 512 / cols;
+  const cellH = 180 / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const litSeed = ((r * 17 + c * 31 + scenarioId.length * 7) % 10);
+      const lit = litSeed < 7;
+      const wx = Math.round(c * cellW + cellW * 0.24);
+      const wy = Math.round(18 + r * cellH + cellH * 0.16);
+      const ww = Math.round(cellW * (isParis ? 0.44 : 0.52));
+      const wh = Math.round(cellH * (isParis ? 0.64 : 0.56));
+
+      ctx.fillStyle = trimCol;
+      ctx.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
+      const winCol = lit
+        ? litSeed % 3 === 0
+          ? '#FFD99E'
+          : '#FFB969'
+        : '#1E2430';
+      ctx.fillStyle = winCol;
+      ctx.fillRect(wx, wy, ww, wh);
+      if (lit) {
+        ectx.fillStyle = litSeed % 3 === 0 ? '#E8B872' : '#D98C45';
+        ectx.fillRect(wx, wy, ww, wh);
+      }
+      // Window mullions (shoji / French pane / sash)
+      ctx.fillStyle = trimCol;
+      ctx.fillRect(wx + Math.floor(ww / 2) - 1, wy, 2, wh);
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(wx + Math.floor(ww / 2) - 1, wy, 2, wh);
+      if (isJp || isParis) {
+        ctx.fillRect(wx, wy + Math.floor(wh / 2) - 1, ww, 2);
+        ectx.fillRect(wx, wy + Math.floor(wh / 2) - 1, ww, 2);
+      }
+      // New York wrought-iron fire escape rails on alternating cols
+      if (!isJp && !isParis && !isHk && c % 3 === 1) {
+        ctx.fillStyle = '#14151A';
+        ctx.fillRect(wx - 6, wy + wh + 2, ww + 12, 3);
+        ctx.fillRect(wx - 4, wy + wh - 8, ww + 8, 2);
+      }
+      // Paris balcony rails
+      if (isParis) {
+        ctx.fillStyle = '#20222B';
+        ctx.fillRect(wx - 4, wy + wh - 8, ww + 8, 3);
+      }
+    }
+  }
+
+  // Ground-floor shopfront accents
+  if (isJp) {
+    // Warm lanterns under dark eaves
+    for (let x = 36; x < 512; x += 96) {
+      ctx.fillStyle = '#D95338';
+      ctx.fillRect(x, 200, 14, 22);
+      ectx.fillStyle = '#FF7B47';
+      ectx.fillRect(x + 1, 202, 12, 18);
+    }
+  } else if (isHk) {
+    // Subtle vertical warm amber/teal neon fascia signs
+    const signs: Array<[number, number, string, string]> = [
+      [82, 48, '#FFC46B', '#FFAA40'],
+      [256, 36, '#7BE0E8', '#3BBBD0'],
+      [412, 62, '#FF9B7A', '#E86E4A'],
+    ];
+    for (const [sx, sy, cCol, eCol] of signs) {
+      ctx.fillStyle = cCol;
+      ctx.fillRect(sx, sy, 14, 92);
+      ectx.fillStyle = eCol;
+      ectx.fillRect(sx + 1, sy + 2, 12, 88);
+    }
+  } else {
+    // Subtle lit shopfront awning glow along base
+    for (let x = 28; x < 512; x += 128) {
+      ctx.fillStyle = '#C9985A';
+      ctx.fillRect(x, 208, 72, 28);
+      ectx.fillStyle = '#A87438';
+      ectx.fillRect(x + 2, 212, 68, 22);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(mapC);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(emC);
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.ClampToEdgeWrapping;
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap, wallTint: '#FFFFFF', roofColor, treeColor };
 }
 
 function createPlotPlaqueTexture(plot: PlotDef, canBuyNow: boolean): THREE.CanvasTexture {
@@ -127,6 +330,7 @@ export class DioramaBuilder {
   readonly marqueeMat: THREE.MeshStandardMaterial;
 
   private readonly campusGroup = new THREE.Group();
+  private readonly perimeterGroup = new THREE.Group();
   private readonly floorMeshes: THREE.Mesh[] = [];
   private floorMat: THREE.MeshStandardMaterial;
   private floorCache: Record<FloorStyle, THREE.MeshStandardMaterial>;
@@ -134,8 +338,10 @@ export class DioramaBuilder {
   private currentFloorStyle: FloorStyle = 'terrazzo';
   private currentWallStyle: WallStyle = 'brick_walnut';
   private currentPlotsSig = '';
+  private currentScenarioId: ScenarioId | null = null;
 
   private readonly winTex: ReturnType<typeof createLeadedWindow>;
+  private readonly sunShaftTex: THREE.CanvasTexture;
   private readonly crownMat: THREE.MeshStandardMaterial;
   private readonly brassMat: THREE.MeshStandardMaterial;
   private readonly kFloorMat: THREE.MeshStandardMaterial;
@@ -143,7 +349,9 @@ export class DioramaBuilder {
 
   private readonly disposables: Array<{ dispose: () => void }> = [];
   private campusDisposables: Array<{ dispose: () => void }> = [];
+  private perimeterDisposables: Array<{ dispose: () => void }> = [];
   private campusWindowMats: THREE.MeshStandardMaterial[] = [];
+  private perimeterWindowMats: THREE.MeshStandardMaterial[] = [];
   private campusSunShafts: THREE.Mesh[] = [];
 
   constructor() {
@@ -178,6 +386,8 @@ export class DioramaBuilder {
 
     this.winTex = createLeadedWindow();
     this.disposables.push(this.winTex.map, this.winTex.roughnessMap, this.winTex.bumpMap, this.winTex.emissiveMap!);
+    this.sunShaftTex = createSunShaftTexture();
+    this.disposables.push(this.sunShaftTex);
     this.crownMat = this.regMat(new THREE.MeshStandardMaterial({ color: '#3D2419', roughness: 0.65 }));
     this.brassMat = this.regMat(new THREE.MeshStandardMaterial({ color: '#B5893D', roughness: 0.35, metalness: 0.78 }));
 
@@ -216,7 +426,7 @@ export class DioramaBuilder {
     rFloor.receiveShadow = true;
     this.root.add(rFloor);
 
-    // 2. Exterior Cobblestone Street Apron
+    // 2. Exterior Cobblestone Street Apron + Extended Horizon Pavement (melts smoothly into FogExp2!)
     const cobbleTex = createStreetCobble(14, 10);
     this.disposables.push(cobbleTex.map, cobbleTex.roughnessMap, cobbleTex.bumpMap);
     const cobbleMat = this.regMat(new THREE.MeshStandardMaterial({ ...cobbleTex, bumpScale: 0.08, roughness: 0.85 }));
@@ -225,6 +435,37 @@ export class DioramaBuilder {
     streetPlane.position.set(3.0, -0.025, -1.7);
     streetPlane.receiveShadow = true;
     this.root.add(streetPlane);
+
+    const outerApronMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        map: cobbleTex.map,
+        color: '#565A68',
+        roughness: 0.92,
+        metalness: 0.04,
+        fog: true,
+      })
+    );
+    const outerApron = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(110, 110)), outerApronMat);
+    outerApron.rotation.x = -Math.PI / 2;
+    outerApron.position.set(3.0, -0.14, -1.7);
+    outerApron.receiveShadow = true;
+    this.root.add(outerApron);
+
+    // South road curb strip & asphalt avenue with crosswalk (strictly outside red-carpet sidewalk z=6.1..8.53)
+    const curbMat = this.regMat(new THREE.MeshStandardMaterial({ color: '#7D7A76', roughness: 0.82 }));
+    const curb = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(56.0, 0.08, 0.24)), curbMat);
+    curb.position.set(3.0, 0.0, 8.95);
+    curb.receiveShadow = true;
+    this.root.add(curb);
+
+    const roadTex = createSouthRoadTexture();
+    this.disposables.push(roadTex);
+    const roadMat = this.regMat(new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9, metalness: 0.05 }));
+    const roadPlane = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(56.0, 3.6)), roadMat);
+    roadPlane.rotation.x = -Math.PI / 2;
+    roadPlane.position.set(3.0, -0.022, 10.9);
+    roadPlane.receiveShadow = true;
+    this.root.add(roadPlane);
 
     // 3. Iconic Bistro-2 Crimson Red-Carpet Sidewalk Promenade (front, z = +7.4)
     const carpetTex = createRedCarpet(14, 1);
@@ -284,28 +525,8 @@ export class DioramaBuilder {
       this.root.add(g);
     }
 
-    // 5. Distant Neighbor Urban Silhouette Blocks (safely outside the full 20x18 campus)
-    const cityMat = this.regMat(new THREE.MeshStandardMaterial({ color: '#272936', roughness: 0.9 }));
-    const blocks: Array<[number, number, number, number, number, number]> = [
-      [-9.4, 1.3, -4.5, 2.6, 2.6, 9.2],
-      [15.2, 1.0, -3.0, 2.4, 2.0, 9.8],
-      [-3.5, 1.4, -13.3, 6.2, 2.8, 1.8],
-      [7.2, 1.1, -13.3, 7.2, 2.2, 1.8],
-    ];
-    for (const [bx, by, bz, bw, bh, bd] of blocks) {
-      const m = new THREE.Mesh(this.regGeo(new THREE.BoxGeometry(bw, bh, bd)), cityMat);
-      m.position.set(bx, by - 0.1, bz);
-      m.receiveShadow = true;
-      this.root.add(m);
-      const winMat = this.regMat(
-        new THREE.MeshStandardMaterial({ color: '#FFB86B', emissive: '#FF9A40', emissiveIntensity: 1.4 })
-      );
-      this.windowMats.push(winMat);
-      const wPatch = new THREE.Mesh(this.regGeo(new THREE.PlaneGeometry(0.45, 0.55)), winMat);
-      wPatch.position.set(bx + (bx < 0 ? bw / 2 + 0.02 : -bw / 2 - 0.02), by + 0.25, bz + 1.0);
-      wPatch.rotation.y = bx < 0 ? Math.PI / 2 : -Math.PI / 2;
-      this.root.add(wPatch);
-    }
+    // 5. Scenario-themed outer-world perimeter framing (strictly outside 20x18 campus & sidewalk)
+    this.root.add(this.perimeterGroup);
 
     // 6. Always-visible Entrance Doorway Frame, Awning & Glowing BISTRO Marquee Sign
     const signTex = createBistroMarqueeSign();
@@ -372,8 +593,134 @@ export class DioramaBuilder {
     this.root.add(this.campusGroup);
     this.root.add(this.lockedPlotsGroup);
 
-    // Build initial starter campus
+    // Build initial starter campus & outer diorama theme
     this.syncUnlockedPlots([...DEFAULT_UNLOCKED_PLOTS], 'main');
+    this.syncScenarioTheme('newyork');
+  }
+
+  private regPerimeter<T extends { dispose: () => void }>(d: T): T {
+    this.perimeterDisposables.push(d);
+    return d;
+  }
+
+  private clearPerimeter(): void {
+    while (this.perimeterGroup.children.length > 0) {
+      this.perimeterGroup.remove(this.perimeterGroup.children[0]);
+    }
+    for (const d of this.perimeterDisposables) d.dispose();
+    this.perimeterDisposables = [];
+    this.perimeterWindowMats = [];
+  }
+
+  /**
+   * Builds lightweight scenario-themed outer-world buildings & instanced street trees
+   * strictly outside the maximum expandable 20x18 campus (wx in [-7,13], wz in [-12,6]) and sidewalk.
+   * Uses 12 draw calls here (+3 apron/curb/road = 15 total outer-world draw calls; +7 net vs old 8).
+   */
+  syncScenarioTheme(scenarioId: ScenarioId): void {
+    if (this.currentScenarioId === scenarioId) return;
+    this.currentScenarioId = scenarioId;
+    this.clearPerimeter();
+
+    const facade = createPerimeterFacadeTexture(scenarioId);
+    this.regPerimeter(facade.map);
+    this.regPerimeter(facade.emissiveMap);
+
+    const bldgMat = this.regPerimeter(
+      new THREE.MeshStandardMaterial({
+        map: facade.map,
+        emissiveMap: facade.emissiveMap,
+        emissive: new THREE.Color('#FFBE70'),
+        emissiveIntensity: 0.45,
+        color: facade.wallTint,
+        roughness: 0.88,
+        metalness: 0.04,
+      })
+    );
+    this.perimeterWindowMats.push(bldgMat);
+
+    const roofMat = this.regPerimeter(
+      new THREE.MeshStandardMaterial({
+        color: facade.roofColor,
+        roughness: 0.78,
+        metalness: 0.14,
+      })
+    );
+
+    const isHk = scenarioId === 'hongkong';
+    const isJp = scenarioId === 'tokyo' || scenarioId === 'kyoto_jp';
+    const isParis = scenarioId === 'paris';
+    const hBoost = isHk ? 1.15 : 0;
+
+    // [cx, cz, width, height, depth] — strictly outside wx [-7,13], wz [-12,6], sidewalk [6.1,8.7]
+    const buildings: Array<[number, number, number, number, number]> = [
+      [-9.8, -8.0, 2.8, 3.8 + hBoost, 6.4],   // West-North (inner x=-8.4)
+      [-9.8, 0.4, 2.8, 3.1 + hBoost * 0.6, 8.6], // West-South (inner x=-8.4, z<=4.7)
+      [15.4, -3.2, 2.8, 3.4 + hBoost, 14.0],  // East-Main (inner x=14.0, z<=3.8)
+      [-3.2, -14.2, 7.4, 3.6 + hBoost * 0.8, 2.6], // North-West (inner z=-12.9)
+      [7.0, -14.2, 8.8, 3.0 + hBoost, 2.6],   // North-East (inner z=-12.9)
+    ];
+
+    for (const [bx, bz, bw, bh, bd] of buildings) {
+      const geo = this.regPerimeter(new THREE.BoxGeometry(bw, bh, bd));
+      const mesh = new THREE.Mesh(geo, bldgMat);
+      mesh.position.set(bx, bh * 0.5 - 0.14, bz);
+      mesh.receiveShadow = true;
+      this.perimeterGroup.add(mesh);
+
+      // Scenario-specific roof cap / cornice / tapered Mansard or hipped timber eave
+      const roofH = isParis ? 0.68 : isJp ? 0.42 : 0.24;
+      const overhang = isJp ? 0.44 : isParis ? 0.14 : 0.22;
+      const roofGeo = this.regPerimeter(
+        isParis || isJp
+          ? new THREE.CylinderGeometry(isJp ? 0.62 : 0.78, 1.0, roofH, 4)
+          : new THREE.BoxGeometry(bw + overhang, roofH, bd + overhang)
+      );
+      if (isParis || isJp) {
+        roofGeo.rotateY(Math.PI / 4);
+      }
+      const roof = new THREE.Mesh(roofGeo, roofMat);
+      if (isParis || isJp) {
+        roof.scale.set((bw + overhang) * Math.SQRT1_2, 1, (bd + overhang) * Math.SQRT1_2);
+      }
+      roof.position.set(bx, bh - 0.14 + roofH * 0.48, bz);
+      this.perimeterGroup.add(roof);
+    }
+
+    // 6 stylized outer-avenue street trees using 2 InstancedMeshes (2 draw calls total)
+    const treeCoords: Array<[number, number, number]> = [
+      [-11.8, 7.5, 1.05],
+      [-7.4, 13.1, 0.96],
+      [2.0, 13.1, 1.08],
+      [11.6, 13.1, 0.94],
+      [17.8, 7.5, 1.0],
+      [17.6, 1.2, 1.1],
+    ];
+    const trunkGeo = this.regPerimeter(new THREE.CylinderGeometry(0.1, 0.14, 1.2, 6));
+    const trunkMat = this.regPerimeter(new THREE.MeshStandardMaterial({ color: '#4A3428', roughness: 0.9 }));
+    const canopyGeo = this.regPerimeter(new THREE.DodecahedronGeometry(0.68, 0));
+    const canopyMat = this.regPerimeter(
+      new THREE.MeshStandardMaterial({ color: facade.treeColor, roughness: 0.88, metalness: 0.02 })
+    );
+
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCoords.length);
+    const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, treeCoords.length);
+    const dummy = new THREE.Object3D();
+    treeCoords.forEach(([tx, tz, sc], idx) => {
+      dummy.position.set(tx, 0.56 * sc - 0.1, tz);
+      dummy.rotation.set(0, idx * 0.7, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(tx, 1.48 * sc - 0.1, tz);
+      dummy.scale.set(sc * 1.1, sc * 0.92, sc * 1.05);
+      dummy.updateMatrix();
+      canopies.setMatrixAt(idx, dummy.matrix);
+    });
+    trunks.instanceMatrix.needsUpdate = true;
+    canopies.instanceMatrix.needsUpdate = true;
+    this.perimeterGroup.add(trunks, canopies);
   }
 
   private regCampus<T extends { dispose: () => void }>(d: T): T {
@@ -434,12 +781,13 @@ export class DioramaBuilder {
       win.rotation.y = rotY;
       parent.add(win);
 
-      const shaftGeo = this.regCampus(new THREE.PlaneGeometry(1.5, 4.2));
+      const shaftGeo = this.regCampus(new THREE.PlaneGeometry(1.65, 4.4));
       const shaftMat = this.regCampus(
         new THREE.MeshBasicMaterial({
+          map: this.sunShaftTex,
           color: '#FFE3B0',
           transparent: true,
-          opacity: 0.08,
+          opacity: 0.16,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
@@ -447,10 +795,11 @@ export class DioramaBuilder {
       );
       const shaft = new THREE.Mesh(shaftGeo, shaftMat);
       if (rotY !== 0) {
-        shaft.position.set(x + 1.5, y - 0.55, z);
-        shaft.rotation.set(0, Math.PI / 2, -0.58);
+        shaft.position.set(x + 1.35, y - 0.58, z);
+        shaft.rotation.order = 'YXZ';
+        shaft.rotation.set(-0.58, Math.PI / 2, 0);
       } else {
-        shaft.position.set(x, y - 0.55, z + 1.5);
+        shaft.position.set(x, y - 0.58, z + 1.35);
         shaft.rotation.set(-0.58, 0, 0);
       }
       parent.add(shaft);
@@ -765,22 +1114,25 @@ export class DioramaBuilder {
     }
 
     for (const m of this.lampBulbs) {
-      m.emissiveIntensity = 0.7 + lampFactor * 1.45;
+      m.emissiveIntensity = 1.15 + lampFactor * 1.45;
     }
     for (const m of this.windowMats) {
-      m.emissiveIntensity = 0.15 + windowFactor * 1.05;
+      m.emissiveIntensity = 0.32 + windowFactor * 1.15;
     }
     for (const m of this.campusWindowMats) {
-      m.emissiveIntensity = 0.15 + windowFactor * 1.05;
+      m.emissiveIntensity = 0.32 + windowFactor * 1.15;
     }
-    this.marqueeMat.emissiveIntensity = 1.2 + lampFactor * 0.9;
+    for (const m of this.perimeterWindowMats) {
+      m.emissiveIntensity = 0.32 + windowFactor * 1.15;
+    }
+    this.marqueeMat.emissiveIntensity = 1.35 + lampFactor * 0.9;
     for (const s of this.sunShafts) {
-      (s.material as THREE.MeshBasicMaterial).opacity = shaftFactor * 0.1;
-      s.visible = shaftFactor > 0.04;
+      (s.material as THREE.MeshBasicMaterial).opacity = shaftFactor * 0.26;
+      s.visible = shaftFactor > 0.02;
     }
     for (const s of this.campusSunShafts) {
-      (s.material as THREE.MeshBasicMaterial).opacity = shaftFactor * 0.1;
-      s.visible = shaftFactor > 0.04;
+      (s.material as THREE.MeshBasicMaterial).opacity = shaftFactor * 0.26;
+      s.visible = shaftFactor > 0.02;
     }
   }
 
@@ -796,6 +1148,7 @@ export class DioramaBuilder {
 
   dispose(): void {
     this.clearCampus();
+    this.clearPerimeter();
     for (const d of this.disposables) d.dispose();
   }
 }
