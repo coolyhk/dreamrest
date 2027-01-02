@@ -500,12 +500,14 @@ export class BistroSimulation {
     });
 
     const existingNames = new Set(starterHiredStaff.map((s) => s.name));
+    const existingAvatars = new Set(starterHiredStaff.map((s) => s.avatarId));
     const randomCandidates = generateRandomCandidatePool(
       () => this.rng(),
       10,
       scenarioId,
       existingNames,
-      this.starRating
+      this.starRating,
+      existingAvatars
     );
     this.staff = [...starterHiredStaff, ...randomCandidates];
 
@@ -714,6 +716,9 @@ export class BistroSimulation {
         m.z = s.z;
         m.facing = { x: s.faceX, z: s.faceZ };
         m.isSitting = true;
+        m.seatY = s.seatY;
+        m.dishY = s.dishY;
+        m.seatStyle = s.seatStyle;
         if (party.state === 'EATING') {
           m.isEating = true;
           m.dishId = eatenDish;
@@ -1275,6 +1280,9 @@ export class BistroSimulation {
               m.z = s.z;
               m.facing = { x: s.faceX, z: s.faceZ };
               m.isSitting = true;
+              m.seatY = s.seatY;
+              m.dishY = s.dishY;
+              m.seatStyle = s.seatStyle;
             });
             party.state = 'SEATED_DECIDING';
             party.stateTimer = 4 + this.rng() * 5;
@@ -1347,6 +1355,9 @@ export class BistroSimulation {
             for (const m of party.members) {
               m.isSitting = false;
               m.dishId = null;
+              m.seatY = undefined;
+              m.dishY = undefined;
+              m.seatStyle = undefined;
             }
             // Optional restroom visit
             const restroom = this.furniture.find((f) => f.type === 'restroom');
@@ -1485,6 +1496,9 @@ export class BistroSimulation {
       m.isSitting = false;
       m.isEating = false;
       m.dishId = null;
+      m.seatY = undefined;
+      m.dishY = undefined;
+      m.seatStyle = undefined;
     }
     party.waiterAssignedId = null;
     party.bubbleDishId = null;
@@ -2586,7 +2600,12 @@ export class BistroSimulation {
       m.x += (tx - m.x) * 0.25;
       m.z += (tz - m.z) * 0.25;
       m.facing = { x: fx, z: fz };
-      if (standing) m.isSitting = false;
+      if (standing) {
+        m.isSitting = false;
+        m.seatY = undefined;
+        m.dishY = undefined;
+        m.seatStyle = undefined;
+      }
     });
   }
 
@@ -3426,12 +3445,14 @@ export class BistroSimulation {
     if (cost > 0) this.cash -= cost;
     const hired = this.staff.filter((s) => s.hired);
     const existingNames = new Set(hired.map((s) => s.name));
+    const existingAvatars = new Set(hired.map((s) => s.avatarId));
     const fresh = generateRandomCandidatePool(
       () => this.rng(),
       10,
       this.scenarioId,
       existingNames,
-      this.starRating
+      this.starRating,
+      existingAvatars
     );
     this.staff = [...hired, ...fresh];
     this.pushTicker('info', `已依目前 ${this.starRating}★ 餐廳等級刷新國際應徵名單！`);
@@ -4054,6 +4075,9 @@ export class BistroSimulation {
               m.x = s.x;
               m.z = s.z;
               m.facing = { x: s.faceX, z: s.faceZ };
+              m.seatY = s.seatY;
+              m.dishY = s.dishY;
+              m.seatStyle = s.seatStyle;
             }
           });
         }

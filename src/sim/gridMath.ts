@@ -354,57 +354,404 @@ export function findFurnitureSideTile(
   return findAdjacentWalkableTile(item, blocked, preferFrom);
 }
 
-export function getSeatWorldPositions(
-  item: PlacedFurniture
-): Array<{ x: number; z: number; faceX: number; faceZ: number }> {
+export type SeatStyle = 'chair' | 'stool' | 'tatami' | 'booth';
+
+export interface SeatAnchor {
+  x: number;
+  z: number;
+  chairX: number;
+  chairZ: number;
+  faceX: number;
+  faceZ: number;
+  seatY: number;
+  dishY: number;
+  outwardOffset: number;
+  seatStyle: SeatStyle;
+}
+
+export function getSeatWorldPositions(item: PlacedFurniture): SeatAnchor[] {
   const c = getFurnitureWorldCenter(item);
   const { w, d } = getRotatedFootprint(item.width, item.depth, item.rotation);
-  const seats: Array<{ x: number; z: number; faceX: number; faceZ: number }> = [];
+  const seats: SeatAnchor[] = [];
+
   if (item.type === 'table_2' || item.type === 'table_marble_2') {
-    if (w >= d) {
-      seats.push({ x: c.x - 0.56, z: c.z, faceX: 1, faceZ: 0 });
-      seats.push({ x: c.x + 0.56, z: c.z, faceX: -1, faceZ: 0 });
+    const chairOff = 0.68;
+    const seatOff = 0.64;
+    const seatY = 0.14;
+    const dishY = 0.84;
+    if (item.rotation % 2 === 0) {
+      seats.push({
+        x: c.x - seatOff,
+        z: c.z,
+        chairX: c.x - chairOff,
+        chairZ: c.z,
+        faceX: 1,
+        faceZ: 0,
+        seatY,
+        dishY,
+        outwardOffset: seatOff,
+        seatStyle: 'chair',
+      });
+      seats.push({
+        x: c.x + seatOff,
+        z: c.z,
+        chairX: c.x + chairOff,
+        chairZ: c.z,
+        faceX: -1,
+        faceZ: 0,
+        seatY,
+        dishY,
+        outwardOffset: seatOff,
+        seatStyle: 'chair',
+      });
     } else {
-      seats.push({ x: c.x, z: c.z - 0.56, faceX: 0, faceZ: 1 });
-      seats.push({ x: c.x, z: c.z + 0.56, faceX: 0, faceZ: -1 });
+      seats.push({
+        x: c.x,
+        z: c.z - seatOff,
+        chairX: c.x,
+        chairZ: c.z - chairOff,
+        faceX: 0,
+        faceZ: 1,
+        seatY,
+        dishY,
+        outwardOffset: seatOff,
+        seatStyle: 'chair',
+      });
+      seats.push({
+        x: c.x,
+        z: c.z + seatOff,
+        chairX: c.x,
+        chairZ: c.z + chairOff,
+        faceX: 0,
+        faceZ: -1,
+        seatY,
+        dishY,
+        outwardOffset: seatOff,
+        seatStyle: 'chair',
+      });
     }
-  } else if (item.type === 'table_luxury') {
+  } else if (item.type === 'table_4' || item.type === 'table_luxury') {
+    const chairOff = 0.68;
+    const seatOff = 0.64;
+    const along = 0.48;
+    const seatY = 0.14;
+    const dishY = 0.84;
     if (w >= d) {
-      seats.push({ x: c.x - 0.48, z: c.z - 0.62, faceX: 0, faceZ: 1 });
-      seats.push({ x: c.x + 0.48, z: c.z - 0.62, faceX: 0, faceZ: 1 });
-      seats.push({ x: c.x - 0.48, z: c.z + 0.62, faceX: 0, faceZ: -1 });
-      seats.push({ x: c.x + 0.48, z: c.z + 0.62, faceX: 0, faceZ: -1 });
+      for (const lx of [-along, along]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z - seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z - chairOff,
+          faceX: 0,
+          faceZ: 1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'chair',
+        });
+      }
+      for (const lx of [-along, along]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z + seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z + chairOff,
+          faceX: 0,
+          faceZ: -1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'chair',
+        });
+      }
     } else {
-      seats.push({ x: c.x - 0.62, z: c.z - 0.48, faceX: 1, faceZ: 0 });
-      seats.push({ x: c.x - 0.62, z: c.z + 0.48, faceX: 1, faceZ: 0 });
-      seats.push({ x: c.x + 0.62, z: c.z - 0.48, faceX: -1, faceZ: 0 });
-      seats.push({ x: c.x + 0.62, z: c.z + 0.48, faceX: -1, faceZ: 0 });
+      for (const lz of [-along, along]) {
+        seats.push({
+          x: c.x - seatOff,
+          z: c.z + lz,
+          chairX: c.x - chairOff,
+          chairZ: c.z + lz,
+          faceX: 1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'chair',
+        });
+      }
+      for (const lz of [-along, along]) {
+        seats.push({
+          x: c.x + seatOff,
+          z: c.z + lz,
+          chairX: c.x + chairOff,
+          chairZ: c.z + lz,
+          faceX: -1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'chair',
+        });
+      }
     }
-  } else if (
-    item.type === 'table_4' ||
-    item.type === 'table_booth_4' ||
-    item.type === 'table_tatami_4' ||
-    item.type === 'table_teppan_4'
-  ) {
-    seats.push({ x: c.x - 0.45, z: c.z - 0.62, faceX: 0, faceZ: 1 });
-    seats.push({ x: c.x + 0.45, z: c.z - 0.62, faceX: 0, faceZ: 1 });
-    seats.push({ x: c.x - 0.45, z: c.z + 0.62, faceX: 0, faceZ: -1 });
-    seats.push({ x: c.x + 0.45, z: c.z + 0.62, faceX: 0, faceZ: -1 });
+  } else if (item.type === 'table_booth_4') {
+    const chairOff = 0.56;
+    const seatOff = 0.55;
+    const along = 0.46;
+    const seatY = 0.14;
+    const dishY = 0.78;
+    if (w >= d) {
+      for (const lx of [-along, along]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z - seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z - chairOff,
+          faceX: 0,
+          faceZ: 1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'booth',
+        });
+      }
+      for (const lx of [-along, along]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z + seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z + chairOff,
+          faceX: 0,
+          faceZ: -1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'booth',
+        });
+      }
+    } else {
+      for (const lz of [-along, along]) {
+        seats.push({
+          x: c.x - seatOff,
+          z: c.z + lz,
+          chairX: c.x - chairOff,
+          chairZ: c.z + lz,
+          faceX: 1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'booth',
+        });
+      }
+      for (const lz of [-along, along]) {
+        seats.push({
+          x: c.x + seatOff,
+          z: c.z + lz,
+          chairX: c.x + chairOff,
+          chairZ: c.z + lz,
+          faceX: -1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'booth',
+        });
+      }
+    }
+  } else if (item.type === 'table_teppan_4') {
+    const chairOff = 0.74;
+    const seatOff = 0.72;
+    const along = 0.48;
+    const seatY = 0.24;
+    const dishY = 0.98;
+    if (w >= d) {
+      for (const lx of [-along, along]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z - seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z - chairOff,
+          faceX: 0,
+          faceZ: 1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'stool',
+        });
+      }
+      for (const lx of [-along, along]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z + seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z + chairOff,
+          faceX: 0,
+          faceZ: -1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'stool',
+        });
+      }
+    } else {
+      for (const lz of [-along, along]) {
+        seats.push({
+          x: c.x - seatOff,
+          z: c.z + lz,
+          chairX: c.x - chairOff,
+          chairZ: c.z + lz,
+          faceX: 1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'stool',
+        });
+      }
+      for (const lz of [-along, along]) {
+        seats.push({
+          x: c.x + seatOff,
+          z: c.z + lz,
+          chairX: c.x + chairOff,
+          chairZ: c.z + lz,
+          faceX: -1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'stool',
+        });
+      }
+    }
+  } else if (item.type === 'table_tatami_4') {
+    const cushionOff = 0.72;
+    const along = 0.4;
+    const seatY = 0.04;
+    const dishY = 0.58;
+    if (item.rotation % 2 === 0) {
+      for (const lx of [-along, along]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z - cushionOff,
+          chairX: c.x + lx,
+          chairZ: c.z - cushionOff,
+          faceX: 0,
+          faceZ: 1,
+          seatY,
+          dishY,
+          outwardOffset: cushionOff,
+          seatStyle: 'tatami',
+        });
+      }
+      for (const lx of [-along, along]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z + cushionOff,
+          chairX: c.x + lx,
+          chairZ: c.z + cushionOff,
+          faceX: 0,
+          faceZ: -1,
+          seatY,
+          dishY,
+          outwardOffset: cushionOff,
+          seatStyle: 'tatami',
+        });
+      }
+    } else {
+      for (const lz of [-along, along]) {
+        seats.push({
+          x: c.x - cushionOff,
+          z: c.z + lz,
+          chairX: c.x - cushionOff,
+          chairZ: c.z + lz,
+          faceX: 1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: cushionOff,
+          seatStyle: 'tatami',
+        });
+      }
+      for (const lz of [-along, along]) {
+        seats.push({
+          x: c.x + cushionOff,
+          z: c.z + lz,
+          chairX: c.x + cushionOff,
+          chairZ: c.z + lz,
+          faceX: -1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: cushionOff,
+          seatStyle: 'tatami',
+        });
+      }
+    }
   } else if (item.type === 'table_6' || item.type === 'table_royal_6') {
+    const chairOff = 0.68;
+    const seatOff = 0.64;
+    const seatY = 0.14;
+    const dishY = item.type === 'table_royal_6' ? 0.85 : 0.84;
     if (w >= d) {
-      seats.push({ x: c.x - 0.9, z: c.z - 0.62, faceX: 0, faceZ: 1 });
-      seats.push({ x: c.x, z: c.z - 0.62, faceX: 0, faceZ: 1 });
-      seats.push({ x: c.x + 0.9, z: c.z - 0.62, faceX: 0, faceZ: 1 });
-      seats.push({ x: c.x - 0.9, z: c.z + 0.62, faceX: 0, faceZ: -1 });
-      seats.push({ x: c.x, z: c.z + 0.62, faceX: 0, faceZ: -1 });
-      seats.push({ x: c.x + 0.9, z: c.z + 0.62, faceX: 0, faceZ: -1 });
+      for (const lx of [-0.9, 0, 0.9]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z - seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z - chairOff,
+          faceX: 0,
+          faceZ: 1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'chair',
+        });
+      }
+      for (const lx of [-0.9, 0, 0.9]) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z + seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z + chairOff,
+          faceX: 0,
+          faceZ: -1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'chair',
+        });
+      }
     } else {
-      seats.push({ x: c.x - 0.62, z: c.z - 0.9, faceX: 1, faceZ: 0 });
-      seats.push({ x: c.x - 0.62, z: c.z, faceX: 1, faceZ: 0 });
-      seats.push({ x: c.x - 0.62, z: c.z + 0.9, faceX: 1, faceZ: 0 });
-      seats.push({ x: c.x + 0.62, z: c.z - 0.9, faceX: -1, faceZ: 0 });
-      seats.push({ x: c.x + 0.62, z: c.z, faceX: -1, faceZ: 0 });
-      seats.push({ x: c.x + 0.62, z: c.z + 0.9, faceX: -1, faceZ: 0 });
+      for (const lz of [-0.9, 0, 0.9]) {
+        seats.push({
+          x: c.x - seatOff,
+          z: c.z + lz,
+          chairX: c.x - chairOff,
+          chairZ: c.z + lz,
+          faceX: 1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'chair',
+        });
+      }
+      for (const lz of [-0.9, 0, 0.9]) {
+        seats.push({
+          x: c.x + seatOff,
+          z: c.z + lz,
+          chairX: c.x + chairOff,
+          chairZ: c.z + lz,
+          faceX: -1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'chair',
+        });
+      }
     }
   }
   return seats;

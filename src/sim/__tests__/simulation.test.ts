@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SHOWCASE_ART } from '../../art/showcaseAssets';
 import { BistroSimulation } from '../BistroSimulation';
 import { CUSTOMER_ARCHETYPES, SCENARIO_LIST, SCENARIOS, STAFF_CATALOG, SYNERGY_COMBO_CATALOG } from '../catalogs';
 import {
@@ -40,6 +41,7 @@ import {
   GRID_W,
   PLOT_BY_ID,
   validateLayoutReachability,
+  worldToTile,
 } from '../gridMath';
 
 describe('Dream Bistro Simulation Core', () => {
@@ -1567,6 +1569,153 @@ describe('Dream Bistro Simulation Core', () => {
     expect(ledger.liveKairoPoints!.appeal).toBeLessThanOrEqual(10);
     expect(ledger.liveKairoPoints!.craft).toBeLessThanOrEqual(10);
     expect(sim.kairoPoints.culinary - startPoints.culinary).toBeGreaterThanOrEqual(ledger.settlementKairoPoints!.culinary);
+  });
+
+  it('calibrates rotated seat anchors clear of counters, tabletops, backrests, and cushions across all dining furniture', () => {
+    const mk = (type: FurnitureType, width: number, depth: number, rotation: 0 | 1 | 2 | 3): PlacedFurniture => ({
+      id: `t_${type}_${rotation}`,
+      type,
+      tileX: 6,
+      tileZ: 6,
+      rotation,
+      width,
+      depth,
+      seats: type === 'table_2' || type === 'table_marble_2' ? 2 : type === 'table_6' || type === 'table_royal_6' ? 6 : 4,
+      occupiedByPartyId: null,
+      isDirty: false,
+      durability: 100,
+      luxury: 0,
+      trendiness: 0,
+      atmosphere: 0,
+      auraRadius: 0,
+      burnerSlots: 0,
+      cost: 1000,
+    });
+
+    // Standard tables (rot 0 & rot 1): chair style, strictly outside tabletop edge
+    for (const [type, w, d, expectedCount, minClear] of [
+      ['table_2', 1, 1, 2, 0.5],
+      ['table_marble_2', 1, 1, 2, 0.5],
+      ['table_4', 2, 1, 4, 0.5],
+      ['table_luxury', 2, 1, 4, 0.5],
+      ['table_6', 3, 1, 6, 0.5],
+      ['table_royal_6', 3, 1, 6, 0.5],
+    ] as const) {
+      for (const rot of [0, 1] as const) {
+        const item = mk(type, w, d, rot);
+        const c = getFurnitureWorldCenter(item);
+        const seats = getSeatWorldPositions(item);
+        expect(seats.length).toBe(expectedCount);
+        for (const s of seats) {
+          expect(s.seatStyle).toBe('chair');
+          expect(Number.isFinite(s.seatY)).toBe(true);
+          expect(Number.isFinite(s.dishY)).toBe(true);
+          expect(Number.isFinite(s.chairX)).toBe(true);
+          expect(Number.isFinite(s.chairZ)).toBe(true);
+          const shortAxisDist = Math.abs(s.faceX !== 0 ? s.x - c.x : s.z - c.z);
+          expect(shortAxisDist).toBeGreaterThan(minClear);
+        }
+      }
+    }
+
+    // table_teppan_4: stools & guests sit cleanly OUTSIDE the counter box (>0.50) at rot 0 & rot 1
+    for (const rot of [0, 1] as const) {
+      const teppan = mk('table_teppan_4', 2, 1, rot);
+      const c = getFurnitureWorldCenter(teppan);
+      const seats = getSeatWorldPositions(teppan);
+      expect(seats.length).toBe(4);
+      for (const s of seats) {
+        expect(s.seatStyle).toBe('stool');
+        expect(s.seatY).toBeGreaterThanOrEqual(0.2);
+        const seatDist = rot === 0 ? Math.abs(s.z - c.z) : Math.abs(s.x - c.x);
+        const stoolDist = rot === 0 ? Math.abs(s.chairZ - c.z) : Math.abs(s.chairX - c.x);
+        expect(seatDist).toBeGreaterThan(0.5);
+        expect(stoolDist).toBeGreaterThan(0.5);
+      }
+    }
+
+    // table_tatami_4: cushions & guests clear the low chabudai (>0.48) and stay inside 2x2 platform (<0.95)
+    for (const rot of [0, 1] as const) {
+      const tatami = mk('table_tatami_4', 2, 2, rot);
+      const c = getFurnitureWorldCenter(tatami);
+      const seats = getSeatWorldPositions(tatami);
+      expect(seats.length).toBe(4);
+      for (const s of seats) {
+        expect(s.seatStyle).toBe('tatami');
+        expect(s.seatY).toBeLessThanOrEqual(0.08);
+        expect(s.dishY).toBeLessThan(0.65);
+        const seatDist = rot === 0 ? Math.abs(s.z - c.z) : Math.abs(s.x - c.x);
+        expect(seatDist).toBeGreaterThan(0.48);
+        expect(seatDist).toBeLessThan(0.95);
+      }
+    }
+
+    // table_booth_4: seats clear of both narrowed tabletop (>0.36) and backrest (<0.70)
+    for (const rot of [0, 1] as const) {
+      const booth = mk('table_booth_4', 2, 1, rot);
+      const c = getFurnitureWorldCenter(booth);
+      const seats = getSeatWorldPositions(booth);
+      expect(seats.length).toBe(4);
+      for (const s of seats) {
+        expect(s.seatStyle).toBe('booth');
+        const seatDist = rot === 0 ? Math.abs(s.z - c.z) : Math.abs(s.x - c.x);
+        expect(seatDist).toBeGreaterThan(0.36);
+        expect(seatDist).toBeLessThan(0.7);
+      }
+    }
+
+    // Every stage's ambient seated customers stay strictly inside owned floor bounds
+    for (const sc of SCENARIO_LIST) {
+      const sim = new BistroSimulation(sc.id, sc.defaultName, 'standard', false);
+      for (const party of sim.customers) {
+        for (const m of party.members) {
+          if (!m.isSitting) continue;
+          const tile = worldToTile(m.x, m.z);
+          expect(tile.tx).toBeGreaterThanOrEqual(0);
+          expect(tile.tx).toBeLessThan(GRID_W);
+          expect(tile.tz).toBeGreaterThanOrEqual(0);
+          expect(tile.tz).toBeLessThan(GRID_H);
+          expect(m.seatY).toBeDefined();
+          expect(m.dishY).toBeDefined();
+          expect(m.seatStyle).toBeDefined();
+        }
+      }
+    }
+  });
+
+  it('registers 15 chef and 13 waiter painterly portraits and deduplicates the 10-person recruitment pool', () => {
+    expect(CHEF_AVATARS.length).toBeGreaterThanOrEqual(15);
+    expect(WAITER_AVATARS.length).toBeGreaterThanOrEqual(13);
+
+    for (const key of [...CHEF_AVATARS, ...WAITER_AVATARS]) {
+      const uri = SHOWCASE_ART[key];
+      expect(typeof uri).toBe('string');
+      expect(uri.startsWith('data:image/jpeg;base64,')).toBe(true);
+    }
+
+    const chefSet = new Set<string>(CHEF_AVATARS);
+    const waiterSet = new Set<string>(WAITER_AVATARS);
+    const excluded = new Set<string>(['chef-head', 'chef-steak', 'waiter-star', 'waiter-sakura']);
+    let seed = 42;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+
+    const pool = generateRandomCandidatePool(rng, 10, 'paris', new Set(), 2, excluded);
+    expect(pool.length).toBe(10);
+    const seen = new Set<string>();
+    for (const cand of pool) {
+      expect(cand.avatarId).toBeDefined();
+      expect(seen.has(cand.avatarId)).toBe(false);
+      expect(excluded.has(cand.avatarId)).toBe(false);
+      seen.add(cand.avatarId);
+      if (cand.role === 'chef') {
+        expect(chefSet.has(cand.avatarId)).toBe(true);
+      } else {
+        expect(waiterSet.has(cand.avatarId)).toBe(true);
+      }
+    }
   });
 });
 

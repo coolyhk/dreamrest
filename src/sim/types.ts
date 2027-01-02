@@ -506,6 +506,9 @@ export interface CustomerEntity {
   isEating: boolean;
   eatProgress: number;
   dishId: string | null;
+  seatY?: number;
+  dishY?: number;
+  seatStyle?: 'chair' | 'stool' | 'tatami' | 'booth';
 }
 
 export interface CustomerParty {

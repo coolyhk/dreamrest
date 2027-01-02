@@ -738,7 +738,7 @@ export class FurnitureFactory {
         const seats = getSeatWorldPositions(item);
         for (const s of seats) {
           const ch = this.buildChair();
-          ch.position.set(s.x - c.x, 0, s.z - c.z);
+          ch.position.set(s.chairX - c.x, 0, s.chairZ - c.z);
           ch.rotation.y = Math.atan2(s.faceX, s.faceZ);
           g.add(ch);
         }
@@ -774,7 +774,7 @@ export class FurnitureFactory {
         inner.add(candle);
         for (const s of getSeatWorldPositions(item)) {
           const ch = this.buildChair();
-          ch.position.set(s.x - c.x, 0, s.z - c.z);
+          ch.position.set(s.chairX - c.x, 0, s.chairZ - c.z);
           ch.rotation.y = Math.atan2(s.faceX, s.faceZ);
           g.add(ch);
         }
@@ -787,29 +787,29 @@ export class FurnitureFactory {
       }
 
       case 'table_booth_4': {
-        // Parisian tufted burgundy velvet booth table
+        // Parisian tufted burgundy velvet booth table (narrower slab & deeper seat pocket to prevent clipping)
         const leg = new THREE.Mesh(this.box(0.24, 0.56, 0.24), this.brassMat);
         leg.position.y = 0.28;
         inner.add(leg);
-        const slab = new THREE.Mesh(this.box(w - 0.16, 0.1, d - 0.16), this.mahoganyMat);
+        const slab = new THREE.Mesh(this.box(w - 0.16, 0.1, d - 0.34), this.mahoganyMat);
         slab.position.y = 0.62;
         slab.castShadow = true;
         slab.receiveShadow = true;
         inner.add(slab);
-        const brassEdge = new THREE.Mesh(this.box(w - 0.12, 0.04, d - 0.12), this.brassMat);
+        const brassEdge = new THREE.Mesh(this.box(w - 0.12, 0.04, d - 0.3), this.brassMat);
         brassEdge.position.y = 0.6;
         inner.add(brassEdge);
         const shade = new THREE.Mesh(this.cyl(0.09, 0.17, 0.15), this.lampShadeAmber);
         shade.position.y = 0.82;
         inner.add(shade);
-        // Plush tufted booth benches on front & back
-        for (const bz of [-0.46, 0.46]) {
+        // Plush tufted booth benches on front & back aligned with ±0.56 seat anchor
+        for (const bz of [-0.56, 0.56]) {
           const benchSeat = new THREE.Mesh(this.box(w - 0.14, 0.22, 0.34), this.leatherMat);
           benchSeat.position.set(0, 0.34, bz);
           benchSeat.castShadow = true;
           inner.add(benchSeat);
-          const benchBack = new THREE.Mesh(this.box(w - 0.14, 0.58, 0.12), this.leatherMat);
-          benchBack.position.set(0, 0.62, bz + (bz > 0 ? 0.16 : -0.16));
+          const benchBack = new THREE.Mesh(this.box(w - 0.14, 0.46, 0.12), this.leatherMat);
+          benchBack.position.set(0, 0.56, bz + (bz > 0 ? 0.19 : -0.19));
           benchBack.castShadow = true;
           inner.add(benchBack);
         }
@@ -850,17 +850,12 @@ export class FurnitureFactory {
         const teapot = new THREE.Mesh(this.cyl(0.08, 0.1, 0.12), this.steelMat);
         teapot.position.set(0, 0.54, 0);
         inner.add(teapot);
-        // 4 Crimson brocade zabuton floor cushions
-        for (const [cx, cz] of [
-          [-0.36, -0.64],
-          [0.36, -0.64],
-          [-0.36, 0.64],
-          [0.36, 0.64],
-        ]) {
+        // 4 Crimson brocade zabuton floor cushions synced to world-aligned seat anchors across all rotations
+        for (const s of getSeatWorldPositions(item)) {
           const zab = new THREE.Mesh(this.box(0.42, 0.09, 0.42), this.clothMats.burgundy);
-          zab.position.set(cx, 0.18, cz);
+          zab.position.set(s.chairX - c.x, 0.18, s.chairZ - c.z);
           zab.castShadow = true;
-          inner.add(zab);
+          g.add(zab);
         }
         if (item.isDirty) {
           const dirty = new THREE.Mesh(this.cyl(0.14, 0.12, 0.06), this.dirtyBadgeMat);
@@ -871,17 +866,17 @@ export class FurnitureFactory {
       }
 
       case 'table_teppan_4': {
-        // Sizzling Japanese Teppanyaki live grill counter + 4 stools!
-        const counter = new THREE.Mesh(this.box(w - 0.08, 0.84, d - 0.12), this.mahoganyMat);
+        // Sizzling Japanese Teppanyaki live grill counter + 4 stools placed cleanly outside counter footprint!
+        const counter = new THREE.Mesh(this.box(w - 0.08, 0.84, d - 0.18), this.mahoganyMat);
         counter.position.y = 0.42;
         counter.castShadow = true;
         counter.receiveShadow = true;
         inner.add(counter);
-        const rim = new THREE.Mesh(this.box(w - 0.02, 0.08, d - 0.06), this.oakMat);
+        const rim = new THREE.Mesh(this.box(w - 0.02, 0.08, d - 0.12), this.oakMat);
         rim.position.y = 0.86;
         inner.add(rim);
         // Brushed steel hot teppan griddle plate + flame glow!
-        const griddle = new THREE.Mesh(this.box(w - 0.34, 0.05, d - 0.32), this.steelMat);
+        const griddle = new THREE.Mesh(this.box(w - 0.34, 0.05, d - 0.36), this.steelMat);
         griddle.position.y = 0.91;
         inner.add(griddle);
         const flameStrip = new THREE.Mesh(this.box(w - 0.72, 0.04, 0.14), this.stoveFlameMat);
@@ -895,7 +890,7 @@ export class FurnitureFactory {
           const sTop = new THREE.Mesh(this.cyl(0.18, 0.18, 0.07), this.leatherMat);
           sTop.position.y = 0.5;
           stool.add(sTop);
-          stool.position.set(s.x - c.x, 0, s.z - c.z);
+          stool.position.set(s.chairX - c.x, 0, s.chairZ - c.z);
           g.add(stool);
         }
         break;
@@ -927,7 +922,7 @@ export class FurnitureFactory {
         }
         for (const s of getSeatWorldPositions(item)) {
           const ch = this.buildChair();
-          ch.position.set(s.x - c.x, 0, s.z - c.z);
+          ch.position.set(s.chairX - c.x, 0, s.chairZ - c.z);
           ch.rotation.y = Math.atan2(s.faceX, s.faceZ);
           g.add(ch);
         }
@@ -4057,11 +4052,11 @@ export class FurnitureFactory {
     frame.position.y = 0.35;
     frame.castShadow = true;
     ch.add(frame);
-    const cushion = new THREE.Mesh(this.box(0.34, 0.045, 0.32), this.leatherMat);
+    const cushion = new THREE.Mesh(this.box(0.34, 0.045, 0.34), this.leatherMat);
     cushion.position.y = 0.39;
     ch.add(cushion);
-    const back = new THREE.Mesh(this.box(0.38, 0.44, 0.06), this.woodMat);
-    back.position.set(0, 0.6, -0.15);
+    const back = new THREE.Mesh(this.box(0.38, 0.36, 0.06), this.woodMat);
+    back.position.set(0, 0.56, -0.18);
     back.castShadow = true;
     ch.add(back);
     return ch;

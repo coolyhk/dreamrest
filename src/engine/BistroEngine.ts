@@ -147,6 +147,7 @@ export class BistroEngine {
   private readonly dishMat: THREE.MeshStandardMaterial;
   private readonly shadowTex: THREE.CanvasTexture;
   private readonly shadowMat: THREE.MeshBasicMaterial;
+  private readonly seatedShadowMat: THREE.MeshBasicMaterial;
   private readonly shadowGeo = new THREE.PlaneGeometry(0.56, 0.4);
 
   // Build hover, floor grid & selection visuals
@@ -340,11 +341,17 @@ export class BistroEngine {
       depthWrite: false,
       opacity: 0.72,
     });
+    this.seatedShadowMat = new THREE.MeshBasicMaterial({
+      map: this.shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.24,
+    });
 
-    // Pre-allocate 64 pooled character billboards (exact 32:38 square-pixel aspect ratio!)
+    // Pre-allocate 64 pooled character billboards (well-proportioned to 1-tile furniture, feet flush at y=0!)
     for (let i = 0; i < 64; i++) {
-      const geom = new THREE.PlaneGeometry(1.12, 1.33);
-      geom.translate(0, 0.665, 0);
+      const geom = new THREE.PlaneGeometry(0.96, 1.14);
+      geom.translate(0, 0.57, 0);
       const mesh = new THREE.Mesh(geom, this.spriteMat);
       mesh.customDepthMaterial = this.spriteDepthMat;
       mesh.castShadow = true;
@@ -804,7 +811,10 @@ export class BistroEngine {
       faceZ: number,
       pose: SpritePose,
       dishId: string | null,
-      sitting: boolean
+      sitting: boolean,
+      seatY?: number,
+      dishY?: number,
+      seatStyle?: 'chair' | 'stool' | 'tatami' | 'booth'
     ) => {
       if (slotIdx >= this.billboardSlots.length) return;
       const slot = this.billboardSlots[slotIdx++];
@@ -821,22 +831,47 @@ export class BistroEngine {
       const uv = this.charAtlas.getUv(spriteKey, dir, pose);
       this.setPlaneUv(slot.geom, uv.u0, uv.v0, uv.du, uv.dv, flipX);
 
-      // Keep crisp 16-bit sprites strictly upright and planted firmly on the floor & contact shadow!
+      // Anti-slice nudge for seated billboards so chair backrests / counter rims never bisect sprites across all 4 quarter-turns!
+      let drawX = wx;
+      let drawZ = wz;
+      if (sitting) {
+        if (dotF < 0) {
+          drawX -= fwd.x * 0.05;
+          drawZ -= fwd.z * 0.05;
+        } else {
+          drawX += faceX * 0.05;
+          drawZ += faceZ * 0.05;
+        }
+      }
+
+      // Keep crisp 16-bit sprites upright, well-grounded on the floor when standing, and aligned to cushion/stool/chair when seated!
       const stepLift = pose === 'walk1' || pose === 'walk2' || pose === 'carry2' ? 0.015 : 0;
-      slot.mesh.position.set(wx, (sitting ? 0.12 : -0.02) + stepLift, wz);
+      const baseY = sitting ? (seatY ?? 0.14) : stepLift;
+      slot.mesh.position.set(drawX, baseY, drawZ);
       slot.mesh.rotation.set(-0.2, camYaw, 0, 'YXZ');
       slot.mesh.visible = true;
 
-      slot.shadow.position.set(wx, 0.012, wz);
-      slot.shadow.visible = !sitting;
+      if (!sitting) {
+        slot.shadow.material = this.shadowMat;
+        slot.shadow.scale.set(1, 1, 1);
+        slot.shadow.position.set(wx, 0.012, wz);
+        slot.shadow.visible = true;
+      } else if (seatStyle === 'tatami') {
+        slot.shadow.material = this.seatedShadowMat;
+        slot.shadow.scale.set(0.62, 0.62, 1);
+        slot.shadow.position.set(wx, 0.23, wz);
+        slot.shadow.visible = true;
+      } else {
+        slot.shadow.visible = false;
+      }
 
       if (dishId && this.dishBank.uvs[dishId]) {
         const duv = this.dishBank.uvs[dishId];
         this.setPlaneUv(slot.dishGeom, duv.u0, duv.v0, duv.du, duv.dv, false);
         slot.dishMesh.position.set(
-          wx + (sitting ? faceX * 0.34 : right.x * (flipX ? -0.36 : 0.36)),
-          (sitting ? 0.86 : 0.86) + stepLift,
-          wz + (sitting ? faceZ * 0.34 : right.z * (flipX ? -0.36 : 0.36))
+          wx + (sitting ? faceX * 0.36 : right.x * (flipX ? -0.34 : 0.34)),
+          sitting ? (dishY ?? 0.84) : 0.78 + stepLift,
+          wz + (sitting ? faceZ * 0.36 : right.z * (flipX ? -0.34 : 0.34))
         );
         slot.dishMesh.rotation.set(-0.2, camYaw, 0, 'YXZ');
         slot.dishMesh.visible = true;
@@ -902,7 +937,10 @@ export class BistroEngine {
           m.facing.z,
           pose,
           m.isEating ? m.dishId : null,
-          m.isSitting
+          m.isSitting,
+          m.seatY,
+          m.dishY,
+          m.seatStyle
         );
       }
 
@@ -1385,6 +1423,7 @@ export class BistroEngine {
     this.spriteDepthMat.dispose();
     this.dishMat.dispose();
     this.shadowMat.dispose();
+    this.seatedShadowMat.dispose();
     this.shadowTex.dispose();
     this.charAtlas.atlas.dispose();
     this.dishBank.atlas.dispose();

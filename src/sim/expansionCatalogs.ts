@@ -527,6 +527,12 @@ export const CHEF_AVATARS: ShowcaseArtKey[] = [
   'chef-iga',
   'chef-anna',
   'chef-bianjichi',
+  'chef-kenji',
+  'chef-wing',
+  'chef-colette',
+  'chef-marcus',
+  'chef-mei',
+  'chef-henri',
 ];
 
 export const WAITER_AVATARS: ShowcaseArtKey[] = [
@@ -537,6 +543,12 @@ export const WAITER_AVATARS: ShowcaseArtKey[] = [
   'waiter-salvatore',
   'waiter-ajian',
   'waiter-satomi',
+  'waiter-ren',
+  'waiter-chloe',
+  'waiter-kahei',
+  'waiter-elena',
+  'waiter-yumi',
+  'waiter-arthur',
 ];
 
 const CHEF_SPRITES = [
@@ -881,12 +893,19 @@ export function generateRandomCandidatePool(
   count: number,
   scenarioId: string,
   existingNames: Set<string>,
-  starRating = 1
+  starRating = 1,
+  excludeAvatars?: Iterable<string>
 ): StaffMember[] {
   const out: StaffMember[] = [];
   const badgePalette = ['#6EA8DC', '#E8A23A', '#68D08F', '#D982B5', '#5EC6C6', '#F5D378'];
   const usedChefAvatars = new Set<string>(['chef-head', 'chef-steak']);
   const usedWaiterAvatars = new Set<string>(['waiter-star', 'waiter-sakura']);
+  if (excludeAvatars) {
+    for (const a of excludeAvatars) {
+      usedChefAvatars.add(a);
+      usedWaiterAvatars.add(a);
+    }
+  }
 
   const randRange = (min: number, max: number) => Math.round(min + rng() * (max - min));
   const pick = <T,>(arr: ReadonlyArray<T>): T => arr[Math.floor(rng() * arr.length)];
