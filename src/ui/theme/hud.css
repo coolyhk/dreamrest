@@ -1389,3 +1389,177 @@
   }
 }
 
+/* --- Phase 4: Spatial Synergy Combos & Live Kairosoft Points Breakdown --- */
+.synergy-preview-pill {
+  pointer-events: auto;
+  max-width: min(94vw, 680px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(84, 52, 10, 0.94), rgba(56, 33, 8, 0.94));
+  border: 1.5px solid #ffd563;
+  color: #fff2b2;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), 0 0 12px rgba(255, 213, 99, 0.25);
+  text-align: center;
+}
+
+.synergy-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 213, 99, 0.58);
+  background: rgba(255, 213, 99, 0.14);
+  color: #ffe38f;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.synergy-toggle-btn.active,
+.synergy-toggle-btn:hover {
+  background: rgba(255, 213, 99, 0.3);
+  border-color: #ffd563;
+  color: #fff6cf;
+}
+
+.synergy-drawer {
+  pointer-events: auto;
+  width: min(94vw, 760px);
+  max-height: 36vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.synergy-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe699;
+}
+
+.synergy-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.synergy-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 174, 102, 0.35);
+  background: rgba(44, 30, 20, 0.72);
+  color: #e6d6be;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.synergy-item.active {
+  border-color: #ffd563;
+  background: linear-gradient(180deg, rgba(112, 74, 16, 0.85), rgba(66, 42, 12, 0.85));
+  color: #fff5cc;
+  box-shadow: 0 0 10px rgba(255, 213, 99, 0.18);
+}
+
+.synergy-item.undiscovered {
+  opacity: 0.72;
+  border-style: dashed;
+  background: rgba(24, 18, 14, 0.62);
+}
+
+.synergy-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-weight: 800;
+  font-size: 11px;
+}
+
+.synergy-item-tag {
+  font-size: 9.5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ebd5a7;
+  white-space: nowrap;
+}
+
+.synergy-item.active .synergy-item-tag {
+  background: rgba(255, 213, 99, 0.28);
+  color: #ffe896;
+}
+
+.synergy-item-effect {
+  font-weight: 700;
+  color: #9be8b8;
+}
+
+.synergy-item.undiscovered .synergy-item-effect {
+  color: #cbbba6;
+  font-weight: 500;
+}
+
+.synergy-item-hint {
+  font-size: 10px;
+  color: #cbbba6;
+}
+
+.settlement-points-strip {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settlement-point-pill {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #fdf6e7;
+  border: 1px solid #d4b072;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settlement-point-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.settlement-point-sub {
+  font-size: 10.5px;
+  color: #6b5440;
+}
+
+@media (max-width: 780px) {
+  .synergy-drawer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .synergy-preview-pill {
+    font-size: 11px;
+    padding: 4px 10px;
+  }
+
+  .settlement-points-strip {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+}
+

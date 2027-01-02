@@ -4,6 +4,7 @@ import { buildDishSpriteBank, type DishSpriteBank } from '../art/sprites/dishSpr
 import { buildCharacterAtlas, type CharacterAtlas, type SpriteDir, type SpritePose } from '../art/sprites/spriteAtlasBuilder';
 import { BistroSimulation } from '../sim/BistroSimulation';
 import { FURNITURE_BY_TYPE } from '../sim/catalogs';
+import { previewPlacementSynergies } from '../sim/formulas';
 import {
   GRID_H,
   GRID_W,
@@ -21,11 +22,13 @@ import type {
   CustomerState,
   FurnitureType,
   GraphicsSettings,
+  PlacedFurniture,
   PlotId,
   SelectedEntityInfo,
   SimEvent,
 } from '../sim/types';
 import { DioramaCamera } from './DioramaCamera';
+import { FloatingPopupPool } from './FloatingPopupPool';
 import { LightingRig } from './LightingRig';
 import { ParticleSystem } from './ParticleSystem';
 import { PostProcessingPipeline } from './PostProcessing';
@@ -151,6 +154,14 @@ export class BistroEngine {
   private buildGridPlotsSig = '';
   private readonly hoverTileMesh: THREE.Mesh;
   private readonly selectRing: THREE.Mesh;
+  private readonly popupPool = new FloatingPopupPool();
+  private readonly synergyRingGroup = new THREE.Group();
+  private readonly synergyRingGeo: THREE.RingGeometry;
+  private readonly synergyRingMat: THREE.MeshBasicMaterial;
+  private readonly synergyRings: THREE.Mesh[] = [];
+  private lastSynergyPreviewSig = '';
+  private synergyPartnerTargets: Array<{ x: number; z: number; sx: number; sz: number }> = [];
+  private isTitleShowcase = false;
   private ghostGroup: THREE.Group | null = null;
   private ghostKey = '';
   private ghostValid = true;
@@ -388,6 +399,28 @@ export class BistroEngine {
     this.selectRing.visible = false;
     this.scene.add(this.selectRing);
 
+    // Pre-allocate 10 pooled golden synergy highlight rings (excluded from per-furniture disposeGroup!)
+    this.synergyRingGeo = new THREE.RingGeometry(0.46, 0.58, 28);
+    this.synergyRingGeo.rotateX(-Math.PI / 2);
+    this.synergyRingMat = new THREE.MeshBasicMaterial({
+      color: '#FFD563',
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.synergyRingGroup.name = 'synergy_ring_pool';
+    for (let i = 0; i < 10; i++) {
+      const ring = new THREE.Mesh(this.synergyRingGeo, this.synergyRingMat);
+      ring.position.y = 0.036;
+      ring.renderOrder = 12;
+      ring.visible = false;
+      this.synergyRingGroup.add(ring);
+      this.synergyRings.push(ring);
+    }
+    this.scene.add(this.synergyRingGroup);
+    this.scene.add(this.popupPool.group);
+
     this.particles = new ParticleSystem(this.scene);
 
     this.syncFurniture();
@@ -446,6 +479,8 @@ export class BistroEngine {
   }
 
   setTitleShowcaseMode(active: boolean): void {
+    this.isTitleShowcase = active;
+    if (active) this.popupPool.clear();
     this.camRig.setShowcaseMode(active);
   }
 
@@ -504,6 +539,10 @@ export class BistroEngine {
     this.syncFurniture();
   }
 
+  private hideSynergyRings(): void {
+    for (const r of this.synergyRings) r.visible = false;
+  }
+
   private clearGhost(): void {
     if (this.ghostGroup) {
       this.scene.remove(this.ghostGroup);
@@ -511,6 +550,9 @@ export class BistroEngine {
       this.ghostGroup = null;
       this.ghostKey = '';
     }
+    this.lastSynergyPreviewSig = '';
+    this.synergyPartnerTargets = [];
+    this.hideSynergyRings();
   }
 
   private updateGhost(): void {
@@ -585,6 +627,67 @@ export class BistroEngine {
     this.hoverTileMesh.position.set(center.x, 0.025, center.z);
     (this.hoverTileMesh.material as THREE.MeshBasicMaterial).color.set(valid ? '#38D97A' : '#F0564A');
     this.hoverTileMesh.visible = true;
+
+    // Cached spatial synergy preview highlight rings (recomputed ONLY when tile/item/rot/layout changes)
+    if (!valid) {
+      this.hideSynergyRings();
+      return;
+    }
+    const previewSig = `${tx}|${tz}|${activeType}|${this.buildState.rotation}|${this.buildState.movingId ?? ''}|${this.furnitureSig}`;
+    if (previewSig !== this.lastSynergyPreviewSig) {
+      this.lastSynergyPreviewSig = previewSig;
+      const candidate: PlacedFurniture = {
+        id: '__preview__',
+        type: activeType,
+        tileX: tx,
+        tileZ: tz,
+        rotation: this.buildState.rotation,
+        width: def.width,
+        depth: def.depth,
+        seats: def.seats,
+        occupiedByPartyId: null,
+        isDirty: false,
+        durability: 100,
+        luxury: def.luxury,
+        trendiness: def.trendiness,
+        atmosphere: def.atmosphere,
+        auraRadius: def.auraRadius,
+        burnerSlots: def.burnerSlots,
+        cost: def.cost,
+      };
+      const res = previewPlacementSynergies(
+        this.sim.furniture,
+        candidate,
+        this.buildState.movingId ?? undefined,
+        this.sim.unlockedPlots
+      );
+      this.synergyPartnerTargets = res.partnerFurnitureIds
+        .map((id) => this.sim.furniture.find((f) => f.id === id))
+        .filter((f): f is PlacedFurniture => Boolean(f))
+        .slice(0, this.synergyRings.length)
+        .map((f) => {
+          const fc = getFurnitureWorldCenter(f);
+          const ffp = getRotatedFootprint(f.width, f.depth, f.rotation);
+          return {
+            x: fc.x,
+            z: fc.z,
+            sx: Math.max(1.0, ffp.w * 0.95),
+            sz: Math.max(1.0, ffp.d * 0.95),
+          };
+        });
+    }
+    const pulse = 1 + Math.sin(this.elapsed * 5.2) * 0.06;
+    for (let i = 0; i < this.synergyRings.length; i++) {
+      const ring = this.synergyRings[i];
+      const tgt = this.synergyPartnerTargets[i];
+      if (!tgt) {
+        ring.visible = false;
+      } else {
+        ring.position.set(tgt.x, 0.036, tgt.z);
+        ring.scale.set(tgt.sx * pulse, 1, tgt.sz * pulse);
+        ring.visible = true;
+      }
+    }
   }
 
   private syncFurniture(): void {
@@ -921,7 +1024,16 @@ export class BistroEngine {
       this.callbacks.onSimEvent(ev);
     }
 
-    // Age out floating popups
+    // 2b. Drain pooled 3D Kairosoft/cash/combo floating popups (zero GC, zero DOM churn!)
+    const popups = this.sim.drainPopups();
+    if (!this.isTitleShowcase) {
+      for (const pop of popups) {
+        this.popupPool.spawn(pop);
+      }
+    }
+    this.popupPool.update(dt);
+
+    // Age out legacy DOM floating popups
     for (const p of this.activePopups) p.age += dt;
     this.activePopups = this.activePopups.filter((p) => p.age < 1.85);
 
@@ -1244,6 +1356,9 @@ export class BistroEngine {
     (this.hoverTileMesh.material as THREE.Material).dispose();
     this.selectRing.geometry.dispose();
     (this.selectRing.material as THREE.Material).dispose();
+    this.popupPool.dispose();
+    this.synergyRingGeo.dispose();
+    this.synergyRingMat.dispose();
     this.diorama.dispose();
     this.furnFactory.dispose();
     this.particles.dispose();

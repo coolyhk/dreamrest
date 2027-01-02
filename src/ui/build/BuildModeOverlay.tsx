@@ -1,9 +1,10 @@
-import React from 'react';
-import { Check, Compass, Expand, Lock, Move, PlusSquare, RotateCw, Trash2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Compass, Expand, Lock, Move, PlusSquare, RotateCw, Sparkles, Trash2, X } from 'lucide-react';
 import { audioEngine } from '../../audio/AudioEngine';
-import { FURNITURE_BY_TYPE, FURNITURE_CATALOG, SCENARIOS } from '../../sim/catalogs';
+import { FURNITURE_BY_TYPE, FURNITURE_CATALOG, SCENARIOS, SYNERGY_COMBO_CATALOG } from '../../sim/catalogs';
+import { previewPlacementSynergies } from '../../sim/formulas';
 import { PLOT_CATALOG, canPlaceFurniture, canUnlockPlot, getOwnedWorldBounds } from '../../sim/gridMath';
-import type { FloorStyle, PlotId, TableclothStyle, WallStyle } from '../../sim/types';
+import type { FloorStyle, PlacedFurniture, PlotId, TableclothStyle, WallStyle } from '../../sim/types';
 import { simInstance, useGameStore, type BuildCategory } from '../../store/gameStore';
 
 const FACING_LABELS: Record<0 | 1 | 2 | 3, string> = {
@@ -18,6 +19,7 @@ interface BuildModeOverlayProps {
 }
 
 export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot }) => {
+  const [showSynergyDrawer, setShowSynergyDrawer] = useState(false);
   const cat = useGameStore((st) => st.buildCategory);
   const setCat = useGameStore((st) => st.setBuildCategory);
   const tool = useGameStore((st) => st.buildTool);
@@ -42,6 +44,8 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
   const unlockedPlots = useGameStore((st) => st.snapshot.unlockedPlots);
   const unlockedBlueprints = useGameStore((st) => st.snapshot.unlockedBlueprints);
   const metaUnlockedRewardIds = useGameStore((st) => st.snapshot.metaUnlockedRewardIds);
+  const activeSynergies = useGameStore((st) => st.snapshot.activeSynergies);
+  const discoveredSynergyIds = useGameStore((st) => st.snapshot.discoveredSynergyIds);
   const syncSnapshot = useGameStore((st) => st.syncSnapshot);
   const showToast = useGameStore((st) => st.showToast);
 
@@ -87,9 +91,39 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
         )
       : { valid: false, reason: '' };
 
+  const previewSynergies =
+    showConfirmBar && buildPreviewTile && activeDef && placementCheck.valid
+      ? previewPlacementSynergies(
+          simInstance.furniture,
+          {
+            id: '__preview__',
+            type: activeType,
+            tileX: buildPreviewTile.tx,
+            tileZ: buildPreviewTile.tz,
+            rotation: buildRotation,
+            width: activeDef.width,
+            depth: activeDef.depth,
+            seats: activeDef.seats,
+            occupiedByPartyId: null,
+            isDirty: false,
+            durability: 100,
+            luxury: activeDef.luxury,
+            trendiness: activeDef.trendiness,
+            atmosphere: activeDef.atmosphere,
+            auraRadius: activeDef.auraRadius,
+            burnerSlots: activeDef.burnerSlots,
+            cost: activeDef.cost,
+          } as PlacedFurniture,
+          movingFurnitureId ?? undefined,
+          unlockedPlots
+        )
+      : null;
+
   const canAfford = tool === 'move' || !activeDef || gameMode === 'sandbox' || funds >= activeDef.cost;
   const canConfirm = placementCheck.valid && canAfford;
   const ownedArea = getOwnedWorldBounds(unlockedPlots).totalTiles;
+  const activeSynergyIdSet = new Set(activeSynergies.map((c) => c.id));
+  const discoveredSet = new Set(discoveredSynergyIds);
 
   const applyFloor = (floorStyle: FloorStyle) => {
     audioEngine.playSfx('build_place');
@@ -114,6 +148,58 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
 
   return (
     <div className="build-overlay-stack">
+      {/* Collapsible Synergy Combos Drawer (8 combos) */}
+      {showSynergyDrawer && (
+        <div className="bistro-hud-panel synergy-drawer">
+          <div className="synergy-drawer-head">
+            <span>
+              <Sparkles size={13} style={{ verticalAlign: -2, marginRight: 5, color: '#ffd563' }} />
+              空間相性組合（生效中 {activeSynergies.length} / 8 · 已發現 {discoveredSynergyIds.length} / 8）
+            </span>
+            <button
+              className="btn-walnut"
+              style={{ padding: '2px 8px', fontSize: 11 }}
+              onClick={() => setShowSynergyDrawer(false)}
+            >
+              <X size={12} /> 收起
+            </button>
+          </div>
+          <div className="synergy-drawer-grid">
+            {SYNERGY_COMBO_CATALOG.map((combo) => {
+              const isActive = activeSynergyIdSet.has(combo.id);
+              const isFound = isActive || discoveredSet.has(combo.id);
+              return (
+                <div
+                  key={combo.id}
+                  className={`synergy-item${isActive ? ' active' : !isFound ? ' undiscovered' : ''}`}
+                >
+                  <div className="synergy-item-head">
+                    <span>
+                      {isFound ? combo.icon : '❓'} {isFound ? combo.name : '???'}
+                    </span>
+                    <span className="synergy-item-tag">
+                      {isActive ? '生效中' : isFound ? '已發現' : '未解鎖'}
+                    </span>
+                  </div>
+                  <div className="synergy-item-effect">
+                    {isFound ? combo.effectLabel : '達成擺放條件即可解鎖加成'}
+                  </div>
+                  <div className="synergy-item-hint">{combo.hint}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Live Synergy Preview Pill while hovering/placing in Build Mode */}
+      {previewSynergies && previewSynergies.involvedCombos.length > 0 && (
+        <div className="synergy-preview-pill" role="status">
+          ✨ 將觸發相性：
+          {previewSynergies.involvedCombos.map((c) => `${c.name}（${c.effectLabel}）`).join(' · ')}
+        </div>
+      )}
+
       {/* Contextual Floating Confirm / Guidance Bar above palette */}
       {showConfirmBar && activeDef && (
         <div className="bistro-hud-panel build-confirm-bar">
@@ -160,32 +246,38 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
         </div>
       )}
 
-      {!showConfirmBar && cat === 'expand' && (
-        <div className="bistro-hud-panel build-hint-pill">
-          🏗 版圖擴建與廚房規劃（{ownedArea} / 360 格）· 可一鍵遷移整組廚房至已擴建廳區
-        </div>
-      )}
-
-      {!showConfirmBar && cat === 'kitchen' && unlockedPlots.length > 1 && (
-        <div className="bistro-hud-panel build-hint-pill" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span>🍳 想搬移成個廚房去新擴建區？</span>
+      {/* Compact Guidance Bar + Collapsible Synergy Toggle Pill */}
+      {!showConfirmBar && (
+        <div className="bistro-hud-panel build-hint-pill" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <span>
+            {cat === 'expand'
+              ? `🏗 版圖擴建與廚房規劃（${ownedArea} / 360 格）· 可一鍵遷移整組廚房`
+              : cat === 'kitchen' && unlockedPlots.length > 1
+                ? '🍳 想搬移成個廚房去新擴建區？'
+                : tool === 'move'
+                  ? '👆 點選傢俬移動 · 金箭＝正面'
+                  : tool === 'delete'
+                    ? '🗑 點選傢俬售出回收資金'
+                    : '👆 選下方傢俬再點地板 · 金箭＝正面'}
+          </span>
+          {cat === 'kitchen' && unlockedPlots.length > 1 && (
+            <button
+              className="btn-brass"
+              style={{ padding: '2px 8px', fontSize: 11 }}
+              onClick={() => setCat('expand')}
+            >
+              一鍵遷移廚房 →
+            </button>
+          )}
           <button
-            className="btn-brass"
-            style={{ padding: '2px 8px', fontSize: 11 }}
-            onClick={() => setCat('expand')}
+            className={`synergy-toggle-btn${showSynergyDrawer ? ' active' : ''}`}
+            onClick={() => {
+              audioEngine.playSfx('ui_click');
+              setShowSynergyDrawer((prev) => !prev);
+            }}
           >
-            前往一鍵遷移廚房 →
+            <Sparkles size={11} /> 相性加成 ({activeSynergies.length}/8)
           </button>
-        </div>
-      )}
-
-      {!showConfirmBar && cat !== 'surfaces' && cat !== 'expand' && !(cat === 'kitchen' && unlockedPlots.length > 1) && (
-        <div className="bistro-hud-panel build-hint-pill">
-          {tool === 'move'
-            ? '👆 點選傢俬移動 · 金箭＝正面'
-            : tool === 'delete'
-              ? '🗑 點選傢俬售出回收資金'
-              : '👆 選下方傢俬再點地板 · 金箭＝正面'}
         </div>
       )}
 

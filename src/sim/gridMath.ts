@@ -575,3 +575,61 @@ export function validateLayoutReachability(
   }
   return { ok: true, warning: null };
 }
+
+export function getFootprintTileBounds(
+  f: Pick<PlacedFurniture, 'tileX' | 'tileZ' | 'width' | 'depth' | 'rotation'>
+): { x0: number; z0: number; x1: number; z1: number } {
+  const { w, d } = getRotatedFootprint(f.width, f.depth, f.rotation);
+  return {
+    x0: f.tileX,
+    z0: f.tileZ,
+    x1: f.tileX + w - 1,
+    z1: f.tileZ + d - 1,
+  };
+}
+
+export function footprintManhattanDist(
+  a: Pick<PlacedFurniture, 'tileX' | 'tileZ' | 'width' | 'depth' | 'rotation'>,
+  b: Pick<PlacedFurniture, 'tileX' | 'tileZ' | 'width' | 'depth' | 'rotation'>
+): number {
+  const ba = getFootprintTileBounds(a);
+  const bb = getFootprintTileBounds(b);
+  const dx = ba.x1 < bb.x0 ? bb.x0 - ba.x1 : bb.x1 < ba.x0 ? ba.x0 - bb.x1 : 0;
+  const dz = ba.z1 < bb.z0 ? bb.z0 - ba.z1 : bb.z1 < ba.z0 ? ba.z0 - bb.z1 : 0;
+  return dx + dz;
+}
+
+export function footprintDistToDoor(
+  f: Pick<PlacedFurniture, 'tileX' | 'tileZ' | 'width' | 'depth' | 'rotation'>
+): number {
+  const b = getFootprintTileBounds(f);
+  let minD = Infinity;
+  for (const dt of DOOR_TILES) {
+    const dx = b.x1 < dt.tx ? dt.tx - b.x1 : dt.tx < b.x0 ? b.x0 - dt.tx : 0;
+    const dz = b.z1 < dt.tz ? dt.tz - b.z1 : dt.tz < b.z0 ? b.z0 - dt.tz : 0;
+    const dist = dx + dz;
+    if (dist < minD) minD = dist;
+  }
+  return minD;
+}
+
+export function isAdjacentToWindowWall(
+  f: Pick<PlacedFurniture, 'tileX' | 'tileZ' | 'width' | 'depth' | 'rotation'>,
+  unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS
+): boolean {
+  const b = getFootprintTileBounds(f);
+  for (let tx = b.x0; tx <= b.x1; tx++) {
+    for (let tz = b.z0; tz <= b.z1; tz++) {
+      if (DOOR_TILES.some((dt) => dt.tx === tx && dt.tz === tz)) continue;
+      if (
+        !isTileOwned(tx - 1, tz, unlockedPlots) ||
+        !isTileOwned(tx + 1, tz, unlockedPlots) ||
+        !isTileOwned(tx, tz - 1, unlockedPlots) ||
+        !isTileOwned(tx, tz + 1, unlockedPlots)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}

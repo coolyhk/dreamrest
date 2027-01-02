@@ -169,6 +169,10 @@ export function migrateSaveState(raw: unknown): SerializedGameState {
   if (typeof cloned.storyMuted !== 'boolean') {
     cloned.storyMuted = cloned.gameMode === 'sandbox';
   }
+  // Phase 4 backfill (preserves version 4 compatibility)
+  if (!Array.isArray(cloned.discoveredSynergyIds)) {
+    cloned.discoveredSynergyIds = [];
+  }
 
   return cloned;
 }

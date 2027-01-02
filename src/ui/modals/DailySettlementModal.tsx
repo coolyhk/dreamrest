@@ -82,6 +82,31 @@ export const DailySettlementModal: React.FC = () => {
             </tbody>
           </table>
 
+          {(ledger.liveKairoPoints || ledger.settlementKairoPoints) && (() => {
+            const live = ledger.liveKairoPoints ?? { culinary: 0, appeal: 0, craft: 0 };
+            const end = ledger.settlementKairoPoints ?? { culinary: 0, appeal: 0, craft: 0 };
+            const items = [
+              { label: '🍳 廚研 CP', live: live.culinary, end: end.culinary, color: '#9c620e' },
+              { label: '✨ 魅力 AP', live: live.appeal, end: end.appeal, color: '#9e2d5c' },
+              { label: '🏛 匠藝 FP', live: live.craft, end: end.craft, color: '#146b78' },
+            ];
+            return (
+              <div className="settlement-points-strip">
+                {items.map((it) => (
+                  <div key={it.label} className="settlement-point-pill">
+                    <div className="settlement-point-head" style={{ color: it.color }}>
+                      <span>{it.label}</span>
+                      <strong className="tabular">+{it.live + it.end}</strong>
+                    </div>
+                    <div className="settlement-point-sub tabular">
+                      現場 +{it.live} · 結算 +{it.end}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+
           <div
             style={{
               marginTop: 12,

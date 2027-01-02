@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BistroSimulation } from '../BistroSimulation';
-import { CUSTOMER_ARCHETYPES, SCENARIO_LIST, SCENARIOS, STAFF_CATALOG } from '../catalogs';
+import { CUSTOMER_ARCHETYPES, SCENARIO_LIST, SCENARIOS, STAFF_CATALOG, SYNERGY_COMBO_CATALOG } from '../catalogs';
 import {
   CHEF_AVATARS,
   STAFF_TRAIT_BY_ID,
@@ -18,14 +18,17 @@ import {
   calcStaffTrainingCost,
   calcUnitIngredientCost,
   calcWaiterEffectiveCharm,
+  evaluateSynergyCombos,
   getStaffTraitModifiers,
   getStageHourlyTrafficMult,
   getTimeOfDaySpeedMult,
   isParisArtDressActive,
   isStaffOverTalentCap,
+  previewPlacementSynergies,
 } from '../formulas';
 import { CURRENT_SAVE_VERSION, META_UNLOCKS_KEY, loadMetaUnlocks, migrateSaveState } from '../saveStorage';
 import { RANDOM_DAILY_EVENTS } from '../storyCatalog';
+import type { FurnitureType, PlacedFurniture } from '../types';
 import {
   buildBlockedGrid,
   canPlaceFurniture,
@@ -1391,6 +1394,179 @@ describe('Dream Bistro Simulation Core', () => {
         delete (globalThis as Record<string, unknown>).localStorage;
       }
     }
+  });
+
+  it('activates and deactivates all 8 spatial synergy combos, boosts metrics, and persists one-time discovery bonus', () => {
+    expect(SYNERGY_COMBO_CATALOG.length).toBe(8);
+    const makeF = (id: string, type: FurnitureType, tileX: number, tileZ: number, w = 1, d = 1, seats = 0): PlacedFurniture => ({
+      id,
+      type,
+      tileX,
+      tileZ,
+      rotation: 0,
+      width: w,
+      depth: d,
+      seats,
+      occupiedByPartyId: null,
+      isDirty: false,
+      durability: 100,
+      luxury: 0,
+      trendiness: 0,
+      atmosphere: 0,
+      auraRadius: 0,
+      burnerSlots: 0,
+      cost: 0,
+    });
+
+    const fullLayout: PlacedFurniture[] = [
+      // golden_triangle
+      makeF('st', 'kitchen_stove', 9, 8, 2, 1),
+      makeF('fr', 'kitchen_fridge', 11, 8, 1, 1),
+      makeF('ps', 'kitchen_pass', 9, 9, 2, 1),
+      // express_lane (register within 3 of pass (9,9) and door (5,11))
+      makeF('rg', 'register', 7, 10, 1, 1),
+      // sakura_tatami
+      makeF('sk', 'decor_sakura_tree', 3, 2, 1, 1),
+      makeF('tt', 'table_tatami_4', 4, 2, 2, 2, 4),
+      // gallery_salon
+      makeF('pt', 'painting_starry_night', 7, 0, 1, 1),
+      makeF('lx', 'table_luxury', 7, 2, 2, 2, 4),
+      // window_date (table_2 touching x=0 exterior wall + lamp_floor within 2)
+      makeF('t2', 'table_2', 0, 5, 1, 1, 2),
+      makeF('lm', 'lamp_floor', 1, 5, 1, 1),
+      // jazz_lounge (wine_bar within 2 of table_2)
+      makeF('wb', 'wine_bar', 2, 5, 1, 1),
+      // lucky_foyer (plant within 3 of door)
+      makeF('pl', 'plant_boxwood', 5, 9, 1, 1),
+      // fresh_washroom (restroom within 2 of plant)
+      makeF('rr', 'restroom', 12, 0, 2, 2),
+      makeF('pl2', 'plant_boxwood', 11, 0, 1, 1),
+    ];
+    const activeAll = evaluateSynergyCombos(fullLayout);
+    const activeIds = new Set(activeAll.map((c) => c.id));
+    for (const def of SYNERGY_COMBO_CATALOG) {
+      expect(activeIds.has(def.id)).toBe(true);
+    }
+
+    // End-to-end placement, discovery bonus (+5 AP / +5 FP once), save/load, move & sell
+    const sim = new BistroSimulation('tokyo', '相性測試店', 'standard', false);
+    sim.cash = 300000;
+    sim.starRating = 3;
+    const baseAtmo = sim.getSnapshot(true).decor.atmosphere;
+    const baseLux = sim.getSnapshot(true).decor.luxury;
+    const apBefore = sim.kairoPoints.appeal;
+    const fpBefore = sim.kairoPoints.craft;
+
+    // Tokyo starter has stove(11,8), pass(9,8); placing fridge at (11,7) activates golden_triangle!
+    expect(sim.placeFurniture('kitchen_fridge', 11, 7, 0).ok).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'golden_triangle')).toBe(true);
+    expect(sim.synergyTotals.cookSpeedBonus).toBeCloseTo(0.14, 2);
+    expect(sim.discoveredSynergyIds).toContain('golden_triangle');
+    expect(sim.kairoPoints.appeal).toBe(apBefore + 5);
+    expect(sim.kairoPoints.craft).toBe(fpBefore + 5);
+
+    // Move fridge far away -> combo deactivates cleanly
+    const fridge = sim.furniture.find((f) => f.type === 'kitchen_fridge')!;
+    expect(sim.moveFurniture(fridge.id, 0, 2, 0).ok).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'golden_triangle')).toBe(false);
+    expect(sim.synergyTotals.cookSpeedBonus).toBe(0);
+
+    // Re-activating after save/load does NOT double-award discovery bonus
+    const saved = sim.serialize();
+    const restored = new BistroSimulation('tokyo', 'Reloaded', 'standard', false);
+    restored.deserialize(saved);
+    expect(restored.discoveredSynergyIds).toContain('golden_triangle');
+    const apAfterLoad = restored.kairoPoints.appeal;
+    const fpAfterLoad = restored.kairoPoints.craft;
+    const rFridge = restored.furniture.find((f) => f.type === 'kitchen_fridge')!;
+    expect(restored.moveFurniture(rFridge.id, 11, 7, 0).ok).toBe(true);
+    expect(restored.activeSynergies.some((c) => c.id === 'golden_triangle')).toBe(true);
+    expect(restored.kairoPoints.appeal).toBe(apAfterLoad);
+    expect(restored.kairoPoints.craft).toBe(fpAfterLoad);
+
+    // Selling fridge deactivates golden_triangle again
+    expect(restored.sellFurniture(rFridge.id).ok).toBe(true);
+    expect(restored.activeSynergies.some((c) => c.id === 'golden_triangle')).toBe(false);
+
+    // Placing sakura (2x2 at 1..2,8..9) + tatami (2x2 at 3..4,8..9) boosts atmosphere/tips
+    expect(sim.placeFurniture('decor_sakura_tree', 1, 8, 0).ok).toBe(true);
+    expect(sim.placeFurniture('table_tatami_4', 3, 8, 0).ok).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'sakura_tatami')).toBe(true);
+    expect(sim.synergyTotals.tipBonus).toBeCloseTo(0.1, 2);
+    expect(sim.placeFurniture('painting_starry_night', 5, 0, 0).ok).toBe(true);
+    expect(sim.placeFurniture('table_luxury', 5, 1, 0).ok).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'gallery_salon')).toBe(true);
+    const boosted = sim.getSnapshot(true).decor;
+    expect(boosted.atmosphere).toBeGreaterThan(baseAtmo);
+    expect(boosted.luxury).toBeGreaterThan(baseLux);
+  });
+
+  it('predicts synergy activation and partner furniture IDs in previewPlacementSynergies()', () => {
+    const sim = new BistroSimulation('tokyo', '預覽測試', 'standard', false);
+    const candidate: PlacedFurniture = {
+      id: '__preview__',
+      type: 'kitchen_fridge',
+      tileX: 11,
+      tileZ: 7,
+      rotation: 0,
+      width: 1,
+      depth: 1,
+      seats: 0,
+      occupiedByPartyId: null,
+      isDirty: false,
+      durability: 100,
+      luxury: 0,
+      trendiness: 0,
+      atmosphere: 0,
+      auraRadius: 0,
+      burnerSlots: 0,
+      cost: 0,
+    };
+    const preview = previewPlacementSynergies(sim.furniture, candidate, undefined, sim.unlockedPlots);
+    expect(preview.newlyActivated.some((c) => c.id === 'golden_triangle')).toBe(true);
+    expect(preview.partnerFurnitureIds.length).toBeGreaterThanOrEqual(2);
+    const stove = sim.furniture.find((f) => f.type === 'kitchen_stove')!;
+    const pass = sim.furniture.find((f) => f.type === 'kitchen_pass')!;
+    expect(preview.partnerFurnitureIds).toContain(stove.id);
+    expect(preview.partnerFurnitureIds).toContain(pass.id);
+  });
+
+  it('earns live Kairosoft point drips with balanced settlement grants and caps pendingPopups at 32', () => {
+    const sim = new BistroSimulation('newyork', '浮動點數測試', 'standard', false);
+    sim.setRngSeed(99);
+    // Test strict ring-buffer cap without draining
+    for (let i = 0; i < 60; i++) {
+      sim.pushPopup(0, 0, `+$${i * 10}`, 'cash', i * 10);
+    }
+    expect(sim.drainPopups().length).toBe(32);
+    expect(sim.drainPopups().length).toBe(0);
+
+    // Run a simulated business day and confirm live + settlement points are tracked & bounded
+    const startPoints = { ...sim.kairoPoints };
+    sim.setSpeed(1);
+    let safety = 0;
+    while (sim.dayPhase !== 'DAILY_SETTLEMENT' && safety < 6000) {
+      sim.fixedTick(0.2);
+      safety += 1;
+    }
+    expect(sim.dayPhase).toBe('DAILY_SETTLEMENT');
+    const ledger = sim.latestLedger!;
+    expect(ledger.liveKairoPoints).toBeDefined();
+    expect(ledger.settlementKairoPoints).toBeDefined();
+
+    const liveSum =
+      ledger.liveKairoPoints!.culinary + ledger.liveKairoPoints!.appeal + ledger.liveKairoPoints!.craft;
+    const setSum =
+      ledger.settlementKairoPoints!.culinary +
+      ledger.settlementKairoPoints!.appeal +
+      ledger.settlementKairoPoints!.craft;
+    expect(liveSum).toBeGreaterThanOrEqual(0);
+    expect(setSum).toBeGreaterThanOrEqual(6);
+    // Rebalanced daily total stays strictly reasonable (no runaway inflation)
+    expect(ledger.liveKairoPoints!.culinary).toBeLessThanOrEqual(12);
+    expect(ledger.liveKairoPoints!.appeal).toBeLessThanOrEqual(10);
+    expect(ledger.liveKairoPoints!.craft).toBeLessThanOrEqual(10);
+    expect(sim.kairoPoints.culinary - startPoints.culinary).toBeGreaterThanOrEqual(ledger.settlementKairoPoints!.culinary);
   });
 });
 

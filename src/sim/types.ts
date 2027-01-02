@@ -807,6 +807,73 @@ export interface DailyLedger {
   tipForTomorrow: string;
   grade: 'GREAT' | 'GOOD' | 'WARN';
   dishBreakdown: Array<{ dishId: string; name: string; count: number; revenue: number; profit: number }>;
+  liveKairoPoints?: KairoPoints;
+  settlementKairoPoints?: KairoPoints;
+}
+
+export type FloatingPopupKind = 'cp' | 'ap' | 'fp' | 'cash' | 'combo';
+
+export interface FloatingPopupEvent {
+  x: number;
+  z: number;
+  text: string;
+  kind: FloatingPopupKind;
+  value: number;
+}
+
+export type SynergyComboId =
+  | 'golden_triangle'
+  | 'sakura_tatami'
+  | 'gallery_salon'
+  | 'window_date'
+  | 'jazz_lounge'
+  | 'express_lane'
+  | 'lucky_foyer'
+  | 'fresh_washroom';
+
+export interface SynergyComboBonus {
+  cookSpeedBonus?: number;
+  atmosphereMult?: number;
+  tipBonus?: number;
+  luxuryBonus?: number;
+  vipEvalBonus?: number;
+  patienceSave?: number;
+  drinkOrderBonus?: number;
+  checkoutServeSpeedBonus?: number;
+  entryProbBonus?: number;
+  restroomDirtReduction?: number;
+}
+
+export interface SynergyComboDef {
+  id: SynergyComboId;
+  name: string;
+  icon: string;
+  effectLabel: string;
+  hint: string;
+  bonus: SynergyComboBonus;
+}
+
+export interface ActiveSynergyCombo {
+  id: SynergyComboId;
+  name: string;
+  icon: string;
+  effectLabel: string;
+  memberFurnitureIds: string[];
+  bonus: SynergyComboBonus;
+}
+
+export interface SynergyTotals {
+  cookSpeedBonus: number;
+  atmosphereMult: number;
+  tipBonus: number;
+  luxuryBonus: number;
+  vipEvalBonus: number;
+  patienceSave: number;
+  drinkOrderBonus: number;
+  checkoutServeSpeedBonus: number;
+  entryProbBonus: number;
+  restroomDirtReduction: number;
+  synergyTableIds: Set<string>;
 }
 
 export interface DecorMetrics {
@@ -959,6 +1026,9 @@ export interface HudSnapshot {
   storyMuted: boolean;
   metaUnlockedRewardIds: string[];
   gimmickStatusText: string | null;
+  activeSynergies: ActiveSynergyCombo[];
+  discoveredSynergyIds: SynergyComboId[];
+  todayLivePoints: KairoPoints;
   furniture: PlacedFurniture[];
   customers: CustomerParty[];
   kitchenOrders: KitchenOrder[];
@@ -1018,6 +1088,7 @@ export interface SerializedGameState {
   activeStageChallenge?: StageChallengeProgress | null;
   activeDayEvent?: ActiveDayEventState | null;
   storyMuted?: boolean;
+  discoveredSynergyIds?: SynergyComboId[];
   surfaces: SurfaceTheme;
   operations: OperationsConfig;
   dishes: DishState[];

@@ -1,4 +1,10 @@
-import { FURNITURE_BY_TYPE, HOURLY_TRAFFIC_CURVE, PORTION_LEVEL_META, QUALITY_TIER_META } from './catalogs';
+import {
+  FURNITURE_BY_TYPE,
+  HOURLY_TRAFFIC_CURVE,
+  PORTION_LEVEL_META,
+  QUALITY_TIER_META,
+  SYNERGY_COMBO_BY_ID,
+} from './catalogs';
 import {
   APPEAL_THEMES_CATALOG,
   EQUIPMENT_BY_ID,
@@ -6,7 +12,14 @@ import {
   STAFF_TRAIT_BY_ID,
   TRAIT_BY_ID,
 } from './expansionCatalogs';
+import {
+  DEFAULT_UNLOCKED_PLOTS,
+  footprintDistToDoor,
+  footprintManhattanDist,
+  isAdjacentToWindowWall,
+} from './gridMath';
 import type {
+  ActiveSynergyCombo,
   CustomerArchetype,
   DecorMetrics,
   DishState,
@@ -14,11 +27,14 @@ import type {
   OperationsConfig,
   OwnedEquipment,
   PlacedFurniture,
+  PlotId,
   ScenarioConfig,
   StaffMember,
   StaffStats,
   StaffTraitEffects,
   SurfaceTheme,
+  SynergyComboId,
+  SynergyTotals,
 } from './types';
 
 export function clamp(val: number, min: number, max: number): number {
@@ -536,6 +552,235 @@ export function getPricePerception(price: number, fairPrice: number): {
   return { label: '暴利', tone: 'expensive', ratio };
 }
 
+export function createEmptySynergyTotals(): SynergyTotals {
+  return {
+    cookSpeedBonus: 0,
+    atmosphereMult: 0,
+    tipBonus: 0,
+    luxuryBonus: 0,
+    vipEvalBonus: 0,
+    patienceSave: 0,
+    drinkOrderBonus: 0,
+    checkoutServeSpeedBonus: 0,
+    entryProbBonus: 0,
+    restroomDirtReduction: 0,
+    synergyTableIds: new Set<string>(),
+  };
+}
+
+const SYNERGY_JP_SEATS = new Set(['table_tatami_4', 'table_teppan_4', 'decor_sushi_bar']);
+const SYNERGY_JP_NATURE = new Set(['decor_sakura_tree', 'decor_koi_pond']);
+const SYNERGY_LUXURY_TABLES = new Set(['table_luxury', 'table_royal_6', 'table_marble_2', 'table_booth_4']);
+const SYNERGY_DATE_TABLES = new Set(['table_2', 'table_marble_2']);
+const SYNERGY_DATE_PROPS = new Set([
+  'lamp_floor',
+  'plant_boxwood',
+  'decor_sakura_tree',
+  'chandelier',
+  'decor_imperial_chandelier',
+]);
+const SYNERGY_JAZZ_SOURCES = new Set(['decor_grand_piano', 'jukebox', 'wine_bar', 'decor_wine_cellar']);
+const SYNERGY_FOYER_LUCKY = new Set([
+  'decor_golden_cat',
+  'plant_boxwood',
+  'decor_sakura_tree',
+  'decor_fountain',
+  'decor_hk_neon_sign',
+]);
+const SYNERGY_FRESH_PROPS = new Set([
+  'plant_boxwood',
+  'decor_sakura_tree',
+  'decor_fountain',
+  'trash_bin',
+  'ac_tower',
+]);
+
+export function evaluateSynergyCombos(
+  furniture: ReadonlyArray<PlacedFurniture>,
+  unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS
+): ActiveSynergyCombo[] {
+  const active: ActiveSynergyCombo[] = [];
+  const pushCombo = (id: SynergyComboId, ids: Iterable<string>) => {
+    const def = SYNERGY_COMBO_BY_ID[id];
+    const memberFurnitureIds = Array.from(new Set(ids));
+    if (!def || memberFurnitureIds.length === 0) return;
+    active.push({
+      id: def.id,
+      name: def.name,
+      icon: def.icon,
+      effectLabel: def.effectLabel,
+      memberFurnitureIds,
+      bonus: def.bonus,
+    });
+  };
+
+  // 1. golden_triangle: stove/oven within <= 2 of BOTH fridge AND pass
+  const cookers = furniture.filter((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven');
+  const fridges = furniture.filter((f) => f.type === 'kitchen_fridge');
+  const passes = furniture.filter((f) => f.type === 'kitchen_pass');
+  if (cookers.length > 0 && fridges.length > 0 && passes.length > 0) {
+    const members: string[] = [];
+    for (const c of cookers) {
+      const nearFridge = fridges.find((fr) => footprintManhattanDist(c, fr) <= 2);
+      const nearPass = passes.find((ps) => footprintManhattanDist(c, ps) <= 2);
+      if (nearFridge && nearPass) {
+        members.push(c.id, nearFridge.id, nearPass.id);
+      }
+    }
+    if (members.length > 0) pushCombo('golden_triangle', members);
+  }
+
+  // 2. sakura_tatami: sakura/koi within <= 2 of tatami/teppan/sushi_bar
+  const jpNature = furniture.filter((f) => SYNERGY_JP_NATURE.has(f.type));
+  const jpSeats = furniture.filter((f) => SYNERGY_JP_SEATS.has(f.type));
+  if (jpNature.length > 0 && jpSeats.length > 0) {
+    const members: string[] = [];
+    for (const s of jpSeats) {
+      for (const n of jpNature) {
+        if (footprintManhattanDist(s, n) <= 2) {
+          members.push(s.id, n.id);
+        }
+      }
+    }
+    if (members.length > 0) pushCombo('sakura_tatami', members);
+  }
+
+  // 3. gallery_salon: masterpiece painting within <= 2 of luxury table
+  const paintings = furniture.filter((f) => PAINTING_TYPES.has(f.type));
+  const luxTables = furniture.filter((f) => SYNERGY_LUXURY_TABLES.has(f.type));
+  if (paintings.length > 0 && luxTables.length > 0) {
+    const members: string[] = [];
+    for (const t of luxTables) {
+      for (const p of paintings) {
+        if (footprintManhattanDist(t, p) <= 2) {
+          members.push(t.id, p.id);
+        }
+      }
+    }
+    if (members.length > 0) pushCombo('gallery_salon', members);
+  }
+
+  // 4. window_date: table_2/table_marble_2 touching exterior wall AND within <= 2 of lamp/plant
+  const dateTables = furniture.filter((f) => SYNERGY_DATE_TABLES.has(f.type));
+  const dateProps = furniture.filter((f) => SYNERGY_DATE_PROPS.has(f.type));
+  if (dateTables.length > 0 && dateProps.length > 0) {
+    const members: string[] = [];
+    for (const t of dateTables) {
+      if (!isAdjacentToWindowWall(t, unlockedPlots)) continue;
+      const nearProp = dateProps.find((p) => footprintManhattanDist(t, p) <= 2);
+      if (nearProp) {
+        members.push(t.id, nearProp.id);
+      }
+    }
+    if (members.length > 0) pushCombo('window_date', members);
+  }
+
+  // 5. jazz_lounge: piano/jukebox/wine_bar/wine_cellar within <= 2 of any dining table
+  const jazzSources = furniture.filter((f) => SYNERGY_JAZZ_SOURCES.has(f.type));
+  const diningTables = furniture.filter((f) => f.seats > 0);
+  if (jazzSources.length > 0 && diningTables.length > 0) {
+    const members: string[] = [];
+    for (const j of jazzSources) {
+      const nearTables = diningTables.filter((t) => footprintManhattanDist(j, t) <= 2);
+      if (nearTables.length > 0) {
+        members.push(j.id, ...nearTables.map((t) => t.id));
+      }
+    }
+    if (members.length > 0) pushCombo('jazz_lounge', members);
+  }
+
+  // 6. express_lane: register within <= 3 of kitchen_pass AND <= 3 of entrance door
+  const registers = furniture.filter((f) => f.type === 'register');
+  if (registers.length > 0 && passes.length > 0) {
+    const members: string[] = [];
+    for (const r of registers) {
+      if (footprintDistToDoor(r) > 3) continue;
+      const nearPass = passes.find((ps) => footprintManhattanDist(r, ps) <= 3);
+      if (nearPass) {
+        members.push(r.id, nearPass.id);
+      }
+    }
+    if (members.length > 0) pushCombo('express_lane', members);
+  }
+
+  // 7. lucky_foyer: golden cat / plant / sakura / fountain / neon sign within <= 3 of entrance door
+  const foyerMembers = furniture
+    .filter((f) => SYNERGY_FOYER_LUCKY.has(f.type) && footprintDistToDoor(f) <= 3)
+    .map((f) => f.id);
+  if (foyerMembers.length > 0) pushCombo('lucky_foyer', foyerMembers);
+
+  // 8. fresh_washroom: restroom within <= 2 of plant/sakura/fountain/trash_bin/ac_tower
+  const restrooms = furniture.filter((f) => f.type === 'restroom');
+  const freshProps = furniture.filter((f) => SYNERGY_FRESH_PROPS.has(f.type));
+  if (restrooms.length > 0 && freshProps.length > 0) {
+    const members: string[] = [];
+    for (const rr of restrooms) {
+      const nearProp = freshProps.find((p) => footprintManhattanDist(rr, p) <= 2);
+      if (nearProp) {
+        members.push(rr.id, nearProp.id);
+      }
+    }
+    if (members.length > 0) pushCombo('fresh_washroom', members);
+  }
+
+  return active;
+}
+
+export function aggregateSynergyTotals(
+  activeSynergies: ReadonlyArray<ActiveSynergyCombo>,
+  furniture: ReadonlyArray<PlacedFurniture>
+): SynergyTotals {
+  const totals = createEmptySynergyTotals();
+  const tableIdSet = new Set(furniture.filter((f) => f.seats > 0).map((f) => f.id));
+  for (const combo of activeSynergies) {
+    const b = combo.bonus;
+    totals.cookSpeedBonus += b.cookSpeedBonus ?? 0;
+    totals.atmosphereMult += b.atmosphereMult ?? 0;
+    totals.tipBonus += b.tipBonus ?? 0;
+    totals.luxuryBonus += b.luxuryBonus ?? 0;
+    totals.vipEvalBonus += b.vipEvalBonus ?? 0;
+    totals.patienceSave += b.patienceSave ?? 0;
+    totals.drinkOrderBonus += b.drinkOrderBonus ?? 0;
+    totals.checkoutServeSpeedBonus += b.checkoutServeSpeedBonus ?? 0;
+    totals.entryProbBonus += b.entryProbBonus ?? 0;
+    totals.restroomDirtReduction += b.restroomDirtReduction ?? 0;
+    for (const fid of combo.memberFurnitureIds) {
+      if (tableIdSet.has(fid)) totals.synergyTableIds.add(fid);
+    }
+  }
+  totals.patienceSave = Math.min(0.45, totals.patienceSave);
+  totals.restroomDirtReduction = Math.min(0.5, totals.restroomDirtReduction);
+  return totals;
+}
+
+export function previewPlacementSynergies(
+  furniture: ReadonlyArray<PlacedFurniture>,
+  candidate: PlacedFurniture,
+  ignoreId: string | undefined,
+  unlockedPlots: ReadonlyArray<PlotId> = DEFAULT_UNLOCKED_PLOTS
+): {
+  newlyActivated: ActiveSynergyCombo[];
+  involvedCombos: ActiveSynergyCombo[];
+  partnerFurnitureIds: string[];
+} {
+  const baseList = ignoreId ? furniture.filter((f) => f.id !== ignoreId) : furniture;
+  const beforeIds = new Set(evaluateSynergyCombos(baseList, unlockedPlots).map((c) => c.id));
+  const afterCombos = evaluateSynergyCombos([...baseList, candidate], unlockedPlots);
+  const involvedCombos = afterCombos.filter((c) => c.memberFurnitureIds.includes(candidate.id));
+  const newlyActivated = involvedCombos.filter((c) => !beforeIds.has(c.id));
+  const partners = new Set<string>();
+  for (const c of involvedCombos) {
+    for (const mid of c.memberFurnitureIds) {
+      if (mid !== candidate.id) partners.add(mid);
+    }
+  }
+  return {
+    newlyActivated,
+    involvedCombos,
+    partnerFurnitureIds: Array.from(partners),
+  };
+}
+
 export function calcDecorMetrics(
   furniture: PlacedFurniture[],
   surfaces: SurfaceTheme,
@@ -543,7 +788,8 @@ export function calcDecorMetrics(
   floorDirt: number,
   restroomDirt: number,
   unlockedAppealThemes: ReadonlyArray<string> = [],
-  scenario?: ScenarioConfig
+  scenario?: ScenarioConfig,
+  synergyTotals?: SynergyTotals
 ): DecorMetrics {
   const floorBase =
     surfaces.floorStyle === 'checker'
@@ -596,7 +842,14 @@ export function calcDecorMetrics(
   const bgmBonus = ops.bgmStyle === 'AUTO' ? 6 : 4;
 
   const luxury = clamp(
-    Math.round((floorBase.lux + wallBase.lux) * 0.5 + clothBase.lux + sumLux * 0.25 + uniformBonus.lux + themeLux),
+    Math.round(
+      (floorBase.lux + wallBase.lux) * 0.5 +
+        clothBase.lux +
+        sumLux * 0.25 +
+        uniformBonus.lux +
+        themeLux +
+        (synergyTotals?.luxuryBonus ?? 0)
+    ),
     0,
     100
   );
@@ -616,6 +869,9 @@ export function calcDecorMetrics(
       atmosphere = clamp(Math.round(atmosphere * (1 + harmony.atmoBonusMult)), 0, 100);
     }
   }
+  if (synergyTotals && synergyTotals.atmosphereMult > 0) {
+    atmosphere = clamp(Math.round(atmosphere * (1 + synergyTotals.atmosphereMult)), 0, 100);
+  }
 
   const dirtyTableCount = furniture.filter((f) => f.seats > 0 && f.isDirty).length;
   const cleanliness = clamp(
@@ -633,6 +889,7 @@ export interface EntryEvalContext {
   avgCustomerRating: number;
   adEntryBonus: number;
   stageEntryBonus?: number;
+  synergyEntryBonus?: number;
   popularityBonus?: number;
   queueCapacityBonus?: number;
   decor: DecorMetrics;
@@ -680,7 +937,11 @@ export function calcEntryProbability(archetype: CustomerArchetype, ctx: EntryEva
 
   const popEntryBoost = Math.min(0.18, (ctx.popularityBonus ?? 0) * 0.003);
   const raw =
-    (fameFactor * (1 + ratingMod) + ctx.adEntryBonus + (ctx.stageEntryBonus ?? 0) + popEntryBoost) *
+    (fameFactor * (1 + ratingMod) +
+      ctx.adEntryBonus +
+      (ctx.stageEntryBonus ?? 0) +
+      (ctx.synergyEntryBonus ?? 0) +
+      popEntryBoost) *
     decorMult *
     priceMult *
     varietyMult *

@@ -25,6 +25,7 @@ import {
   normalizeStaffTraits,
 } from './expansionCatalogs';
 import {
+  aggregateSynergyTotals,
   calcCustomerEvaluation,
   calcDecorMetrics,
   calcDishTasteScore,
@@ -39,6 +40,8 @@ import {
   calcUnitIngredientCost,
   calcWaiterEffectiveCharm,
   clamp,
+  createEmptySynergyTotals,
+  evaluateSynergyCombos,
   getEffectiveStaffStats,
   getNextStarRequirements,
   getStaffTraitModifiers,
@@ -88,6 +91,7 @@ import type {
   ActiveCampaign,
   ActiveDayEventState,
   ActiveMysteryCritic,
+  ActiveSynergyCombo,
   AutoRestockMode,
   BlindBoxReward,
   CustomerArchetypeId,
@@ -98,7 +102,11 @@ import type {
   DifficultyLevel,
   DishState,
   EquipmentSlot,
+  FloatingPopupEvent,
+  FloatingPopupKind,
   FloorStyle,
+  SynergyComboId,
+  SynergyTotals,
   FurnitureType,
   GameMode,
   HudSnapshot,
@@ -241,6 +249,12 @@ export class BistroSimulation {
   private vipCooldownDays = 2;
   private restroomCleanTimer = 0;
   private pendingEvents: SimEvent[] = [];
+  private pendingPopups: FloatingPopupEvent[] = [];
+  activeSynergies: ActiveSynergyCombo[] = [];
+  synergyTotals: SynergyTotals = createEmptySynergyTotals();
+  discoveredSynergyIds: SynergyComboId[] = [];
+  todayLivePoints: KairoPoints = { culinary: 0, appeal: 0, craft: 0 };
+  private lastLivePopupMins: Record<'cp' | 'ap' | 'fp', number> = { cp: -99, ap: -99, fp: -99 };
   private rngState = 20261230;
   private hasCustomSeed = false;
   private closingDrainMins = 0;
@@ -508,6 +522,10 @@ export class BistroSimulation {
     this.yesterdaySoldMap = {};
     this.recentSalesHistory = [];
 
+    this.discoveredSynergyIds = [];
+    this.pendingPopups = [];
+    this.rebuildDecorAndSynergies(false);
+
     this.resetDailyCounters();
     this.recheckPathWarning();
 
@@ -637,6 +655,8 @@ export class BistroSimulation {
     this.todayEvals = [];
     this.closingDrainMins = 0;
     this.restroomCleanTimer = 0;
+    this.todayLivePoints = { culinary: 0, appeal: 0, craft: 0 };
+    this.lastLivePopupMins = { cp: -99, ap: -99, fp: -99 };
     for (const d of this.dishes) {
       d.soldToday = 0;
       d.revenueToday = 0;
@@ -731,6 +751,79 @@ export class BistroSimulation {
     const copy = this.pendingEvents;
     this.pendingEvents = [];
     return copy;
+  }
+
+  pushPopup(x: number, z: number, text: string, kind: FloatingPopupKind, value: number): void {
+    if (this.pendingPopups.length >= 32) {
+      this.pendingPopups.shift();
+    }
+    this.pendingPopups.push({ x, z, text, kind, value });
+  }
+
+  drainPopups(): FloatingPopupEvent[] {
+    if (this.pendingPopups.length === 0) return [];
+    const copy = this.pendingPopups;
+    this.pendingPopups = [];
+    return copy;
+  }
+
+  private grantLiveKairoPoint(kind: 'cp' | 'ap' | 'fp', x: number, z: number, amount = 1): boolean {
+    const caps: Record<'cp' | 'ap' | 'fp', number> = { cp: 12, ap: 10, fp: 10 };
+    const currentToday =
+      kind === 'cp'
+        ? this.todayLivePoints.culinary
+        : kind === 'ap'
+          ? this.todayLivePoints.appeal
+          : this.todayLivePoints.craft;
+    if (currentToday >= caps[kind]) return false;
+    if (this.clockMinutes - this.lastLivePopupMins[kind] < 0.6) return false;
+    this.lastLivePopupMins[kind] = this.clockMinutes;
+
+    const granted = Math.min(amount, caps[kind] - currentToday);
+    if (granted <= 0) return false;
+    if (kind === 'cp') {
+      this.kairoPoints.culinary += granted;
+      this.todayLivePoints.culinary += granted;
+      this.pushPopup(x, z, `+${granted} CP`, 'cp', granted);
+    } else if (kind === 'ap') {
+      this.kairoPoints.appeal += granted;
+      this.todayLivePoints.appeal += granted;
+      this.pushPopup(x, z, `+${granted} AP`, 'ap', granted);
+    } else {
+      this.kairoPoints.craft += granted;
+      this.todayLivePoints.craft += granted;
+      this.pushPopup(x, z, `+${granted} FP`, 'fp', granted);
+    }
+    return true;
+  }
+
+  rebuildDecorAndSynergies(announceDiscovery = false): void {
+    this.activeSynergies = evaluateSynergyCombos(this.furniture, this.unlockedPlots);
+    this.synergyTotals = aggregateSynergyTotals(this.activeSynergies, this.furniture);
+    if (!announceDiscovery) {
+      for (const c of this.activeSynergies) {
+        if (!this.discoveredSynergyIds.includes(c.id)) {
+          this.discoveredSynergyIds.push(c.id);
+        }
+      }
+      return;
+    }
+    for (const c of this.activeSynergies) {
+      if (this.discoveredSynergyIds.includes(c.id)) continue;
+      this.discoveredSynergyIds.push(c.id);
+      this.kairoPoints.appeal += 5;
+      this.kairoPoints.craft += 5;
+      this.pushTicker(
+        'vip',
+        `✨ 發現空間相性【${c.name}】：${c.effectLabel}！（首次獎勵 魅力+5、匠藝+5）`
+      );
+      this.pendingEvents.push({ type: 'star_upgrade', star: this.starRating });
+      const member = this.furniture.find((f) => f.id === c.memberFurnitureIds[0]);
+      if (member) {
+        const pos = getFurnitureWorldCenter(member);
+        this.pushPopup(pos.x, pos.z, 'Combo!', 'combo', 1);
+      }
+    }
   }
 
   formatClock(mins = this.clockMinutes): string {
@@ -1071,7 +1164,8 @@ export class BistroSimulation {
       this.floorDirt,
       this.restroomDirt,
       this.unlockedAppealThemes,
-      scenario
+      scenario,
+      this.synergyTotals
     );
     const kitchenCaps = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
     const mains = this.getInStockMainDishes();
@@ -1107,6 +1201,7 @@ export class BistroSimulation {
                     avgCustomerRating: this.getAverageEvaluation(),
                     adEntryBonus,
                     stageEntryBonus: scenario.gimmick.rules.repeatRegularEntryBonus ?? 0,
+                    synergyEntryBonus: this.synergyTotals.entryProbBonus,
                     popularityBonus: kitchenCaps.totalPopularityBonus,
                     queueCapacityBonus: kitchenCaps.queueCapacityBonus,
                     decor,
@@ -1276,7 +1371,8 @@ export class BistroSimulation {
           if (arrived) {
             party.stateTimer -= dSimMin;
             if (party.stateTimer <= 0) {
-              this.restroomDirt = clamp(this.restroomDirt + 5.5, 0, 100);
+              const rrMult = 1 - this.synergyTotals.restroomDirtReduction;
+              this.restroomDirt = clamp(this.restroomDirt + 5.5 * rrMult, 0, 100);
               if (this.restroomDirt > 50) {
                 party.sawDirtyRestroom = true;
                 party.thoughtText = '廁所好像有點髒…';
@@ -1355,6 +1451,7 @@ export class BistroSimulation {
       tableSave *
       queueSave *
       (1 - traitMods.patienceSave) *
+      (1 - this.synergyTotals.patienceSave) *
       diffCfg.patienceDrainMult *
       stagePatienceMult *
       eventPatienceMult;
@@ -1446,7 +1543,8 @@ export class BistroSimulation {
       this.floorDirt,
       this.restroomDirt,
       this.unlockedAppealThemes,
-      scenario
+      scenario,
+      this.synergyTotals
     );
     const kitchen = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
     const traitMods = calcTraitModifiers(this.activeTraitIds);
@@ -1511,7 +1609,7 @@ export class BistroSimulation {
       }) +
         diffCfg.evalBonus +
         stageEvalDelta +
-        (party.isVip ? staffVipBonus : 0),
+        (party.isVip ? staffVipBonus + this.synergyTotals.vipEvalBonus : 0),
       40,
       500
     );
@@ -1525,7 +1623,7 @@ export class BistroSimulation {
         baseTip *
           kitchen.tipMult *
           (rules.tipMult ?? 1.0) *
-          (1 + traitMods.tipBonus + (party.waiterTipBonus ?? 0))
+          (1 + traitMods.tipBonus + this.synergyTotals.tipBonus + (party.waiterTipBonus ?? 0))
       ) + expressTip;
     const vendingBonus =
       kitchen.vendingBonusPerParty > 0 && this.rng() < 0.65
@@ -1542,15 +1640,9 @@ export class BistroSimulation {
     this.evalHistory.push(evalScore);
     if (this.evalHistory.length > 60) this.evalHistory.shift();
 
-    // Periodic Kairosoft points trickle on satisfied dining parties!
-    if (evalScore >= 225) {
-      this.kairoPoints.culinary += evalScore >= 260 ? 2 : 1;
-      if (decor.atmosphere >= 68 || decor.luxury >= 65) {
-        this.kairoPoints.appeal += 1;
-      }
-      if (this.rng() < 0.55) {
-        this.kairoPoints.craft += 1;
-      }
+    // Live Kairosoft Appeal point drip on joyful dining parties (rebalanced with trimmed settlement bonus)
+    if (evalScore >= 230) {
+      this.grantLiveKairoPoint('ap', party.x, party.z, 1);
     }
 
     const dirtMult = 1 - kitchen.dirtReduction;
@@ -1590,18 +1682,7 @@ export class BistroSimulation {
     }
 
     this.pendingEvents.push({ type: 'payment', x: party.x, z: party.z, amount: totalPaid });
-    this.pendingEvents.push({
-      type: 'floating_popup',
-      x: party.x,
-      z: party.z,
-      text:
-        vendingBonus > 0
-          ? `+$${totalPaid} (甜點+$${vendingBonus})`
-          : tip > 0
-            ? `+$${totalPaid} (含小費$${tip})`
-            : `+$${totalPaid}`,
-      tone: tip > 0 || vendingBonus > 0 ? 'emerald' : 'gold',
-    });
+    this.pushPopup(party.x, party.z, `+$${totalPaid}`, 'cash', totalPaid);
 
     party.reaction = evalScore >= 245 ? 'star' : 'heart';
     party.reactionTimer = 2.8;
@@ -1716,15 +1797,23 @@ export class BistroSimulation {
         tasteScore: 60,
       });
 
-      // Paired Alcohol or Drink upsell (Wine & Espresso Bar / Wine Cellar / sommelier_eye / kyoto teapot / Wine Fair!)
+      // Paired Alcohol or Drink upsell (Wine & Espresso Bar / Wine Cellar / sommelier_eye / kyoto teapot / Wine Fair / Jazz Lounge!)
       const kitchenCaps = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
       const effAlcoholProb = clamp(
-        arch.alcoholProb + kitchenCaps.drinkOrderBonus + waiterMods.drinkUpsellBonus + drinkEventBonus,
+        arch.alcoholProb +
+          kitchenCaps.drinkOrderBonus +
+          waiterMods.drinkUpsellBonus +
+          drinkEventBonus +
+          this.synergyTotals.drinkOrderBonus,
         0,
         0.95
       );
       const effDrinkProb = clamp(
-        arch.drinkProb + kitchenCaps.drinkOrderBonus + waiterMods.drinkUpsellBonus + drinkEventBonus,
+        arch.drinkProb +
+          kitchenCaps.drinkOrderBonus +
+          waiterMods.drinkUpsellBonus +
+          drinkEventBonus +
+          this.synergyTotals.drinkOrderBonus,
         0,
         0.95
       );
@@ -1855,6 +1944,7 @@ export class BistroSimulation {
         (0.78 + 0.65 * (effChef.mobility / 100)) *
         fatigue *
         kitchen.cookSpeedMult *
+        (1 + this.synergyTotals.cookSpeedBonus) *
         ovenBoost *
         traitCookSpeedMult *
         hotTimeBoost *
@@ -1894,6 +1984,9 @@ export class BistroSimulation {
             item.ready = true;
             item.tasteScore = ord.tasteScore;
             item.cookedByChefId = chef.id;
+          }
+          if (ord.tasteScore >= 82 || (dish.dishLevel ?? 1) >= 3) {
+            this.grantLiveKairoPoint('cp', chef.x, chef.z, 1);
           }
         }
         this.grantStaffXp(chef, 10);
@@ -2002,11 +2095,13 @@ export class BistroSimulation {
         0.45,
         1 + wMods.walkSpeedBonus + (w.carryDishId ? wMods.carrySpeedBonus : 0)
       );
+      const carryExpressMult = w.carryDishId ? 1 + this.synergyTotals.checkoutServeSpeedBonus : 1.0;
       const speed =
         (1.65 + 1.9 * (effStats.mobility / 100)) *
         (w.stamina < 25 ? 0.65 : 1.0) *
         (1 + traitMods.speedBonus) *
         traitWalkMult *
+        carryExpressMult *
         todMult *
         dtSimSec;
 
@@ -2263,7 +2358,9 @@ export class BistroSimulation {
         p.state = 'PAYING';
         p.stateTimer = wMods.zeroBillingDelay
           ? 0.1
-          : 1.6 / calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes).checkoutSpeedMult;
+          : 1.6 /
+            (calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes).checkoutSpeedMult *
+              (1 + this.synergyTotals.checkoutServeSpeedBonus));
         if (charmEval.shyPenalized) {
           p.waiterCharmSample = Math.min(p.waiterCharmSample, charmEval.charm);
           p.waiterServiceBonus = (p.waiterServiceBonus ?? 0) + charmEval.serviceBonus;
@@ -2293,7 +2390,7 @@ export class BistroSimulation {
         w.carryDishId = ord.dishId;
         w.carryOrderId = ord.id;
         w.assignedTaskId = `deliver:${ord.id}`;
-        w.taskDuration = 1.4;
+        w.taskDuration = 1.4 / (1 + this.synergyTotals.checkoutServeSpeedBonus);
         w.path = findPath(blocked, worldToTile(w.x, w.z), tile, congestion);
         w.state = 'WALKING';
         return;
@@ -2336,6 +2433,9 @@ export class BistroSimulation {
                 text: `⚡ 快手上菜 +$${scenarioRules.expressTipBonus ?? 40}`,
                 tone: 'emerald',
               });
+            }
+            if (party.expressServed || this.activeSynergies.some((c) => c.id === 'express_lane')) {
+              this.grantLiveKairoPoint('fp', party.x, party.z, 1);
             }
             party.state = 'EATING';
             party.stateTimer = arch.eatMin * eatMult * (0.85 + this.rng() * 0.35);
@@ -2381,6 +2481,10 @@ export class BistroSimulation {
         p.state = 'WALK_TO_SEAT';
         p.waiterAssignedId = null;
         p.thoughtText = '謝謝帶位！';
+        if (this.synergyTotals.synergyTableIds.has(table.id)) {
+          const center = getFurnitureWorldCenter(table);
+          this.grantLiveKairoPoint('ap', center.x, center.z, 1);
+        }
         this.grantStaffXp(w, 4);
       }
       w.state = 'IDLE';
@@ -2391,6 +2495,7 @@ export class BistroSimulation {
       const fid = task.slice(4);
       const table = this.furniture.find((f) => f.id === fid);
       if (table) table.isDirty = false;
+      this.grantLiveKairoPoint('fp', w.x, w.z, 1);
       this.grantStaffXp(w, 4);
       w.state = 'IDLE';
       return;
@@ -2398,6 +2503,7 @@ export class BistroSimulation {
 
     if (task.startsWith('restroom:')) {
       this.restroomDirt = clamp(this.restroomDirt - 42, 0, 100);
+      this.grantLiveKairoPoint('fp', w.x, w.z, 1);
       this.grantStaffXp(w, 5);
       w.state = 'IDLE';
       return;
@@ -2571,7 +2677,8 @@ export class BistroSimulation {
       this.floorDirt,
       this.restroomDirt,
       this.unlockedAppealThemes,
-      scenario
+      scenario,
+      this.synergyTotals
     );
     // Germaphobe flaw: morale drops at day end when restaurant cleanliness is below threshold (78)
     for (const s of this.staff) {
@@ -2588,21 +2695,24 @@ export class BistroSimulation {
     const rolling28 = this.getRolling28Guests();
     this.magazineRank = calcMagazineRank(avgEvaluation, this.fame, rolling28, decor);
 
-    // Kairosoft-style Daily Periodic Points Settlement + Blind Box Milestone!
-    const cpGain = Math.max(4, Math.round(4 + this.todayGuests * 0.35 + (avgEvaluation >= 230 ? 4 : 0)));
-    const apGain = Math.max(3, Math.round(3 + (decor.atmosphere + decor.luxury) / 38));
-    const fpGain = Math.max(3, Math.round(3 + this.furniture.length * 0.25 + (netProfit > 0 ? 3 : 0)));
+    // Kairosoft-style Daily Settlement Points (~40% trimmed so live drip + settlement stays balanced)
+    const cpGain = Math.max(2, Math.round((4 + this.todayGuests * 0.35 + (avgEvaluation >= 230 ? 4 : 0)) * 0.6));
+    const apGain = Math.max(2, Math.round((3 + (decor.atmosphere + decor.luxury) / 38) * 0.6));
+    const fpGain = Math.max(2, Math.round((3 + this.furniture.length * 0.25 + (netProfit > 0 ? 3 : 0)) * 0.6));
     this.kairoPoints.culinary += cpGain;
     this.kairoPoints.appeal += apGain;
     this.kairoPoints.craft += fpGain;
+    const totalCpDay = this.todayLivePoints.culinary + cpGain;
+    const totalApDay = this.todayLivePoints.appeal + apGain;
+    const totalFpDay = this.todayLivePoints.craft + fpGain;
     if (this.dayIndex % 2 === 0 || (this.todayGuests >= 14 && avgEvaluation >= 235)) {
       this.blindBoxTickets += 1;
       this.pushTicker(
         'positive',
-        `🎁 營業里程碑達成！獲得 1 張盲盒券與三色工坊點數（廚研+${cpGain} 外觀+${apGain} 傢俬+${fpGain}）！`
+        `🎁 營業里程碑達成！獲得 1 張盲盒券與三色工坊點數（廚研+${totalCpDay} 魅力+${totalApDay} 匠藝+${totalFpDay}）！`
       );
     } else {
-      this.pushTicker('info', `今日累計工坊點數：廚研 +${cpGain}、外觀 +${apGain}、傢俬 +${fpGain}！`);
+      this.pushTicker('info', `今日累計工坊點數：廚研 +${totalCpDay}、魅力 +${totalApDay}、匠藝 +${totalFpDay}！`);
     }
 
     const starBefore = this.starRating;
@@ -2698,6 +2808,8 @@ export class BistroSimulation {
         revenue: d.revenueToday,
         profit: d.revenueToday - d.soldToday * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction),
       })),
+      liveKairoPoints: { ...this.todayLivePoints },
+      settlementKairoPoints: { culinary: cpGain, appeal: apGain, craft: fpGain },
     };
 
     this.ledgerHistory.unshift(ledger);
@@ -3014,7 +3126,8 @@ export class BistroSimulation {
         this.floorDirt,
         this.restroomDirt,
         this.unlockedAppealThemes,
-        this.getScenario()
+        this.getScenario(),
+        this.synergyTotals
       );
       const passed = decor.cleanliness >= 85;
       const fined = decor.cleanliness < 75;
@@ -3873,6 +3986,7 @@ export class BistroSimulation {
       }
     }
 
+    this.rebuildDecorAndSynergies(true);
     this.recheckPathWarning();
     this.pendingEvents.push({ type: 'build_change' });
     this.pushTicker('positive', `🍳 已將整組廚房（${placements.length} 件設備）遷移至「${plot.name}」！`);
@@ -3911,6 +4025,7 @@ export class BistroSimulation {
       burnerSlots: def.burnerSlots,
       cost: def.cost,
     });
+    this.rebuildDecorAndSynergies(true);
     this.recheckPathWarning();
     this.pendingEvents.push({ type: 'build_change' });
     return { ok: true };
@@ -3944,6 +4059,7 @@ export class BistroSimulation {
         }
       }
     }
+    this.rebuildDecorAndSynergies(true);
     this.recheckPathWarning();
     this.pendingEvents.push({ type: 'build_change' });
     return { ok: true };
@@ -3961,6 +4077,7 @@ export class BistroSimulation {
     const refund = Math.round(item.cost * (def?.sellRefundRatio ?? 0.6));
     this.cash += refund;
     this.furniture.splice(idx, 1);
+    this.rebuildDecorAndSynergies(true);
     this.recheckPathWarning();
     this.pendingEvents.push({ type: 'build_change' });
     return { ok: true, refund };
@@ -3979,6 +4096,7 @@ export class BistroSimulation {
       this.cash -= def.cost;
     }
     this.unlockedPlots.push(plotId);
+    this.rebuildDecorAndSynergies(true);
     this.recheckPathWarning();
     const cx = (def.x0 + def.x1) * 0.5 - GRID_W / 2;
     const cz = (def.z0 + def.z1) * 0.5 - GRID_H / 2;
@@ -4047,7 +4165,8 @@ export class BistroSimulation {
       this.floorDirt,
       this.restroomDirt,
       this.unlockedAppealThemes,
-      scenario
+      scenario,
+      this.synergyTotals
     );
     const kitchen = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
     const avgEval = this.getAverageEvaluation();
@@ -4144,6 +4263,9 @@ export class BistroSimulation {
       storyMuted: this.storyMuted,
       metaUnlockedRewardIds: [...this.metaUnlockedRewardIds],
       gimmickStatusText: this.getGimmickStatusText(),
+      activeSynergies: this.activeSynergies.map((c) => ({ ...c, memberFurnitureIds: [...c.memberFurnitureIds] })),
+      discoveredSynergyIds: [...this.discoveredSynergyIds],
+      todayLivePoints: { ...this.todayLivePoints },
       furniture: this.furniture.map((f) => ({ ...f })),
       customers: this.customers,
       kitchenOrders: this.kitchenOrders,
@@ -4190,6 +4312,7 @@ export class BistroSimulation {
       activeStageChallenge: this.activeStageChallenge ? { ...this.activeStageChallenge } : null,
       activeDayEvent: this.activeDayEvent ? { ...this.activeDayEvent } : null,
       storyMuted: this.storyMuted,
+      discoveredSynergyIds: [...this.discoveredSynergyIds],
       mysteryCriticsPassed: this.mysteryCriticsPassed,
       surfaces: { ...this.surfaces },
       operations: { ...this.operations },
@@ -4327,6 +4450,11 @@ export class BistroSimulation {
       trainCount: s.trainCount ?? 0,
     }));
     this.furniture = data.furniture;
+    this.discoveredSynergyIds = Array.isArray(data.discoveredSynergyIds) ? [...data.discoveredSynergyIds] : [];
+    this.pendingPopups = [];
+    this.todayLivePoints = { culinary: 0, appeal: 0, craft: 0 };
+    this.lastLivePopupMins = { cp: -99, ap: -99, fp: -99 };
+    this.rebuildDecorAndSynergies(false);
     this.activeCampaigns = data.activeCampaigns;
     this.ledgerHistory = data.ledgerHistory;
     this.ticker = data.ticker;

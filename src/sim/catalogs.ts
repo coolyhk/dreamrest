@@ -8,6 +8,8 @@ import type {
   ScenarioConfig,
   ScenarioId,
   StaffCatalogEntry,
+  SynergyComboDef,
+  SynergyComboId,
 } from './types';
 
 export const HOURLY_TRAFFIC_CURVE: Record<number, number> = {
@@ -2744,3 +2746,74 @@ export const PORTION_LEVEL_META: Record<number, { label: string; costMult: numbe
   4: { label: '豐盛', costMult: 1.18 },
   5: { label: '巨無霸', costMult: 1.36 },
 };
+
+export const SYNERGY_COMBO_CATALOG: SynergyComboDef[] = [
+  {
+    id: 'golden_triangle',
+    name: '黃金廚房三角',
+    icon: '🍳',
+    effectLabel: '廚房出餐 +14%',
+    hint: '爐台／焗爐 2 格內同時擺放雪櫃與出餐口',
+    bonus: { cookSpeedBonus: 0.14 },
+  },
+  {
+    id: 'sakura_tatami',
+    name: '賞櫻雅座',
+    icon: '🌸',
+    effectLabel: '氣氛 +16%、小費 +10%',
+    hint: '櫻花樹／錦鯉池 2 格內擺放榻榻米、鐵板或壽司吧',
+    bonus: { atmosphereMult: 0.16, tipBonus: 0.1 },
+  },
+  {
+    id: 'gallery_salon',
+    name: '藝廊雅席',
+    icon: '🖼️',
+    effectLabel: '高級感 +18、VIP評鑑 +8',
+    hint: '名畫 2 格內擺放豪華／皇家／大理石／包廂餐桌',
+    bonus: { luxuryBonus: 18, vipEvalBonus: 8 },
+  },
+  {
+    id: 'window_date',
+    name: '窗邊約會席',
+    icon: '🕯️',
+    effectLabel: '耐心流失 -12%、氣氛 +12%',
+    hint: '雙人桌靠外牆窗邊，且 2 格內有燈具或植栽',
+    bonus: { patienceSave: 0.12, atmosphereMult: 0.12 },
+  },
+  {
+    id: 'jazz_lounge',
+    name: '微醺爵士角',
+    icon: '🎷',
+    effectLabel: '飲品酒水點單率 +20%',
+    hint: '鋼琴／點唱機／紅酒吧 2 格內鄰近任意餐桌',
+    bonus: { drinkOrderBonus: 0.2 },
+  },
+  {
+    id: 'express_lane',
+    name: '極速動線',
+    icon: '⚡',
+    effectLabel: '收銀與送餐速度 +12%',
+    hint: '收銀台距離出餐口與大門入口皆在 3 格內',
+    bonus: { checkoutServeSpeedBonus: 0.12 },
+  },
+  {
+    id: 'lucky_foyer',
+    name: '招財門面',
+    icon: '🐱',
+    effectLabel: '進店機率 +7%',
+    hint: '招財貓／植栽／櫻花／噴泉／霓虹牌置於大門 3 格內',
+    bonus: { entryProbBonus: 0.07 },
+  },
+  {
+    id: 'fresh_washroom',
+    name: '清香衛浴',
+    icon: '🌿',
+    effectLabel: '廁所髒污累積 -25%',
+    hint: '洗手間 2 格內擺放植栽／噴泉／垃圾桶／冷氣',
+    bonus: { restroomDirtReduction: 0.25 },
+  },
+];
+
+export const SYNERGY_COMBO_BY_ID: Record<SynergyComboId, SynergyComboDef> = Object.fromEntries(
+  SYNERGY_COMBO_CATALOG.map((c) => [c.id, c])
+) as Record<SynergyComboId, SynergyComboDef>;
