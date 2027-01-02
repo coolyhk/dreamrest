@@ -1,8 +1,9 @@
 import React from 'react';
-import { PackagePlus, X } from 'lucide-react';
+import { Lock, PackagePlus, X } from 'lucide-react';
 import { audioEngine } from '../../audio/AudioEngine';
 import { QUALITY_TIER_META } from '../../sim/catalogs';
-import { calcUnitIngredientCost } from '../../sim/formulas';
+import { DIFFICULTY_CONFIGS } from '../../sim/expansionCatalogs';
+import { calcTraitModifiers, calcUnitIngredientCost } from '../../sim/formulas';
 import type { AutoRestockMode } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
 
@@ -14,6 +15,12 @@ export const InventoryPanel: React.FC = () => {
   const showToast = useGameStore((st) => st.showToast);
 
   const enabledDishes = s.dishes.filter((d) => d.enabled);
+  const traitMods = calcTraitModifiers(s.activeTraitIds);
+  const diffCfg = DIFFICULTY_CONFIGS[s.difficulty] ?? DIFFICULTY_CONFIGS.normal;
+  const smartLocked = s.gameMode !== 'sandbox' && s.starRating < 2;
+
+  const getAdjustedCost = (d: (typeof enabledDishes)[number]) =>
+    Math.round(calcUnitIngredientCost(d, s.activeMarketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult);
 
   const buy = (id: string, qty: number) => {
     const ok = simInstance.buyStock(id, qty, true);
@@ -28,7 +35,7 @@ export const InventoryPanel: React.FC = () => {
 
   const totalRestockCost = enabledDishes.reduce((sum, d) => {
     const need = Math.max(0, Math.max(20, d.starterStock) - d.remainingStock);
-    return sum + need * calcUnitIngredientCost(d, s.activeMarketPriceIndex);
+    return sum + need * getAdjustedCost(d);
   }, 0);
 
   return (
@@ -42,7 +49,7 @@ export const InventoryPanel: React.FC = () => {
               <strong style={{ color: s.activeMarketPriceIndex > 1 ? '#f06e63' : '#68d08f' }}>
                 {Math.round(s.activeMarketPriceIndex * 100)}%
               </strong>{' '}
-              · 資金 <strong className="tabular">${s.cash.toLocaleString()}</strong>
+              · 難度×{diffCfg.ingredientCostMult.toFixed(1)} · 資金 <strong className="tabular">${s.cash.toLocaleString()}</strong>
             </span>
           </div>
           <button className="hud-icon-btn" onClick={() => openPanel(null)}>
@@ -54,27 +61,37 @@ export const InventoryPanel: React.FC = () => {
           {([
             ['MANUAL', '手動備料'],
             ['REPEAT_YESTERDAY', '沿用昨日'],
-            ['SMART_FORECAST', '🤖 智慧補貨'],
-          ] as Array<[AutoRestockMode, string]>).map(([mode, label]) => (
-            <button
-              key={mode}
-              className={`btn-parchment ${s.operations.autoRestockMode === mode ? 'active' : ''}`}
-              onClick={() => {
-                audioEngine.playSfx('ui_click');
-                const restocked = simInstance.setAutoRestockMode(mode);
-                syncSnapshot();
-                if (mode === 'SMART_FORECAST') {
-                  showToast(
-                    restocked > 0
-                      ? `🤖 智慧補貨已啟用，並立即補齊 ${restocked} 道缺貨菜色！`
-                      : '🤖 智慧補貨已啟用：營業中低於 3 份將自動免加價補貨'
-                  );
-                }
-              }}
-            >
-              {label}
-            </button>
-          ))}
+            ['SMART_FORECAST', smartLocked ? '智慧補貨 (2★)' : '🤖 智慧補貨'],
+          ] as Array<[AutoRestockMode, string]>).map(([mode, label]) => {
+            const isLocked = mode === 'SMART_FORECAST' && smartLocked;
+            return (
+              <button
+                key={mode}
+                className={`btn-parchment ${s.operations.autoRestockMode === mode ? 'active' : ''}`}
+                disabled={isLocked}
+                title={isLocked ? '達 2★ 名店後解鎖自動智慧補貨' : undefined}
+                onClick={() => {
+                  const restocked = simInstance.setAutoRestockMode(mode);
+                  if (restocked < 0) {
+                    audioEngine.playSfx('build_invalid');
+                    showToast('「智慧補貨」將於 2★ 名店解鎖！');
+                    return;
+                  }
+                  audioEngine.playSfx('ui_click');
+                  syncSnapshot();
+                  if (mode === 'SMART_FORECAST') {
+                    showToast(
+                      restocked > 0
+                        ? `🤖 智慧補貨已啟用，並立即補齊 ${restocked} 道缺貨菜色（含 +10% 急送費）！`
+                        : '🤖 智慧補貨已啟用：營業中低於 3 份將自動補貨（+10% 急送費）'
+                    );
+                  }
+                }}
+              >
+                {isLocked && <Lock size={11} />} {label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="folio-body folio-scroll">
@@ -89,7 +106,7 @@ export const InventoryPanel: React.FC = () => {
             </thead>
             <tbody>
               {enabledDishes.map((d) => {
-                const cost = calcUnitIngredientCost(d, s.activeMarketPriceIndex);
+                const cost = getAdjustedCost(d);
                 const maxBar = Math.max(24, d.prepStock, d.starterStock);
                 const ratio = Math.min(100, (d.remainingStock / maxBar) * 100);
                 const low = d.remainingStock > 0 && d.remainingStock <= Math.max(3, Math.ceil(d.prepStock * 0.25));
@@ -145,7 +162,7 @@ export const InventoryPanel: React.FC = () => {
         </div>
 
         <div className="folio-footer">
-          <span style={{ fontSize: 11, color: '#634f42' }}>鮮食打烊報廢 · 緊急補貨 +20%</span>
+          <span style={{ fontSize: 11, color: '#634f42' }}>鮮食打烊報廢 · 智慧補貨 +10% · 緊急補貨 +20%</span>
           <button
             className="btn-brass"
             disabled={totalRestockCost <= 0 || s.cash < totalRestockCost}

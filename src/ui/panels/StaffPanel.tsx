@@ -9,7 +9,7 @@ import {
   NATIONALITY_META,
   WAITER_AVATARS,
 } from '../../sim/expansionCatalogs';
-import { calcFairDailyWage, getEffectiveStaffStats } from '../../sim/formulas';
+import { calcFairDailyWage, calcStaffTrainingCost, getEffectiveStaffStats } from '../../sim/formulas';
 import type { EquipmentSlot, StaffMember } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
 
@@ -336,21 +336,35 @@ export const StaffPanel: React.FC = () => {
                           className="btn-brass"
                           style={{ padding: '3px 8px', fontSize: 11 }}
                           onClick={() => {
+                            const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0);
                             if (simInstance.trainStaff(m.id)) {
                               audioEngine.playSfx('customer_happy');
                               syncSnapshot();
-                              showToast(`${m.name} 完成特訓！`);
+                              showToast(`${m.name} 完成第 ${(m.trainCount ?? 0) + 1} 次特訓！`);
                             } else {
                               audioEngine.playSfx('build_invalid');
                               const maxed =
                                 m.stats.mobility >= 99 &&
                                 m.stats.technique >= 99 &&
                                 m.stats.stability >= 99;
-                              showToast(maxed ? `${m.name} 各項能力已達上限 99！` : '資金不足（需 $2,500）');
+                              showToast(
+                                maxed
+                                  ? `${m.name} 各項能力已達上限 99！`
+                                  : s.cash < cashCost
+                                    ? `資金不足（需 $${cashCost.toLocaleString()}）`
+                                    : `廚研點不足（需 ${cpCost} CP）`
+                              );
                             }
                           }}
                         >
-                          <Award size={11} /> 特訓 $2,500
+                          {(() => {
+                            const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0);
+                            return (
+                              <>
+                                <Award size={11} /> 特訓 ${cashCost.toLocaleString()}{cpCost > 0 ? `·${cpCost}CP` : ''}
+                              </>
+                            );
+                          })()}
                         </button>
                         <button
                           className="btn-parchment"
@@ -450,17 +464,35 @@ export const StaffPanel: React.FC = () => {
                           className="btn-brass"
                           style={{ padding: '3px 8px', fontSize: 11 }}
                           onClick={() => {
+                            const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0);
                             if (simInstance.trainStaff(m.id)) {
                               audioEngine.playSfx('customer_happy');
                               syncSnapshot();
-                              showToast(`${m.name} 完成特訓！`);
+                              showToast(`${m.name} 完成第 ${(m.trainCount ?? 0) + 1} 次特訓！`);
                             } else {
                               audioEngine.playSfx('build_invalid');
-                              showToast(s.cash < 2500 ? '資金不足（需 $2,500）' : `${m.name} 各項能力已達上限 99！`);
+                              const maxed =
+                                m.stats.mobility >= 99 &&
+                                m.stats.charm >= 99 &&
+                                m.stats.observation >= 99;
+                              showToast(
+                                maxed
+                                  ? `${m.name} 各項能力已達上限 99！`
+                                  : s.cash < cashCost
+                                    ? `資金不足（需 $${cashCost.toLocaleString()}）`
+                                    : `廚研點不足（需 ${cpCost} CP）`
+                              );
                             }
                           }}
                         >
-                          <Award size={11} /> 特訓 $2,500
+                          {(() => {
+                            const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0);
+                            return (
+                              <>
+                                <Award size={11} /> 特訓 ${cashCost.toLocaleString()}{cpCost > 0 ? `·${cpCost}CP` : ''}
+                              </>
+                            );
+                          })()}
                         </button>
                         <button
                           className="btn-parchment"

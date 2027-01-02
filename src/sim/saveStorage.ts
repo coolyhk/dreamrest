@@ -54,11 +54,71 @@ export function saveGameToSlot(slotId: string, state: SerializedGameState): Save
   }
 }
 
+export const CURRENT_SAVE_VERSION = 4;
+
+export function migrateSaveState(raw: unknown): SerializedGameState {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('無效的存檔資料格式');
+  }
+  const src = raw as Partial<SerializedGameState> & Record<string, unknown>;
+  const version = typeof src.version === 'number' ? src.version : 1;
+  const cloned = { ...src } as SerializedGameState;
+
+  if (version < CURRENT_SAVE_VERSION) {
+    const isSandbox = cloned.gameMode === 'sandbox';
+    const star = typeof cloned.starRating === 'number' ? cloned.starRating : 1;
+
+    if (typeof cloned.smartPosUnlocked !== 'boolean') {
+      cloned.smartPosUnlocked = isSandbox || star >= 2;
+    }
+
+    if (!Array.isArray(cloned.unlockedDishIds)) {
+      const legacyUnlocked = new Set<string>();
+      if (Array.isArray(cloned.dishes)) {
+        for (const d of cloned.dishes) {
+          if (
+            d &&
+            typeof d.id === 'string' &&
+            (d.enabled || (d.totalSoldAllTime ?? 0) > 0 || (d.soldToday ?? 0) > 0 || (d.remainingStock ?? 0) > 0)
+          ) {
+            legacyUnlocked.add(d.id);
+          }
+        }
+      }
+      cloned.unlockedDishIds = Array.from(legacyUnlocked);
+    }
+
+    if (Array.isArray(cloned.staff)) {
+      cloned.staff = cloned.staff.map((m) => ({
+        ...m,
+        trainCount: typeof m.trainCount === 'number' && m.trainCount >= 0 ? Math.floor(m.trainCount) : 0,
+      }));
+    }
+
+    cloned.version = CURRENT_SAVE_VERSION;
+  } else {
+    if (Array.isArray(cloned.staff)) {
+      cloned.staff = cloned.staff.map((m) => ({
+        ...m,
+        trainCount: typeof m.trainCount === 'number' && m.trainCount >= 0 ? Math.floor(m.trainCount) : 0,
+      }));
+    }
+    if (!Array.isArray(cloned.unlockedDishIds)) {
+      cloned.unlockedDishIds = [];
+    }
+    if (typeof cloned.smartPosUnlocked !== 'boolean') {
+      cloned.smartPosUnlocked = cloned.gameMode === 'sandbox' || (cloned.starRating ?? 1) >= 2;
+    }
+  }
+
+  return cloned;
+}
+
 export function loadGameFromSlot(slotId: string): SerializedGameState | null {
   try {
     const raw = localStorage.getItem(`${SLOT_PREFIX}${slotId}`);
     if (!raw) return null;
-    return JSON.parse(raw) as SerializedGameState;
+    return migrateSaveState(JSON.parse(raw));
   } catch {
     return null;
   }

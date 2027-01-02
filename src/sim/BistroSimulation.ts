@@ -32,12 +32,14 @@ import {
   calcFairPrice,
   calcKitchenCapabilities,
   calcMagazineRank,
+  calcStaffTrainingCost,
   calcTraitModifiers,
   calcUnitIngredientCost,
   clamp,
   getEffectiveStaffStats,
   getNextStarRequirements,
 } from './formulas';
+import { CURRENT_SAVE_VERSION, migrateSaveState } from './saveStorage';
 import {
   DEFAULT_UNLOCKED_PLOTS,
   DOOR_ENTRY_WORLD,
@@ -111,16 +113,10 @@ function uid(prefix: string): string {
 }
 
 const JAPANESE_STARTER_DISHES = new Set([
-  'jp_nigiri_sushi',
-  'jp_sashimi_moriawase',
-  'jp_ebi_tempura',
-  'jp_wagyu_teppanyaki',
-  'jp_unagi_don',
   'jp_ramen_tonkotsu',
+  'jp_ebi_tempura',
   'jp_matcha_parfait',
-  'jp_junmai_sake',
-  'iced_coffee',
-  'corn_soup',
+  'draft_beer',
 ]);
 
 export class BistroSimulation {
@@ -161,6 +157,9 @@ export class BistroSimulation {
   activeTraitIds: string[] = [];
   unlockedAppealThemes: string[] = [];
   unlockedBlueprints: FurnitureType[] = [];
+  smartPosUnlocked = false;
+  unlockedDishIds: string[] = [];
+  readonly smartPosCost = 6500;
   mysteryCriticsPassed = 0;
   prioritizeMysteryCritic = false;
 
@@ -176,7 +175,7 @@ export class BistroSimulation {
     acTemp: 'NORMAL',
     bgmStyle: 'AUTO',
     uniformStyle: 'vest',
-    autoRestockMode: 'SMART_FORECAST',
+    autoRestockMode: 'MANUAL',
     acceptingGuests: true,
     restroomCleanInterval: 60,
   };
@@ -282,8 +281,17 @@ export class BistroSimulation {
         ? 9999999
         : Math.round((scenario.startingCash * diffCfg.startingCashMult) / 500) * 500;
     this.loanBalance = 0;
-    this.starRating = scenario.id === 'newyork' ? 2 : 1;
-    this.fame = scenario.id === 'paris' ? 35 : scenario.id === 'kyoto_jp' ? 34 : scenario.id === 'newyork' ? 32 : 24;
+    this.starRating = 1;
+    this.fame =
+      scenario.id === 'paris'
+        ? 22
+        : scenario.id === 'kyoto_jp'
+          ? 20
+          : scenario.id === 'newyork'
+            ? 19
+            : scenario.id === 'hongkong'
+              ? 18
+              : 16;
     this.magazineRank = 38;
     this.cumulativeGuests = 0;
     this.evalHistory = [212, 220, 218];
@@ -317,6 +325,11 @@ export class BistroSimulation {
       mode === 'sandbox'
         ? ['decor_koi_pond', 'decor_grand_piano', 'decor_sushi_bar', 'decor_imperial_chandelier']
         : [];
+    this.smartPosUnlocked = mode === 'sandbox';
+    this.unlockedDishIds =
+      mode === 'sandbox'
+        ? DISH_CATALOG.filter((d) => !d.isResearchDish).map((d) => d.id)
+        : [];
     this.mysteryCriticsPassed = 0;
     this.prioritizeMysteryCritic = false;
     this.kitchenPlotId = 'main';
@@ -334,7 +347,7 @@ export class BistroSimulation {
       acTemp: 'NORMAL',
       bgmStyle: 'AUTO',
       uniformStyle: 'vest',
-      autoRestockMode: 'SMART_FORECAST',
+      autoRestockMode: mode === 'sandbox' ? 'SMART_FORECAST' : 'MANUAL',
       acceptingGuests: true,
       restroomCleanInterval: 60,
     };
@@ -416,6 +429,7 @@ export class BistroSimulation {
         targetX: spawn.x,
         targetZ: spawn.z,
         lastRaiseDay: -20,
+        trainCount: 0,
       };
     });
 
@@ -429,52 +443,25 @@ export class BistroSimulation {
     );
     this.staff = [...starterHiredStaff, ...randomCandidates];
 
-    // Starter Layout — Japanese Ryotei layout for kyoto_jp, classic Bistro 2 Paradise layout for western stages!
+    // Bootstrap Starter Layout — Cozy 10-seat shop, 1 stove, 1 pass, 1 register, 1 restroom (no starter fridge!)
     this.furniture = [];
     this.addStarterFurniture('register', 7, 10, 0);
     this.addStarterFurniture('kitchen_pass', 9, 8, 0);
     this.addStarterFurniture('kitchen_stove', 11, 8, 0);
-    this.addStarterFurniture('kitchen_stove', 11, 10, 0);
-    this.addStarterFurniture('kitchen_fridge', 13, 7, 0);
     this.addStarterFurniture('restroom', 12, 0, 0);
 
     if (isJapaneseStage) {
-      // Authentic Japanese Izakaya / Ryotei: Tatami tables + Sizzling Teppanyaki + Sakura Tree + Lucky Cat!
-      this.addStarterFurniture('table_tatami_4', 4, 2, 0);
-      this.addStarterFurniture('table_teppan_4', 8, 2, 0);
-      this.addStarterFurniture('table_tatami_4', 4, 5, 0);
-      this.addStarterFurniture('table_4', 8, 5, 0);
-      this.addStarterFurniture('table_marble_2', 1, 3, 0);
+      this.addStarterFurniture('table_tatami_4', 4, 3, 0);
+      this.addStarterFurniture('table_tatami_4', 8, 3, 0);
       this.addStarterFurniture('table_marble_2', 1, 6, 0);
-      this.addStarterFurniture('table_2', 1, 9, 0);
-      this.addStarterFurniture('table_2', 6, 8, 0);
-
-      this.addStarterFurniture('decor_sakura_tree', 0, 0, 0);
       this.addStarterFurniture('decor_golden_cat', 5, 10, 0);
-      this.addStarterFurniture('painting_great_wave', 3, 0, 0);
       this.addStarterFurniture('lamp_floor', 6, 0, 0);
-      this.addStarterFurniture('plant_boxwood', 0, 11, 0);
-      this.addStarterFurniture('plant_boxwood', 10, 0, 0);
-      this.addStarterFurniture('lamp_floor', 13, 5, 0);
     } else {
-      // Classic spacious dining tables (24 seats)
-      this.addStarterFurniture('table_4', 4, 2, 0);
-      this.addStarterFurniture('table_4', 8, 2, 0);
-      this.addStarterFurniture('table_4', 4, 5, 0);
-      this.addStarterFurniture('table_4', 8, 5, 0);
-      this.addStarterFurniture('table_2', 1, 3, 0);
+      this.addStarterFurniture('table_4', 4, 3, 0);
+      this.addStarterFurniture('table_4', 8, 3, 0);
       this.addStarterFurniture('table_2', 1, 6, 0);
-      this.addStarterFurniture('table_2', 1, 9, 0);
-      this.addStarterFurniture('table_2', 6, 8, 0);
-
-      // Warm decor accents
       this.addStarterFurniture('plant_boxwood', 0, 0, 0);
-      this.addStarterFurniture('plant_boxwood', 0, 11, 0);
-      this.addStarterFurniture('painting_easel', 3, 0, 0);
       this.addStarterFurniture('lamp_floor', 6, 0, 0);
-      this.addStarterFurniture('jukebox', 9, 0, 0);
-      this.addStarterFurniture('lamp_floor', 13, 5, 0);
-      this.addStarterFurniture('plant_boxwood', 10, 0, 0);
     }
 
     this.customers = [];
@@ -2297,7 +2284,7 @@ export class BistroSimulation {
     });
     if (starCheck.allMet && this.starRating < 5) {
       this.starRating += 1;
-      const bonus = this.starRating * 25000;
+      const bonus = this.starRating * 8000;
       this.cash += bonus;
       this.blindBoxTickets += 2;
       this.kairoPoints.culinary += 15;
@@ -2465,7 +2452,9 @@ export class BistroSimulation {
   private performAutoRestock(): void {
     const mode = this.operations.autoRestockMode;
     if (mode === 'MANUAL') return;
+    if (mode === 'SMART_FORECAST' && !this.canUseSmartForecast()) return;
     const traitMods = calcTraitModifiers(this.activeTraitIds);
+    const diffCfg = this.getDifficultyConfig();
     let totalUnits = 0;
     let totalCost = 0;
     for (const d of this.dishes) {
@@ -2484,7 +2473,9 @@ export class BistroSimulation {
       }
       const need = Math.max(0, target - d.remainingStock);
       if (need > 0) {
-        const cost = need * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction);
+        const cost = Math.round(
+          need * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult
+        );
         if (this.cash >= cost) {
           this.cash -= cost;
           this.todayIngredientSpent += cost;
@@ -2506,7 +2497,7 @@ export class BistroSimulation {
   }
 
   private tickSmartMiddayRestock(dSimMin: number): void {
-    if (this.operations.autoRestockMode !== 'SMART_FORECAST') return;
+    if (this.operations.autoRestockMode !== 'SMART_FORECAST' || !this.canUseSmartForecast()) return;
     if (this.dayPhase !== 'OPEN') return;
     // Don't auto-buy perishable stock right before closing time (prevents end-of-day waste!)
     if (this.clockMinutes >= this.operations.closeHour * 60 - 45) return;
@@ -2516,17 +2507,20 @@ export class BistroSimulation {
     this.runSmartMiddayRestock();
   }
 
-  /** Actively tops up critically low dishes (<=3 portions) at wholesale cost when Smart Restock is enabled */
+  /** Actively tops up critically low dishes (<=3 portions) with a 1.10x convenience rush surcharge */
   runSmartMiddayRestock(): number {
-    if (this.operations.autoRestockMode !== 'SMART_FORECAST') return 0;
+    if (this.operations.autoRestockMode !== 'SMART_FORECAST' || !this.canUseSmartForecast()) return 0;
     const traitMods = calcTraitModifiers(this.activeTraitIds);
+    const diffCfg = this.getDifficultyConfig();
     let dishesRestocked = 0;
     let totalCost = 0;
     for (const d of this.dishes) {
       if (!d.enabled || !d.researched) continue;
       if (d.remainingStock > 3) continue;
       const batch = d.perishable ? 8 : 12;
-      const cost = batch * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction);
+      const cost = Math.round(
+        batch * calcUnitIngredientCost(d, this.marketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult * 1.1
+      );
       if (this.cash >= cost) {
         this.cash -= cost;
         this.todayIngredientSpent += cost;
@@ -2541,10 +2535,76 @@ export class BistroSimulation {
     if (dishesRestocked > 0) {
       this.pushTicker(
         'positive',
-        `🤖 智慧補貨自動補充了 ${dishesRestocked} 道快售罄菜色（$${totalCost.toLocaleString()}，免加價）`
+        `🤖 智慧補貨自動補充了 ${dishesRestocked} 道快售罄菜色（$${totalCost.toLocaleString()}，含 +10% 急送費）`
       );
     }
     return dishesRestocked;
+  }
+
+  // --- Progression Gates & Dish Unlocks ---
+  isDishUnlocked(dishId: string): boolean {
+    const d = this.dishes.find((item) => item.id === dishId);
+    if (!d) return false;
+    if (d.isResearchDish) return d.researched;
+    if (this.gameMode === 'sandbox') return true;
+    if (this.starRating < d.unlockStar) return false;
+    if ((d.unlockCostCp ?? 0) > 0 && !this.unlockedDishIds.includes(d.id)) return false;
+    return true;
+  }
+
+  unlockDish(dishId: string): { ok: boolean; reason?: string } {
+    const d = this.dishes.find((item) => item.id === dishId);
+    if (!d || d.isResearchDish) return { ok: false, reason: '找不到可解鎖的菜式' };
+    if (this.isDishUnlocked(d.id)) return { ok: true };
+    if (this.gameMode !== 'sandbox' && this.starRating < d.unlockStar) {
+      return { ok: false, reason: `需先達到 ${d.unlockStar}★` };
+    }
+    const cpCost = this.gameMode === 'sandbox' ? 0 : (d.unlockCostCp ?? 0);
+    if (this.kairoPoints.culinary < cpCost) {
+      return { ok: false, reason: `廚研點不足（需 ${cpCost} CP，目前 ${this.kairoPoints.culinary} CP）` };
+    }
+    this.kairoPoints.culinary -= cpCost;
+    if (!this.unlockedDishIds.includes(d.id)) {
+      this.unlockedDishIds.push(d.id);
+    }
+    d.enabled = true;
+    const starterGift = this.gameMode === 'sandbox' ? Math.max(12, d.starterStock || 12) : 6;
+    d.remainingStock = Math.max(d.remainingStock, starterGift);
+    d.prepStock = Math.max(d.prepStock, d.remainingStock);
+    this.pushTicker('positive', `🔓 已解鎖招牌菜「${d.name}」，附贈 ${starterGift} 份試作食材！`);
+    return { ok: true };
+  }
+
+  getStarScore(): number {
+    const avgEval = this.getAverageEvaluation();
+    return Number(clamp(this.starRating + (avgEval - 200) / 100, 1.0, 5.0).toFixed(1));
+  }
+
+  canUseAutoPrice(): boolean {
+    return this.gameMode === 'sandbox' || this.starRating >= 2 || this.smartPosUnlocked;
+  }
+
+  canBuySmartPos(): boolean {
+    if (this.canUseAutoPrice()) return false;
+    return this.dayIndex >= 3 || this.getStarScore() >= 1.4;
+  }
+
+  unlockSmartPos(): { ok: boolean; reason?: string } {
+    if (this.canUseAutoPrice()) return { ok: true };
+    if (!this.canBuySmartPos()) {
+      return { ok: false, reason: '需第 3 日起或評分達 1.4★ 方可購置智慧 POS' };
+    }
+    if (this.cash < this.smartPosCost) {
+      return { ok: false, reason: `資金不足（需 $${this.smartPosCost.toLocaleString()}）` };
+    }
+    this.cash -= this.smartPosCost;
+    this.smartPosUnlocked = true;
+    this.pushTicker('positive', '💻 已購置「智慧 POS」，解鎖一鍵建議定價！');
+    return { ok: true };
+  }
+
+  canUseSmartForecast(): boolean {
+    return this.gameMode === 'sandbox' || this.starRating >= 2;
   }
 
   // --- Player Management Actions ---
@@ -2556,21 +2616,26 @@ export class BistroSimulation {
   ): void {
     const d = this.dishes.find((item) => item.id === dishId);
     if (!d) return;
-    if (patch.enabled && !d.researched) return;
+    if (patch.enabled && (!d.researched || !this.isDishUnlocked(d.id))) return;
     Object.assign(d, patch);
   }
 
-  applySuggestedPrices(): void {
+  applySuggestedPrices(): boolean {
+    if (!this.canUseAutoPrice()) {
+      this.pushTicker('warning', '尚未解鎖「一鍵建議定價」（達 2★ 或第 3 日起購置智慧 POS $6,500）');
+      return false;
+    }
     const scenario = this.getScenario();
     for (const d of this.dishes) {
       d.price = calcFairPrice(d, this.starRating, scenario);
     }
     this.pushTicker('positive', '已依據星級、菜式等級與食材品質，套用全菜單建議定價！');
+    return true;
   }
 
   buyStock(dishId: string, qty: number, emergency = false): boolean {
     const d = this.dishes.find((item) => item.id === dishId);
-    if (!d || qty <= 0 || !d.researched) return false;
+    if (!d || qty <= 0 || !d.researched || !this.isDishUnlocked(d.id)) return false;
     const traitMods = calcTraitModifiers(this.activeTraitIds);
     const diffCfg = this.getDifficultyConfig();
     const mult = (emergency && this.dayPhase === 'OPEN' ? 1.2 : 1.0) * diffCfg.ingredientCostMult;
@@ -2970,7 +3035,7 @@ export class BistroSimulation {
 
   trainStaff(staffId: string): boolean {
     const s = this.staff.find((m) => m.id === staffId && m.hired);
-    if (!s || this.cash < 2500) return false;
+    if (!s) return false;
 
     const MAX_STAT = 99;
     const prevMob = s.stats.mobility;
@@ -2981,25 +3046,39 @@ export class BistroSimulation {
 
     if (s.role === 'chef') {
       if (prevMob >= MAX_STAT && prevTech >= MAX_STAT && prevStab >= MAX_STAT) return false;
-      this.cash -= 2500;
+    } else {
+      if (prevMob >= MAX_STAT && prevCharm >= MAX_STAT && prevObs >= MAX_STAT) return false;
+    }
+
+    const count = s.trainCount ?? 0;
+    const { cashCost, cpCost } = calcStaffTrainingCost(count);
+    if (this.cash < cashCost || this.kairoPoints.culinary < cpCost) return false;
+
+    this.cash -= cashCost;
+    this.kairoPoints.culinary -= cpCost;
+    s.trainCount = count + 1;
+
+    if (s.role === 'chef') {
       s.stats.mobility = Math.max(prevMob, Math.min(MAX_STAT, prevMob + 3));
       s.stats.technique = Math.max(prevTech, Math.min(MAX_STAT, prevTech + 4));
       s.stats.stability = Math.max(prevStab, Math.min(MAX_STAT, prevStab + 2));
     } else {
-      if (prevMob >= MAX_STAT && prevCharm >= MAX_STAT && prevObs >= MAX_STAT) return false;
-      this.cash -= 2500;
       s.stats.mobility = Math.max(prevMob, Math.min(MAX_STAT, prevMob + 3));
       s.stats.charm = Math.max(prevCharm, Math.min(MAX_STAT, prevCharm + 4));
       s.stats.observation = Math.max(prevObs, Math.min(MAX_STAT, prevObs + 3));
     }
     s.morale = clamp(s.morale + 6, 0, 100);
-    this.pushTicker('positive', `「${s.name}」完成專業特訓，能力大幅提升！`);
+    this.pushTicker(
+      'positive',
+      `「${s.name}」完成第 ${s.trainCount} 次特訓（$${cashCost.toLocaleString()}${cpCost > 0 ? ` + ${cpCost} CP` : ''}），能力大幅提升！`
+    );
     return true;
   }
 
   launchCampaign(campaignId: string): boolean {
     const def = MARKETING_CAMPAIGNS.find((m) => m.id === campaignId);
     if (!def || this.cash < def.cost) return false;
+    if (this.gameMode !== 'sandbox' && this.fame < (def.minFame ?? 0)) return false;
     if (this.activeCampaigns.some((c) => c.id === campaignId)) return false;
     this.cash -= def.cost;
     this.todayAdSpent += def.cost;
@@ -3034,6 +3113,10 @@ export class BistroSimulation {
   }
 
   setAutoRestockMode(mode: AutoRestockMode): number {
+    if (mode === 'SMART_FORECAST' && !this.canUseSmartForecast()) {
+      this.pushTicker('warning', '「智慧補貨」將於 2★ 名店解鎖（沙盒模式免限制）');
+      return -1;
+    }
     this.operations.autoRestockMode = mode;
     if (mode === 'SMART_FORECAST') {
       return this.runSmartMiddayRestock();
@@ -3387,7 +3470,7 @@ export class BistroSimulation {
       maxSeats: decor.seats,
       activeChefsCooking,
       starRating: this.starRating,
-      starScore: Number(clamp(this.starRating + (avgEval - 200) / 100, 1.0, 5.0).toFixed(1)),
+      starScore: this.getStarScore(),
       avgEvaluation: avgEval,
       fame: this.fame,
       magazineRank: this.magazineRank,
@@ -3426,6 +3509,8 @@ export class BistroSimulation {
       activeTraitIds: [...this.activeTraitIds],
       unlockedAppealThemes: [...this.unlockedAppealThemes],
       unlockedBlueprints: [...this.unlockedBlueprints],
+      smartPosUnlocked: this.smartPosUnlocked,
+      unlockedDishIds: [...this.unlockedDishIds],
       furniture: this.furniture.map((f) => ({ ...f })),
       customers: this.customers,
       kitchenOrders: this.kitchenOrders,
@@ -3434,7 +3519,7 @@ export class BistroSimulation {
 
   serialize(): SerializedGameState {
     return {
-      version: 3,
+      version: CURRENT_SAVE_VERSION,
       scenarioId: this.scenarioId,
       gameMode: this.gameMode,
       difficulty: this.difficulty,
@@ -3466,6 +3551,8 @@ export class BistroSimulation {
       activeTraitIds: [...this.activeTraitIds],
       unlockedAppealThemes: [...this.unlockedAppealThemes],
       unlockedBlueprints: [...this.unlockedBlueprints],
+      smartPosUnlocked: this.smartPosUnlocked,
+      unlockedDishIds: [...this.unlockedDishIds],
       mysteryCriticsPassed: this.mysteryCriticsPassed,
       surfaces: { ...this.surfaces },
       operations: { ...this.operations },
@@ -3480,7 +3567,8 @@ export class BistroSimulation {
     };
   }
 
-  deserialize(data: SerializedGameState): void {
+  deserialize(rawInput: SerializedGameState): void {
+    const data = migrateSaveState(rawInput);
     this.scenarioId = data.scenarioId;
     this.gameMode = data.gameMode;
     this.difficulty = data.difficulty ?? 'normal';
@@ -3524,6 +3612,8 @@ export class BistroSimulation {
     this.activeTraitIds = data.activeTraitIds ? [...data.activeTraitIds] : [];
     this.unlockedAppealThemes = data.unlockedAppealThemes ? [...data.unlockedAppealThemes] : [];
     this.unlockedBlueprints = data.unlockedBlueprints ? [...data.unlockedBlueprints] : [];
+    this.smartPosUnlocked = Boolean(data.smartPosUnlocked);
+    this.unlockedDishIds = data.unlockedDishIds ? [...data.unlockedDishIds] : [];
     this.mysteryCriticsPassed = data.mysteryCriticsPassed ?? 0;
     this.surfaces = data.surfaces;
     this.operations = data.operations;
@@ -3541,7 +3631,7 @@ export class BistroSimulation {
     const scenario = this.getScenario();
     this.dishes = DISH_CATALOG.map((cat) => {
       const saved = existingById.get(cat.id);
-      if (saved) return saved;
+      if (saved) return { ...cat, ...saved };
       return {
         ...cat,
         enabled: false,
@@ -3570,6 +3660,7 @@ export class BistroSimulation {
       equippedAttireUid: s.equippedAttireUid ?? null,
       nationality: s.nationality ?? 'HK',
       rarity: s.rarity ?? 'common',
+      trainCount: s.trainCount ?? 0,
     }));
     this.furniture = data.furniture;
     this.activeCampaigns = data.activeCampaigns;

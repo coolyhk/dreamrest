@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowUpCircle, ChefHat, Lock, Sparkles, X } from 'lucide-react';
+import { ArrowUpCircle, ChefHat, Lock, Sparkles, Unlock, X } from 'lucide-react';
 import { audioEngine } from '../../audio/AudioEngine';
 import { DISH_CATEGORY_LABELS, PORTION_LEVEL_META, QUALITY_TIER_META, SCENARIOS } from '../../sim/catalogs';
+import { DIFFICULTY_CONFIGS } from '../../sim/expansionCatalogs';
 import { calcFairPrice, calcTraitModifiers, calcUnitIngredientCost, getPricePerception } from '../../sim/formulas';
-import type { DishCategory } from '../../sim/types';
+import type { DishCategory, DishState } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
 
 export const MenuPanel: React.FC = () => {
@@ -20,9 +21,11 @@ export const MenuPanel: React.FC = () => {
 
   const scenario = SCENARIOS[s.scenarioId];
   const traitMods = calcTraitModifiers(s.activeTraitIds);
+  const diffCfg = DIFFICULTY_CONFIGS[s.difficulty] ?? DIFFICULTY_CONFIGS.normal;
   const researchedDishes = s.dishes.filter((d) => d.researched);
   const researchDishes = s.dishes.filter((d) => d.isResearchDish);
   const unresearchedCount = researchDishes.filter((d) => !d.researched).length;
+  const unlockedDishSet = new Set(s.unlockedDishIds);
 
   const filtered =
     cat === 'ALL'
@@ -31,13 +34,48 @@ export const MenuPanel: React.FC = () => {
         ? researchDishes
         : researchedDishes.filter((d) => d.category === cat);
   const editing = s.dishes.find((d) => d.id === editingId) ?? null;
-
   const activeChef = hiredChefs.find((c) => c.id === selectedChefId) ?? hiredChefs[0];
+
+  const autoPriceUnlocked = s.gameMode === 'sandbox' || s.starRating >= 2 || s.smartPosUnlocked;
+  const canBuySmartPos = !autoPriceUnlocked && (s.dayIndex >= 3 || s.starScore >= 1.4);
 
   const update = (id: string, patch: Parameters<typeof simInstance.updateDish>[1]) => {
     audioEngine.playSfx('ui_click');
     simInstance.updateDish(id, patch);
     syncSnapshot();
+  };
+
+  const getDishLockState = (d: DishState) => {
+    const starLocked = s.gameMode !== 'sandbox' && s.starRating < d.unlockStar;
+    const cpUnlockCost = s.gameMode === 'sandbox' ? 0 : (d.unlockCostCp ?? 0);
+    const needsCpUnlock = !starLocked && cpUnlockCost > 0 && !unlockedDishSet.has(d.id);
+    const locked = starLocked || needsCpUnlock;
+    return { starLocked, cpUnlockCost, needsCpUnlock, locked };
+  };
+
+  const handleUnlockDish = (d: DishState) => {
+    const res = simInstance.unlockDish(d.id);
+    if (res.ok) {
+      audioEngine.playSfx('star_upgrade');
+      syncSnapshot();
+      showToast(`🔓 已解鎖「${d.name}」！`);
+    } else {
+      audioEngine.playSfx('build_invalid');
+      showToast(res.reason ?? '尚未達成解鎖條件');
+    }
+  };
+
+  const handleUpgradeDish = (d: DishState) => {
+    const lv = d.dishLevel ?? 1;
+    const res = simInstance.upgradeDishLevel(d.id);
+    if (res.ok) {
+      audioEngine.playSfx('star_upgrade');
+      syncSnapshot();
+      showToast(`「${d.name}」Lv.${lv + 1}！`);
+    } else {
+      audioEngine.playSfx('build_invalid');
+      showToast(res.reason ?? '廚研點不足');
+    }
   };
 
   return (
@@ -239,7 +277,8 @@ export const MenuPanel: React.FC = () => {
                 </div>
               )}
 
-              <table className="ledger-table">
+              {/* Desktop 6-column Ledger Table (> 780px) */}
+              <table className="ledger-table menu-desktop-table">
                 <thead>
                   <tr>
                     <th>上架</th>
@@ -252,8 +291,10 @@ export const MenuPanel: React.FC = () => {
                 </thead>
                 <tbody>
                   {filtered.map((d) => {
-                    const locked = s.starRating < d.unlockStar;
-                    const cost = calcUnitIngredientCost(d, s.activeMarketPriceIndex, traitMods.costReduction);
+                    const { starLocked, cpUnlockCost, needsCpUnlock, locked } = getDishLockState(d);
+                    const cost = Math.round(
+                      calcUnitIngredientCost(d, s.activeMarketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult
+                    );
                     const fair = calcFairPrice(d, s.starRating, scenario);
                     const perc = getPricePerception(d.price, fair);
                     const margin = d.price > 0 ? Math.round(((d.price - cost) / d.price) * 100) : 0;
@@ -261,7 +302,7 @@ export const MenuPanel: React.FC = () => {
                     const upCost = 10 + lv * 8;
                     const canUpgrade = !locked && lv < 5 && s.kairoPoints.culinary >= upCost;
                     return (
-                      <tr key={d.id} style={{ opacity: locked ? 0.55 : 1 }}>
+                      <tr key={d.id} style={{ opacity: locked ? 0.65 : 1 }}>
                         <td>
                           <input
                             type="checkbox"
@@ -288,7 +329,11 @@ export const MenuPanel: React.FC = () => {
                                 </span>
                               </div>
                               <div style={{ fontSize: 10.5, color: '#634f42' }}>
-                                {locked ? `需 ${d.unlockStar}★` : `成本$${cost} · 售${d.soldToday}`}
+                                {starLocked
+                                  ? `需 ${d.unlockStar}★`
+                                  : needsCpUnlock
+                                    ? `需 ${cpUnlockCost} CP 解鎖`
+                                    : `成本$${cost} · 售${d.soldToday}`}
                               </div>
                             </div>
                           </div>
@@ -321,25 +366,26 @@ export const MenuPanel: React.FC = () => {
                           {d.remainingStock}
                         </td>
                         <td>
-                          {lv >= 5 ? (
+                          {starLocked ? (
+                            <span className="tag-pill tag-high"><Lock size={10} /> {d.unlockStar}★</span>
+                          ) : needsCpUnlock ? (
+                            <button
+                              className="btn-brass"
+                              style={{ padding: '3px 7px', fontSize: 11 }}
+                              disabled={s.kairoPoints.culinary < cpUnlockCost}
+                              onClick={() => handleUnlockDish(d)}
+                            >
+                              <Unlock size={11} /> 解鎖 ({cpUnlockCost} CP)
+                            </button>
+                          ) : lv >= 5 ? (
                             <span className="tag-pill tag-bargain">MAX</span>
                           ) : (
                             <button
                               className="btn-brass"
                               style={{ padding: '3px 7px', fontSize: 11 }}
                               disabled={!canUpgrade}
-                              title={`美味 +5、建議價 +12%`}
-                              onClick={() => {
-                                const res = simInstance.upgradeDishLevel(d.id);
-                                if (res.ok) {
-                                  audioEngine.playSfx('star_upgrade');
-                                  syncSnapshot();
-                                  showToast(`「${d.name}」Lv.${lv + 1}！`);
-                                } else {
-                                  audioEngine.playSfx('build_invalid');
-                                  showToast(res.reason ?? '廚研點不足');
-                                }
-                              }}
+                              title="美味 +5、建議價 +12%"
+                              onClick={() => handleUpgradeDish(d)}
                             >
                               <ArrowUpCircle size={11} /> {upCost}CP
                             </button>
@@ -360,6 +406,121 @@ export const MenuPanel: React.FC = () => {
                   })}
                 </tbody>
               </table>
+
+              {/* Mobile Portrait 2-row Card List (<= 780px, zero horizontal scroll!) */}
+              <div className="menu-mobile-list">
+                {filtered.map((d) => {
+                  const { starLocked, cpUnlockCost, needsCpUnlock, locked } = getDishLockState(d);
+                  const cost = Math.round(
+                    calcUnitIngredientCost(d, s.activeMarketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult
+                  );
+                  const fair = calcFairPrice(d, s.starRating, scenario);
+                  const perc = getPricePerception(d.price, fair);
+                  const margin = d.price > 0 ? Math.round(((d.price - cost) / d.price) * 100) : 0;
+                  const lv = d.dishLevel ?? 1;
+                  const upCost = 10 + lv * 8;
+                  const canUpgrade = !locked && lv < 5 && s.kairoPoints.culinary >= upCost;
+                  return (
+                    <div key={d.id} className="menu-mobile-card" style={{ opacity: locked ? 0.72 : 1 }}>
+                      {/* Row 1: Checkbox + Icon + Name/Lv + Cost/Sold + Price Stepper */}
+                      <div className="menu-mobile-row1">
+                        <label className="menu-mobile-check">
+                          <input
+                            type="checkbox"
+                            checked={d.enabled}
+                            disabled={locked}
+                            onChange={(e) => update(d.id, { enabled: e.target.checked })}
+                          />
+                        </label>
+                        {dishDataUrls[d.id] && <img src={dishDataUrls[d.id]} alt={d.name} className="ledger-dish-icon" />}
+                        <div className="menu-mobile-info">
+                          <div className="menu-mobile-title">
+                            <span className="menu-mobile-name">{d.name}</span>
+                            <span
+                              className="tag-pill"
+                              style={{
+                                background: lv >= 3 ? 'rgba(218,165,32,0.22)' : 'rgba(120,96,64,0.14)',
+                                color: lv >= 3 ? '#8a5514' : '#5e4a3a',
+                                fontSize: 10,
+                                flexShrink: 0,
+                              }}
+                            >
+                              Lv.{lv}
+                            </span>
+                          </div>
+                          <div className="menu-mobile-sub">
+                            {starLocked
+                              ? `需 ${d.unlockStar}★`
+                              : needsCpUnlock
+                                ? `解鎖 ${cpUnlockCost} CP`
+                                : `成本$${cost} · 售${d.soldToday}`}
+                          </div>
+                        </div>
+                        <div className="menu-mobile-stepper">
+                          <button
+                            className="btn-parchment menu-tap-btn"
+                            disabled={locked}
+                            onClick={() => update(d.id, { price: Math.max(30, d.price - 15) })}
+                          >
+                            −
+                          </button>
+                          <span className="tabular menu-mobile-price">${d.price}</span>
+                          <button
+                            className="btn-parchment menu-tap-btn"
+                            disabled={locked}
+                            onClick={() => update(d.id, { price: d.price + 15 })}
+                          >
+                            ＋
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Row 2: Perception/Margin + Stock + Upgrade/Unlock + Tune */}
+                      <div className="menu-mobile-row2">
+                        <span className={`tag-pill tag-${perc.tone}`} style={{ fontSize: 10.5 }}>
+                          {perc.label} {margin}%
+                        </span>
+                        <span
+                          className="tabular menu-mobile-stock"
+                          style={{ color: d.remainingStock === 0 && d.enabled ? '#b83b32' : '#4a3a2f' }}
+                        >
+                          庫存 {d.remainingStock}
+                        </span>
+                        <div className="menu-mobile-actions">
+                          {starLocked ? (
+                            <span className="tag-pill tag-high"><Lock size={10} /> 需 {d.unlockStar}★</span>
+                          ) : needsCpUnlock ? (
+                            <button
+                              className="btn-brass menu-tap-btn"
+                              disabled={s.kairoPoints.culinary < cpUnlockCost}
+                              onClick={() => handleUnlockDish(d)}
+                            >
+                              <Unlock size={12} /> 解鎖 ({cpUnlockCost} CP)
+                            </button>
+                          ) : lv >= 5 ? (
+                            <span className="tag-pill tag-bargain">MAX</span>
+                          ) : (
+                            <button
+                              className="btn-brass menu-tap-btn"
+                              disabled={!canUpgrade}
+                              onClick={() => handleUpgradeDish(d)}
+                            >
+                              <ArrowUpCircle size={12} /> 升級 ({upCost} CP)
+                            </button>
+                          )}
+                          <button
+                            className="btn-parchment menu-tap-btn"
+                            disabled={locked}
+                            onClick={() => setEditingId(editingId === d.id ? null : d.id)}
+                          >
+                            微調
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </>
           )}
         </div>
@@ -368,17 +529,47 @@ export const MenuPanel: React.FC = () => {
           <span style={{ fontSize: 12, color: '#634f42' }}>
             上架菜色：{s.dishes.filter((d) => d.enabled).length} 道 ｜ 🍳 廚研點：{s.kairoPoints.culinary} CP
           </span>
-          <button
-            className="btn-brass"
-            onClick={() => {
-              audioEngine.playSfx('cash_register');
-              simInstance.applySuggestedPrices();
-              syncSnapshot();
-              showToast('已套用建議售價！');
-            }}
-          >
-            <Sparkles size={14} /> 一鍵建議定價
-          </button>
+          {autoPriceUnlocked ? (
+            <button
+              className="btn-brass"
+              onClick={() => {
+                if (simInstance.applySuggestedPrices()) {
+                  audioEngine.playSfx('cash_register');
+                  syncSnapshot();
+                  showToast('已套用建議售價！');
+                }
+              }}
+            >
+              <Sparkles size={14} /> 一鍵建議定價
+            </button>
+          ) : canBuySmartPos ? (
+            <button
+              className="btn-brass"
+              disabled={s.cash < simInstance.smartPosCost}
+              title="一次購買即可解鎖一鍵建議定價，或達 2★ 免費解鎖"
+              onClick={() => {
+                const res = simInstance.unlockSmartPos();
+                if (res.ok) {
+                  audioEngine.playSfx('star_upgrade');
+                  syncSnapshot();
+                  showToast('💻 已解鎖智慧 POS！');
+                } else {
+                  audioEngine.playSfx('build_invalid');
+                  showToast(res.reason ?? '資金不足');
+                }
+              }}
+            >
+              <Unlock size={14} /> 智慧POS (${simInstance.smartPosCost.toLocaleString()})
+            </button>
+          ) : (
+            <button
+              className="btn-parchment"
+              disabled
+              title="達 2★ 免費解鎖，或第 3 日 / 1.4★ 起可花 $6,500 購置智慧 POS"
+            >
+              <Lock size={13} /> 建議定價 (2★/D3購POS)
+            </button>
+          )}
         </div>
       </div>
     </div>
