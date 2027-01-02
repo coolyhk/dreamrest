@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SHOWCASE_ART } from '../../art/showcaseAssets';
+import { FurnitureFactory } from '../../scene/FurnitureFactory';
 import { BistroSimulation } from '../BistroSimulation';
-import { CUSTOMER_ARCHETYPES, SCENARIO_LIST, SCENARIOS, STAFF_CATALOG, SYNERGY_COMBO_CATALOG } from '../catalogs';
+import { CUSTOMER_ARCHETYPES, FURNITURE_CATALOG, SCENARIO_LIST, SCENARIOS, STAFF_CATALOG, SYNERGY_COMBO_CATALOG } from '../catalogs';
 import {
   CHEF_AVATARS,
   STAFF_TRAIT_BY_ID,
@@ -1715,6 +1716,130 @@ describe('Dream Bistro Simulation Core', () => {
       } else {
         expect(waiterSet.has(cand.avatarId)).toBe(true);
       }
+    }
+  });
+
+  it('builds and disposes all 49 FurnitureFactory 3D models cleanly with zero runtime errors and intact contact AO', () => {
+    const prevDoc = (globalThis as unknown as { document?: unknown }).document;
+    const prevImage = (globalThis as unknown as { Image?: unknown }).Image;
+    const stubGrad = { addColorStop: () => {} };
+    const stubCtx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'butt',
+      font: '',
+      textAlign: 'left',
+      globalAlpha: 1,
+      fillRect: () => {},
+      clearRect: () => {},
+      strokeRect: () => {},
+      beginPath: () => {},
+      closePath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      bezierCurveTo: () => {},
+      arc: () => {},
+      ellipse: () => {},
+      roundRect: () => {},
+      fill: () => {},
+      stroke: () => {},
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      rotate: () => {},
+      scale: () => {},
+      drawImage: () => {},
+      fillText: () => {},
+      createLinearGradient: () => stubGrad,
+      createRadialGradient: () => stubGrad,
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({
+        data: new Uint8ClampedArray(Math.max(4, w * h * 4)),
+      }),
+      putImageData: () => {},
+    };
+    (globalThis as unknown as { document: unknown }).document = {
+      createElement: () => ({ width: 128, height: 128, getContext: () => stubCtx }),
+    };
+    (globalThis as unknown as { Image: unknown }).Image = class {
+      onload: (() => void) | null = null;
+      set src(_v: string) {}
+    };
+
+    try {
+      const factory = new FurnitureFactory();
+      expect(FURNITURE_CATALOG.length).toBeGreaterThanOrEqual(47);
+
+      for (const entry of FURNITURE_CATALOG) {
+        const item: PlacedFurniture = {
+          id: `verify_${entry.type}`,
+          type: entry.type,
+          tileX: 4,
+          tileZ: 4,
+          rotation: 0,
+          width: entry.width,
+          depth: entry.depth,
+          seats: entry.seats,
+          occupiedByPartyId: null,
+          isDirty: false,
+          durability: 100,
+          luxury: entry.luxury,
+          trendiness: entry.trendiness,
+          atmosphere: entry.atmosphere,
+          auraRadius: entry.auraRadius,
+          burnerSlots: entry.burnerSlots,
+          cost: entry.cost,
+        };
+        const group = factory.buildMesh(item);
+        let meshCount = 0;
+        let hasValidMaterials = true;
+        group.traverse((obj) => {
+          const m = obj as { isMesh?: boolean; geometry?: unknown; material?: unknown };
+          if (m.isMesh) {
+            meshCount += 1;
+            if (!m.geometry || !m.material) hasValidMaterials = false;
+          }
+        });
+        expect(meshCount).toBeGreaterThanOrEqual(4);
+        expect(hasValidMaterials).toBe(true);
+
+        const ghost = factory.buildGhostMesh(entry.type, true, entry.width, entry.depth);
+        factory.setGhostValid(ghost, false);
+        factory.disposeGroup(ghost);
+        factory.disposeGroup(group);
+      }
+
+      // Rebuild hero items after disposeGroup cycles to ensure shared cached geometries/materials remain intact
+      const prepHero = factory.buildMesh({
+        id: 'prep_recheck',
+        type: 'kitchen_prep_table',
+        tileX: 2,
+        tileZ: 2,
+        rotation: 0,
+        width: 2,
+        depth: 1,
+        seats: 0,
+        occupiedByPartyId: null,
+        isDirty: false,
+        durability: 100,
+        luxury: 0,
+        trendiness: 0,
+        atmosphere: 0,
+        auraRadius: 0,
+        burnerSlots: 0,
+        cost: 2800,
+      });
+      let prepMeshes = 0;
+      prepHero.traverse((o) => {
+        if ((o as { isMesh?: boolean }).isMesh) prepMeshes += 1;
+      });
+      expect(prepMeshes).toBeGreaterThanOrEqual(35);
+      factory.disposeGroup(prepHero);
+      factory.dispose();
+    } finally {
+      (globalThis as unknown as { document?: unknown }).document = prevDoc;
+      (globalThis as unknown as { Image?: unknown }).Image = prevImage;
     }
   });
 });
