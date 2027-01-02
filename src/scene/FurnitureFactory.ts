@@ -29,6 +29,7 @@ const SKIP_CONTACT_AO_TYPES: ReadonlySet<FurnitureType> = new Set<FurnitureType>
   'painting_water_lilies',
   'painting_great_wave',
   'painting_sunflowers',
+  'painting_louvre_masterpiece',
   'chandelier',
   'decor_imperial_chandelier',
   'cctv',
@@ -80,6 +81,8 @@ export class FurnitureFactory {
   private readonly soapFoamMat: THREE.MeshStandardMaterial;
   private readonly dishRackBlueMat: THREE.MeshStandardMaterial;
   private readonly butterGoldMat: THREE.MeshStandardMaterial;
+  private readonly hkNeonPinkMat: THREE.MeshStandardMaterial;
+  private readonly hkNeonCyanMat: THREE.MeshStandardMaterial;
   private readonly masterpieceMats = new Map<MasterpieceType, { mat: THREE.MeshStandardMaterial; aspect: number }>();
   private readonly disposables: Array<{ dispose: () => void }> = [];
   private readonly sharedResources = new Set<object>();
@@ -498,6 +501,24 @@ export class FurnitureFactory {
         metalness: 0.04,
       })
     );
+    this.hkNeonPinkMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#FF3D8B',
+        emissive: '#FF2A7A',
+        emissiveIntensity: 1.9,
+        roughness: 0.25,
+        metalness: 0.1,
+      })
+    );
+    this.hkNeonCyanMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#3CF2E8',
+        emissive: '#22DFD4',
+        emissiveIntensity: 1.75,
+        roughness: 0.25,
+        metalness: 0.1,
+      })
+    );
 
     const artTypes: MasterpieceType[] = [
       'painting_easel',
@@ -507,6 +528,7 @@ export class FurnitureFactory {
       'painting_water_lilies',
       'painting_great_wave',
       'painting_sunflowers',
+      'painting_louvre_masterpiece',
     ];
     for (const at of artTypes) {
       const set = createMasterpieceTextureSet(at);
@@ -2141,7 +2163,8 @@ export class FurnitureFactory {
       case 'painting_pearl_earring':
       case 'painting_water_lilies':
       case 'painting_great_wave':
-      case 'painting_sunflowers': {
+      case 'painting_sunflowers':
+      case 'painting_louvre_masterpiece': {
         const art = this.masterpieceMats.get(item.type as MasterpieceType);
         const isWide = w >= 2;
         const canvasW = isWide ? 1.56 : 0.76;
@@ -3854,6 +3877,51 @@ export class FurnitureFactory {
         const disc = new THREE.Mesh(this.cyl(0.18, 0.18, 0.06), this.brassMat);
         disc.position.y = 2.8;
         inner.add(disc);
+        break;
+      }
+
+      case 'decor_hk_neon_sign': {
+        // Retro Hong Kong Cha Chaan Teng freestanding neon sign stand (shared cached mats/geos only!)
+        const plinth = new THREE.Mesh(this.box(0.76, 0.12, 0.56), this.mahoganyMat);
+        plinth.position.y = 0.06;
+        plinth.castShadow = true;
+        plinth.receiveShadow = true;
+        inner.add(plinth);
+        const trim = new THREE.Mesh(this.box(0.8, 0.035, 0.6), this.brassMat);
+        trim.position.y = 0.135;
+        inner.add(trim);
+        // Twin chrome/steel upright poles
+        for (const px of [-0.28, 0.28]) {
+          const pole = new THREE.Mesh(this.cyl(0.032, 0.038, 1.56), this.steelMat);
+          pole.position.set(px, 0.9, 0);
+          pole.castShadow = true;
+          inner.add(pole);
+          const cap = new THREE.Mesh(this.cyl(0.048, 0.048, 0.05), this.brassMat);
+          cap.position.set(px, 1.69, 0);
+          inner.add(cap);
+        }
+        // Dark steel lightbox backing + brass bezel
+        const signBack = new THREE.Mesh(this.box(0.72, 0.88, 0.1), this.mahoganyMat);
+        signBack.position.set(0, 1.24, 0);
+        signBack.castShadow = true;
+        inner.add(signBack);
+        const topBar = new THREE.Mesh(this.box(0.78, 0.045, 0.14), this.hkNeonCyanMat);
+        topBar.position.set(0, 1.69, 0.03);
+        const botBar = new THREE.Mesh(this.box(0.78, 0.045, 0.14), this.hkNeonCyanMat);
+        botBar.position.set(0, 0.79, 0.03);
+        const leftBar = new THREE.Mesh(this.box(0.045, 0.88, 0.14), this.hkNeonCyanMat);
+        leftBar.position.set(-0.37, 1.24, 0.03);
+        const rightBar = new THREE.Mesh(this.box(0.045, 0.88, 0.14), this.hkNeonCyanMat);
+        rightBar.position.set(0.37, 1.24, 0.03);
+        inner.add(topBar, botBar, leftBar, rightBar);
+        // Classic horizontal pink/cyan neon tubes mimicking HK ice-house lettering
+        const neonRing = new THREE.Mesh(this.box(0.5, 0.09, 0.055), this.hkNeonPinkMat);
+        neonRing.position.set(0, 1.44, 0.07);
+        const neonMid = new THREE.Mesh(this.box(0.42, 0.14, 0.055), this.hkNeonPinkMat);
+        neonMid.position.set(0, 1.18, 0.07);
+        const neonCup = new THREE.Mesh(this.box(0.28, 0.08, 0.055), this.lampBulbMat);
+        neonCup.position.set(0, 0.96, 0.07);
+        inner.add(neonRing, neonMid, neonCup);
         break;
       }
     }

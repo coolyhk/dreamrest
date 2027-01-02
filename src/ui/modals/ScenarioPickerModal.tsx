@@ -10,13 +10,14 @@ import {
   Star,
   Store,
   TrendingUp,
+  Trophy,
   Wallet,
 } from 'lucide-react';
 import { SHOWCASE_ART } from '../../art/showcaseAssets';
 import { audioEngine } from '../../audio/AudioEngine';
 import { SCENARIO_LIST, SCENARIOS } from '../../sim/catalogs';
 import { DIFFICULTY_CONFIGS } from '../../sim/expansionCatalogs';
-import { loadGameFromSlot } from '../../sim/saveStorage';
+import { loadGameFromSlot, loadMetaUnlocks } from '../../sim/saveStorage';
 import type { DifficultyLevel, GameMode, ScenarioId } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
 import { FlagBadge } from '../primitives/FlagBadge';
@@ -95,10 +96,12 @@ export const ScenarioPickerModal: React.FC = () => {
 
   if (!show) return null;
 
+  const metaUnlocks = loadMetaUnlocks();
   const autoMeta = saveMetas.auto;
   const activeStage = SCENARIOS[picked];
   const activeMeta = STAGE_BADGES[picked];
   const activeDiff = DIFFICULTY_CONFIGS[difficulty];
+  const activeRewardUnlocked = metaUnlocks.unlockedRewardIds.includes(activeStage.metaReward.id);
   const effectiveStartCash =
     mode === 'sandbox'
       ? 9999999
@@ -268,11 +271,12 @@ export const ScenarioPickerModal: React.FC = () => {
 
         {/* Two-Column Stage Browser + Stage Detail Panel */}
         <div className="stage-picker-body">
-          {/* Left: 4 City Stage Cards */}
+          {/* Left: 5 City Stage Cards */}
           <div className="stage-list-col">
             {SCENARIO_LIST.map((sc) => {
               const badge = STAGE_BADGES[sc.id];
               const isSelected = picked === sc.id;
+              const isCleared = metaUnlocks.clearedStageIds.includes(sc.id);
               return (
                 <button
                   key={sc.id}
@@ -287,12 +291,20 @@ export const ScenarioPickerModal: React.FC = () => {
                         <div className="stage-item-country">{sc.countryName} · {sc.defaultName}</div>
                       </div>
                     </div>
-                    <span className="stage-badge-chip" style={{ color: badge.accent, borderColor: `${badge.accent}55` }}>
-                      {badge.label}
-                    </span>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
+                      {isCleared && (
+                        <span className="stage-cleared-pill">
+                          <Trophy size={10} /> 3★ 通關
+                        </span>
+                      )}
+                      <span className="stage-badge-chip" style={{ color: badge.accent, borderColor: `${badge.accent}55` }}>
+                        {badge.label}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="stage-item-bottom">
+                    <span className="stage-gimmick-chip">⚡ {sc.gimmick.title}</span>
                     <span className="stage-stars" title={`難度 ${sc.difficulty} 星`}>
                       {Array.from({ length: 3 }).map((_, i) => (
                         <Star
@@ -339,6 +351,26 @@ export const ScenarioPickerModal: React.FC = () => {
               <div className="stage-tip-box">
                 <Sparkles size={13} style={{ flexShrink: 0, marginTop: 2, color: '#f5d378' }} />
                 <span>{activeMeta.tip}</span>
+              </div>
+
+              <div className="stage-gimmick-box">
+                <div className="stage-box-head">
+                  <span>⚡ 舞台特色機制：{activeStage.gimmick.title}</span>
+                </div>
+                <span>{activeStage.gimmick.shortDesc}</span>
+              </div>
+
+              <div className={`stage-meta-box${activeRewardUnlocked ? ' unlocked' : ''}`}>
+                <div className="stage-box-head">
+                  <span>
+                    <Trophy size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                    3★ 跨關卡特典：{activeStage.metaReward.icon} {activeStage.metaReward.label}
+                  </span>
+                  <span style={{ fontSize: 10.5, color: activeRewardUnlocked ? '#f9dc87' : '#8ae0ab' }}>
+                    {activeRewardUnlocked ? '✓ 已永久解鎖' : '達成 3★ 解鎖'}
+                  </span>
+                </div>
+                <span>{activeStage.metaReward.description}</span>
               </div>
             </div>
 
@@ -427,6 +459,28 @@ export const ScenarioPickerModal: React.FC = () => {
                 <Play size={16} fill="#1c120b" /> 開始開店營業
               </button>
             </div>
+          </div>
+        </div>
+
+        {/* Cross-Stage 3★ Meta-Unlock Progress Strip */}
+        <div className="meta-progress-strip">
+          <div className="meta-progress-head">
+            <span>
+              <Trophy size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+              跨關卡 3★ 通關特典進度
+            </span>
+            <span className="tabular">{metaUnlocks.clearedStageIds.length} / {SCENARIO_LIST.length}</span>
+          </div>
+          <div className="meta-progress-chips">
+            {SCENARIO_LIST.map((sc) => {
+              const unlocked = metaUnlocks.unlockedRewardIds.includes(sc.metaReward.id);
+              return (
+                <span key={sc.id} className={`meta-reward-chip${unlocked ? ' unlocked' : ''}`}>
+                  <span>{unlocked ? '✓' : '🔒'}</span>
+                  <span>{sc.metaReward.icon} {sc.metaReward.label}</span>
+                </span>
+              );
+            })}
           </div>
         </div>
       </div>

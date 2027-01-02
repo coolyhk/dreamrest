@@ -12,6 +12,7 @@ import { LiveEventTicker } from './ui/hud/LiveEventTicker';
 import { TopStatusBar } from './ui/hud/TopStatusBar';
 import { DailySettlementModal } from './ui/modals/DailySettlementModal';
 import { ScenarioPickerModal } from './ui/modals/ScenarioPickerModal';
+import { StoryDialogueModal } from './ui/modals/StoryDialogueModal';
 import { FinancePanel } from './ui/panels/FinancePanel';
 import { InventoryPanel } from './ui/panels/InventoryPanel';
 import { MarketingPanel } from './ui/panels/MarketingPanel';
@@ -92,6 +93,8 @@ export const App: React.FC = () => {
   const toast = useGameStore((st) => st.toast);
   const activeMysteryCritic = useGameStore((st) => st.snapshot.activeMysteryCritic);
   const prioritizeMysteryCritic = useGameStore((st) => st.snapshot.prioritizeMysteryCritic);
+  const activeEventBanner = useGameStore((st) => st.snapshot.activeEventBanner);
+  const activeDayEvent = useGameStore((st) => st.snapshot.activeDayEvent);
   const setSelectedEntity = useGameStore((st) => st.setSelectedEntity);
   const syncSnapshot = useGameStore((st) => st.syncSnapshot);
   const showToast = useGameStore((st) => st.showToast);
@@ -535,6 +538,14 @@ export const App: React.FC = () => {
                 onToggleFullscreen={toggleFullscreen}
               />
               <LiveEventTicker onFocusTarget={focusTarget} />
+              {activeEventBanner && (
+                <div className="active-event-pill" role="status">
+                  <span>{activeEventBanner}</span>
+                  {activeDayEvent && activeDayEvent.daysLeft > 0 && (
+                    <span className="active-event-days tabular">剩 {activeDayEvent.daysLeft} 天</span>
+                  )}
+                </div>
+              )}
               {activeMysteryCritic && (
                 <div className={`mystery-critic-banner${prioritizeMysteryCritic ? ' priority-on' : ''}`} role="status">
                   <span className="mystery-critic-badge">⚠️ {activeMysteryCritic.badge}</span>
@@ -598,8 +609,9 @@ export const App: React.FC = () => {
       {!showTitleScreen && activePanel === 'marketing' && <MarketingPanel />}
       {!showTitleScreen && activePanel === 'finance' && <FinancePanel />}
 
-      {/* Daily Settlement & Title Screen Overlays */}
+      {/* Daily Settlement, Story Dialogues & Title Screen Overlays */}
       {!showTitleScreen && <DailySettlementModal />}
+      {!showTitleScreen && <StoryDialogueModal />}
       <ScenarioPickerModal />
 
       {/* Settings Drawer (Accessible both from Main Menu and In-Game!) */}

@@ -20,9 +20,10 @@ export const NATIONALITY_META: Record<NationalityCode, { label: string; flag: st
   JP: { label: '日本', flag: '🇯🇵' },
   CN: { label: '中國', flag: '🇨🇳' },
   HK: { label: '香港', flag: '🇭🇰' },
+  FR: { label: '法國', flag: '🇫🇷' },
 };
 
-export const ALL_NATIONALITIES: ReadonlyArray<NationalityCode> = ['US', 'UK', 'JP', 'CN', 'HK'];
+export const ALL_NATIONALITIES: ReadonlyArray<NationalityCode> = ['US', 'UK', 'JP', 'CN', 'HK', 'FR'];
 
 // --- 1. Staff Equipment Catalog ---
 export const EQUIPMENT_CATALOG: EquipmentDef[] = [
@@ -394,6 +395,7 @@ const STAFF_SURNAMES_BY_NAT: Record<NationalityCode, string[]> = {
   JP: ['佐藤', '鈴木', '高橋', '渡邊', '伊藤', '中村', '小林', '加藤', '吉田', '山田', '佐佐木', '松本', '井上', '木村', '林', '清水'],
   CN: ['林', '陳', '蘇', '周', '陸', '沈', '顧', '許', '韓', '唐', '宋', '謝', '程', '葉', '杜', '姜'],
   HK: ['陳', '李', '張', '黃', '何', '梁', '鄭', '郭', '羅', '鄧', '曾', '蔡', '廖', '譚', '霍', '黎'],
+  FR: ['杜邦', '馬丁', '伯納德', '莫雷爾', '羅蘭', '洛朗', '勒菲弗', '拉維爾', '吉拉德', '博杜安', '梅耶', '杜蘭'],
 };
 
 const STAFF_GIVEN_BY_NAT: Record<NationalityCode, string[]> = {
@@ -402,6 +404,7 @@ const STAFF_GIVEN_BY_NAT: Record<NationalityCode, string[]> = {
   JP: ['健太郎', '二郎', '美咲', '龍之介', '結衣', '翔太', '陽菜', '蓮', '大輔', '千尋', '拓海', '葵', '悠斗', '櫻', '晴人', '凜'],
   CN: ['志豪', '曉峰', '婉清', '文博', '曉明', '詩涵', '宇軒', '若曦', '子墨', '嘉寧', '浩然', '語桐', '明遠', '清雅', '俊傑', '思琪'],
   HK: ['家豪', '港生', '家欣', '國榮', '子朗', '嘉雯', '志偉', '芷晴', '俊軒', '樂兒', '栢豪', '心悠', '浩賢', '詠琪', '兆倫', '敏儀'],
+  FR: ['路易', '尚恩', '皮埃爾', '卡蜜兒', '安托萬', '克蕾兒', '朱利安', '蘇菲', '馬克西姆', '艾瑪紐', '雨果', '瑪格麗特'],
 };
 
 const CHEF_TITLES_BY_NAT: Record<NationalityCode, string[]> = {
@@ -410,6 +413,7 @@ const CHEF_TITLES_BY_NAT: Record<NationalityCode, string[]> = {
   JP: ['板前', '職人', '料理長', '主廚'],
   CN: ['名廚', '主廚', '大廚'],
   HK: ['大廚', '主廚', '師傅'],
+  FR: ['星廚', '主廚', '行政主廚'],
 };
 
 function pickUniqueStaffName(
@@ -426,7 +430,7 @@ function pickUniqueStaffName(
     const sur = surnames[Math.floor(rng() * surnames.length)];
     const giv = givens[Math.floor(rng() * givens.length)];
     let full: string;
-    if (nat === 'US' || nat === 'UK') {
+    if (nat === 'US' || nat === 'UK' || nat === 'FR') {
       full = role === 'chef' ? `${chefTitles[Math.floor(rng() * chefTitles.length)]}・${giv}` : `${giv}・${sur}`;
       if (attempt >= 8 && role === 'chef') full = `${giv}・${sur}`;
     } else if (nat === 'JP') {
@@ -890,10 +894,13 @@ export function generateRandomCandidatePool(
   for (let i = 0; i < count; i++) {
     const role: 'chef' | 'waiter' = i % 2 === 0 ? 'chef' : 'waiter';
     let nat: NationalityCode = ALL_NATIONALITIES[i % ALL_NATIONALITIES.length];
-    if (rng() < 0.3) {
+    if (scenarioId === 'paris' && (i === 0 || i === 3 || rng() < 0.35)) {
+      nat = 'FR';
+    } else if (rng() < 0.3) {
       if (scenarioId === 'kyoto_jp' || scenarioId === 'tokyo') nat = 'JP';
       else if (scenarioId === 'hongkong') nat = 'HK';
       else if (scenarioId === 'newyork') nat = 'US';
+      else if (scenarioId === 'paris') nat = 'FR';
     } else if (rng() < 0.5) {
       nat = pick(ALL_NATIONALITIES);
     }

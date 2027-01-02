@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BistroSimulation } from '../BistroSimulation';
-import { CUSTOMER_ARCHETYPES, SCENARIOS, STAFF_CATALOG } from '../catalogs';
+import { CUSTOMER_ARCHETYPES, SCENARIO_LIST, SCENARIOS, STAFF_CATALOG } from '../catalogs';
 import {
   CHEF_AVATARS,
   STAFF_TRAIT_BY_ID,
@@ -13,15 +13,19 @@ import {
   calcEntryProbability,
   calcFairDailyWage,
   calcFairPrice,
+  calcGinzaItamaeHarmony,
   calcKitchenCapabilities,
   calcStaffTrainingCost,
   calcUnitIngredientCost,
   calcWaiterEffectiveCharm,
   getStaffTraitModifiers,
+  getStageHourlyTrafficMult,
   getTimeOfDaySpeedMult,
+  isParisArtDressActive,
   isStaffOverTalentCap,
 } from '../formulas';
-import { CURRENT_SAVE_VERSION, migrateSaveState } from '../saveStorage';
+import { CURRENT_SAVE_VERSION, META_UNLOCKS_KEY, loadMetaUnlocks, migrateSaveState } from '../saveStorage';
+import { RANDOM_DAILY_EVENTS } from '../storyCatalog';
 import {
   buildBlockedGrid,
   canPlaceFurniture,
@@ -340,7 +344,7 @@ describe('Dream Bistro Simulation Core', () => {
     expect(enabledIds.has('jp_ramen_tonkotsu')).toBe(true);
     expect(enabledIds.has('jp_ebi_tempura')).toBe(true);
     expect(enabledIds.has('jp_matcha_parfait')).toBe(true);
-    expect(enabledIds.has('draft_beer')).toBe(true);
+    expect(enabledIds.has('jp_green_tea')).toBe(true);
 
     // Luxury dishes start locked behind Star + CP
     expect(sim.isDishUnlocked('jp_nigiri_sushi')).toBe(false);
@@ -353,11 +357,11 @@ describe('Dream Bistro Simulation Core', () => {
     expect(furnTypes.has('decor_golden_cat')).toBe(true);
     expect(furnTypes.has('lamp_floor')).toBe(true);
 
-    // 5-nation portraits are populated on customers
+    // 6-nation portraits are populated on customers
     expect(sim.customers.length).toBeGreaterThan(0);
     for (const c of sim.customers) {
-      expect(['US', 'UK', 'JP', 'CN', 'HK']).toContain(c.nationality);
-      expect(c.portraitId).toMatch(/^(US|UK|JP|CN|HK)_[0-4]$/);
+      expect(['US', 'UK', 'JP', 'CN', 'HK', 'FR']).toContain(c.nationality);
+      expect(c.portraitId).toMatch(/^(US|UK|JP|CN|HK|FR)_[0-4]$/);
     }
   });
 
@@ -809,7 +813,7 @@ describe('Dream Bistro Simulation Core', () => {
     expect(migrated.smartPosUnlocked).toBe(true); // starRating >= 2
     expect(migrated.staff.every((m) => m.trainCount === 0)).toBe(true);
     expect(migrated.unlockedDishIds).toContain('omurice');
-    expect(migrated.unlockedDishIds).toContain('fried_chicken');
+    expect(migrated.unlockedDishIds).toContain('hamburg_steak');
 
     // Deserialize seamlessly
     const restored = new BistroSimulation('tokyo', 'Restored', 'standard', false);
@@ -1135,6 +1139,256 @@ describe('Dream Bistro Simulation Core', () => {
     for (const s of restored.staff) {
       for (const tid of s.traits) {
         expect(STAFF_TRAIT_BY_ID[tid]).toBeDefined();
+      }
+    }
+  });
+
+  it('gives all 5 stages distinct 4-dish starter menus, reachable layouts, and FR support in Paris', () => {
+    const signatures = new Set<string>();
+    for (const sc of SCENARIO_LIST) {
+      const sim = new BistroSimulation(sc.id, `Test ${sc.id}`, 'standard', false);
+      expect(validateLayoutReachability(sim.furniture, sim.unlockedPlots).ok).toBe(true);
+      const enabled = sim.dishes.filter((d) => d.enabled);
+      expect(enabled.length).toBe(4);
+      const sig = enabled
+        .map((d) => d.id)
+        .sort()
+        .join(',');
+      signatures.add(sig);
+
+      if (sc.id === 'kyoto_jp') {
+        expect(enabled.every((d) => d.cuisine === 'japanese')).toBe(true);
+      }
+      if (sc.id === 'paris') {
+        const candidates = sim.staff.filter((m) => !m.hired);
+        expect(candidates.some((m) => m.nationality === 'FR')).toBe(true);
+        const frPool = generateRandomCandidatePool(() => 0.1, 10, 'paris', new Set(), 1);
+        expect(frPool.some((m) => m.nationality === 'FR')).toBe(true);
+      }
+    }
+    expect(signatures.size).toBe(5);
+  });
+
+  it('applies custom stage hourly curves and all 5 stage gimmicks in simulation formulas', () => {
+    // Custom traffic curves: HK lunch tsunami & NY theater waves
+    expect(getStageHourlyTrafficMult(SCENARIOS.hongkong, 12)).toBe(2.55);
+    expect(getStageHourlyTrafficMult(SCENARIOS.hongkong, 16)).toBe(0.6);
+    expect(getStageHourlyTrafficMult(SCENARIOS.newyork, 15)).toBe(0.5);
+    expect(getStageHourlyTrafficMult(SCENARIOS.newyork, 18)).toBe(2.35);
+    expect(getStageHourlyTrafficMult(SCENARIOS.newyork, 21)).toBe(2.45);
+
+    // Tokyo regular entry bonus (+10%)
+    const entryBaseCtx = {
+      starRating: 1,
+      fame: 20,
+      avgCustomerRating: 220,
+      adEntryBonus: 0,
+      menuVarietyCount: 4,
+      hasCompatibleSeat: true,
+      waitQueueLength: 0,
+      minutesUntilClose: 180,
+      acceptingGuests: true,
+      weightedMenuPrice: 240,
+      decor: { luxury: 30, trendiness: 40, atmosphere: 50, cleanliness: 90, seats: 10, burnerSlots: 1 },
+    };
+    const baseEntry = calcEntryProbability(CUSTOMER_ARCHETYPES.OFFICE_WORKER, {
+      ...entryBaseCtx,
+      stageEntryBonus: 0,
+    });
+    const tokyoEntry = calcEntryProbability(CUSTOMER_ARCHETYPES.OFFICE_WORKER, {
+      ...entryBaseCtx,
+      stageEntryBonus: SCENARIOS.tokyo.gimmick.rules.repeatRegularEntryBonus,
+    });
+    expect(tokyoEntry).toBeGreaterThan(baseEntry + 0.08);
+
+    // HK rules: faster eat/chat, higher patience drain, express tip
+    expect(SCENARIOS.hongkong.gimmick.rules.patienceDrainMult).toBe(1.32);
+    expect(SCENARIOS.hongkong.gimmick.rules.eatDurationMult).toBe(0.72);
+    expect(SCENARIOS.hongkong.gimmick.rules.chatDurationMult).toBe(0.55);
+    expect(SCENARIOS.hongkong.gimmick.rules.expressTipBonus).toBe(40);
+    expect(SCENARIOS.newyork.gimmick.rules.tipMult).toBe(1.38);
+
+    // Paris Art + Butler uniform dress bonus
+    const parisSim = new BistroSimulation('paris', '左岸沙龍', 'standard', false);
+    expect(isParisArtDressActive(SCENARIOS.paris, parisSim.furniture, parisSim.operations)).toBe(false);
+    parisSim.operations.uniformStyle = 'butler';
+    parisSim.furniture.push({
+      id: 'p_extra_art',
+      type: 'painting_starry_night',
+      tileX: 2,
+      tileZ: 0,
+      rotation: 0,
+      width: 1,
+      depth: 1,
+      seats: 0,
+      occupiedByPartyId: null,
+      isDirty: false,
+      durability: 100,
+      luxury: 10,
+      trendiness: 10,
+      atmosphere: 10,
+      auraRadius: 3,
+      burnerSlots: 0,
+      cost: 0,
+    });
+    expect(isParisArtDressActive(SCENARIOS.paris, parisSim.furniture, parisSim.operations)).toBe(true);
+    expect(parisSim.getEffectivePriceToleranceMult()).toBeCloseTo(1.18, 2);
+
+    // Ginza Itamae harmony bonus & Western banquet clash reduction
+    const ginzaSim = new BistroSimulation('kyoto_jp', '銀座料亭', 'standard', false);
+    expect(SCENARIOS.kyoto_jp.gimmick.rules.spoilagePenaltyMult).toBe(1.25);
+    const cleanHarmony = calcGinzaItamaeHarmony(ginzaSim.furniture);
+    expect(cleanHarmony.atmoBonusMult).toBeCloseTo(0.2, 2);
+    expect(cleanHarmony.tasteBonus).toBe(8);
+    const ginzaDecorClean = calcDecorMetrics(
+      ginzaSim.furniture,
+      ginzaSim.surfaces,
+      ginzaSim.operations,
+      0,
+      0,
+      [],
+      SCENARIOS.kyoto_jp
+    );
+    ginzaSim.furniture.push({
+      id: 'w_clash',
+      type: 'table_6',
+      tileX: 1,
+      tileZ: 1,
+      rotation: 0,
+      width: 3,
+      depth: 2,
+      seats: 6,
+      occupiedByPartyId: null,
+      isDirty: false,
+      durability: 100,
+      luxury: 0,
+      trendiness: 0,
+      atmosphere: 0,
+      auraRadius: 0,
+      burnerSlots: 0,
+      cost: 0,
+    });
+    const clashHarmony = calcGinzaItamaeHarmony(ginzaSim.furniture);
+    expect(clashHarmony.westernClashCount).toBe(1);
+    expect(clashHarmony.tasteBonus).toBeLessThan(8);
+    const ginzaDecorClash = calcDecorMetrics(
+      ginzaSim.furniture,
+      ginzaSim.surfaces,
+      ginzaSim.operations,
+      0,
+      0,
+      [],
+      SCENARIOS.kyoto_jp
+    );
+    expect(ginzaDecorClash.atmosphere).toBeLessThan(ginzaDecorClean.atmosphere);
+  });
+
+  it('triggers story beats once across save/load, handles 2-choice dialogues, mutes in Sandbox, and runs all 10 daily events', () => {
+    const std = new BistroSimulation('tokyo', '物語測試店', 'standard', false);
+    expect(std.pendingDialogues.length).toBe(1);
+    expect(std.pendingDialogues[0].id).toBe('tokyo_opening');
+    expect(std.resolveDialogue('tokyo_opening')).toBe(true);
+    expect(std.pendingDialogues.length).toBe(0);
+    // Re-checking does not re-trigger opening beat
+    std.checkStoryTriggers();
+    expect(std.pendingDialogues.length).toBe(0);
+
+    // Persists triggeredStoryIds across serialize/deserialize
+    const saved = std.serialize();
+    const loaded = new BistroSimulation('tokyo', 'Reloaded', 'standard', false);
+    loaded.deserialize(saved);
+    expect(loaded.triggeredStoryIds).toContain('tokyo_opening');
+    loaded.checkStoryTriggers();
+    expect(loaded.pendingDialogues.some((d) => d.id === 'tokyo_opening')).toBe(false);
+
+    // Advance to day 3 star_1_5 choice beat & test requireCash guard
+    loaded.dayIndex = 3;
+    loaded.cash = 500;
+    loaded.fame = 20;
+    loaded.checkStoryTriggers();
+    const choiceBeat = loaded.pendingDialogues.find((d) => d.id === 'tokyo_star_1_5');
+    expect(choiceBeat).toBeDefined();
+    expect(choiceBeat?.choices?.length).toBe(2);
+    const cashChoice = choiceBeat!.choices!.find((c) => Boolean(c.requireCash));
+    if (cashChoice) {
+      expect(loaded.resolveDialogue(choiceBeat!.id, cashChoice.id)).toBe(false);
+      loaded.cash = (cashChoice.requireCash ?? 0) + 1000;
+      expect(loaded.resolveDialogue(choiceBeat!.id, cashChoice.id)).toBe(true);
+      expect(loaded.cash).toBe(1000);
+    }
+
+    // Sandbox mutes story popups by default
+    const sbx = new BistroSimulation('tokyo', '沙盒無劇情', 'sandbox', false);
+    expect(sbx.storyMuted).toBe(true);
+    expect(sbx.pendingDialogues.length).toBe(0);
+
+    // All 10 random daily events execute cleanly
+    expect(RANDOM_DAILY_EVENTS.length).toBeGreaterThanOrEqual(10);
+    for (const ev of RANDOM_DAILY_EVENTS) {
+      const s = new BistroSimulation('newyork', '事件測試', 'standard', false);
+      s.pendingDialogues = [];
+      const triggered = s.triggerRandomDailyEvent(ev.id);
+      expect(triggered).toBe(ev.id);
+    }
+  });
+
+  it('persists cross-stage 3-star meta-unlocks to localStorage and unlocks rewards across stages', () => {
+    const store = new Map<string, string>();
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        clear: () => {
+          store.clear();
+        },
+      },
+    });
+    try {
+      // Initially locked in fresh Standard game
+      const pre = new BistroSimulation('tokyo', '未通關店', 'standard', false);
+      expect(pre.isDishUnlocked('meta_demiglace_signature')).toBe(false);
+      expect(pre.placeFurniture('decor_hk_neon_sign', 2, 7, 0).ok).toBe(false);
+      expect(pre.placeFurniture('painting_louvre_masterpiece', 2, 0, 0).ok).toBe(false);
+
+      // Unlock Tokyo, HK, and Paris 3-star rewards
+      const tokyo = new BistroSimulation('tokyo', '東京通關', 'standard', false);
+      tokyo.starRating = 3;
+      expect(tokyo.unlockStageMetaReward()).toBe(true);
+
+      const hk = new BistroSimulation('hongkong', '中環通關', 'standard', false);
+      hk.starRating = 3;
+      expect(hk.unlockStageMetaReward()).toBe(true);
+
+      const paris = new BistroSimulation('paris', '巴黎通關', 'standard', false);
+      paris.starRating = 3;
+      expect(paris.unlockStageMetaReward()).toBe(true);
+
+      const rawMeta = store.get(META_UNLOCKS_KEY);
+      expect(rawMeta).toBeTruthy();
+      const meta = loadMetaUnlocks();
+      expect(meta.clearedStageIds).toEqual(expect.arrayContaining(['tokyo', 'hongkong', 'paris']));
+      expect(meta.unlockedRewardIds).toEqual(
+        expect.arrayContaining(['meta_tokyo_demiglace', 'meta_hk_neon', 'meta_paris_louvre'])
+      );
+
+      // Fresh game on New York now has all 3 cross-stage rewards unlocked!
+      const ny = new BistroSimulation('newyork', '紐約新局', 'standard', false);
+      ny.cash = 200000;
+      expect(ny.isDishUnlocked('meta_demiglace_signature')).toBe(true);
+      expect(ny.placeFurniture('decor_hk_neon_sign', 2, 7, 0).ok).toBe(true);
+      expect(ny.placeFurniture('painting_louvre_masterpiece', 2, 0, 0).ok).toBe(true);
+    } finally {
+      if (prevStorage) {
+        Object.defineProperty(globalThis, 'localStorage', prevStorage);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
       }
     }
   });

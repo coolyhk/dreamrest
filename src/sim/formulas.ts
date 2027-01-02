@@ -1,4 +1,4 @@
-import { FURNITURE_BY_TYPE, PORTION_LEVEL_META, QUALITY_TIER_META } from './catalogs';
+import { FURNITURE_BY_TYPE, HOURLY_TRAFFIC_CURVE, PORTION_LEVEL_META, QUALITY_TIER_META } from './catalogs';
 import {
   APPEAL_THEMES_CATALOG,
   EQUIPMENT_BY_ID,
@@ -271,6 +271,7 @@ const PAINTING_TYPES = new Set([
   'painting_water_lilies',
   'painting_great_wave',
   'painting_sunflowers',
+  'painting_louvre_masterpiece',
 ]);
 
 export function calcKitchenCapabilities(
@@ -363,6 +364,8 @@ export function calcKitchenCapabilities(
       extraPop += 4;
     } else if (f.type === 'table_royal_6') {
       extraPop += 6;
+    } else if (f.type === 'decor_hk_neon_sign') {
+      extraPop += 12;
     }
   }
 
@@ -447,10 +450,61 @@ export function calcUnitIngredientCost(
   return Math.max(10, Math.round(dish.baseIngredientCost * qMult * pMult * marketPriceIndex * (1 - costReduction)));
 }
 
+export function getStageHourlyTrafficMult(scenario: ScenarioConfig, hour: number): number {
+  return scenario.hourlyTrafficCurve?.[hour] ?? HOURLY_TRAFFIC_CURVE[hour] ?? 0.6;
+}
+
+export interface GinzaHarmonyResult {
+  jpCount: number;
+  westernClashCount: number;
+  harmonyRatio: number;
+  atmoBonusMult: number;
+  tasteBonus: number;
+}
+
+export function calcGinzaItamaeHarmony(furniture: PlacedFurniture[]): GinzaHarmonyResult {
+  let jpCount = 0;
+  let westernClashCount = 0;
+  for (const f of furniture) {
+    if (f.type === 'table_tatami_4' || f.type === 'table_teppan_4' || f.type === 'decor_sushi_bar') {
+      jpCount += 1;
+    } else if (
+      f.type === 'table_6' ||
+      f.type === 'table_royal_6' ||
+      f.type === 'table_booth_4' ||
+      f.type === 'table_luxury'
+    ) {
+      westernClashCount += 1;
+    }
+  }
+  if (jpCount === 0) {
+    return { jpCount, westernClashCount, harmonyRatio: 0, atmoBonusMult: 0, tasteBonus: 0 };
+  }
+  const harmonyRatio = westernClashCount === 0 ? 1 : Math.max(0.25, 1 - westernClashCount * 0.4);
+  return {
+    jpCount,
+    westernClashCount,
+    harmonyRatio,
+    atmoBonusMult: Number((0.2 * harmonyRatio).toFixed(3)),
+    tasteBonus: Math.round(8 * harmonyRatio),
+  };
+}
+
+export function isParisArtDressActive(
+  scenario: ScenarioConfig,
+  furniture: PlacedFurniture[],
+  ops: OperationsConfig
+): boolean {
+  if (scenario.id !== 'paris' || ops.uniformStyle !== 'butler') return false;
+  const minPaintings = scenario.gimmick.rules.artDressMinPaintings ?? 2;
+  return calcKitchenCapabilities(furniture).paintingCount >= minPaintings;
+}
+
 export function calcFairPrice(
   dish: DishState,
   starRating: number,
-  scenario: ScenarioConfig
+  scenario: ScenarioConfig,
+  extraToleranceMult = 1.0
 ): number {
   const qFactor = 0.75 + 0.25 * (dish.qualityTier / 3);
   const pFactor = 0.8 + 0.2 * (dish.portionLevel / 3);
@@ -458,7 +512,14 @@ export function calcFairPrice(
   const lvlFactor = 1 + Math.max(0, (dish.dishLevel ?? 1) - 1) * 0.12;
   return (
     Math.round(
-      (dish.baseFairPrice * qFactor * pFactor * starFactor * lvlFactor * scenario.priceToleranceMult) / 5
+      (dish.baseFairPrice *
+        qFactor *
+        pFactor *
+        starFactor *
+        lvlFactor *
+        scenario.priceToleranceMult *
+        Math.max(0.5, extraToleranceMult)) /
+        5
     ) * 5
   );
 }
@@ -481,7 +542,8 @@ export function calcDecorMetrics(
   ops: OperationsConfig,
   floorDirt: number,
   restroomDirt: number,
-  unlockedAppealThemes: ReadonlyArray<string> = []
+  unlockedAppealThemes: ReadonlyArray<string> = [],
+  scenario?: ScenarioConfig
 ): DecorMetrics {
   const floorBase =
     surfaces.floorStyle === 'checker'
@@ -543,11 +605,17 @@ export function calcDecorMetrics(
     0,
     100
   );
-  const atmosphere = clamp(
+  let atmosphere = clamp(
     Math.round(floorBase.atmo + wallBase.atmo + clothBase.atmo + sumAtmo * 0.24 + uniformBonus.atmo + acBonus + bgmBonus + themeAtmo),
     0,
     100
   );
+  if (scenario?.id === 'kyoto_jp') {
+    const harmony = calcGinzaItamaeHarmony(furniture);
+    if (harmony.atmoBonusMult > 0) {
+      atmosphere = clamp(Math.round(atmosphere * (1 + harmony.atmoBonusMult)), 0, 100);
+    }
+  }
 
   const dirtyTableCount = furniture.filter((f) => f.seats > 0 && f.isDirty).length;
   const cleanliness = clamp(
@@ -564,6 +632,7 @@ export interface EntryEvalContext {
   fame: number;
   avgCustomerRating: number;
   adEntryBonus: number;
+  stageEntryBonus?: number;
   popularityBonus?: number;
   queueCapacityBonus?: number;
   decor: DecorMetrics;
@@ -611,7 +680,7 @@ export function calcEntryProbability(archetype: CustomerArchetype, ctx: EntryEva
 
   const popEntryBoost = Math.min(0.18, (ctx.popularityBonus ?? 0) * 0.003);
   const raw =
-    (fameFactor * (1 + ratingMod) + ctx.adEntryBonus + popEntryBoost) *
+    (fameFactor * (1 + ratingMod) + ctx.adEntryBonus + (ctx.stageEntryBonus ?? 0) + popEntryBoost) *
     decorMult *
     priceMult *
     varietyMult *

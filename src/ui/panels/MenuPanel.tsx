@@ -46,11 +46,15 @@ export const MenuPanel: React.FC = () => {
   };
 
   const getDishLockState = (d: DishState) => {
-    const starLocked = s.gameMode !== 'sandbox' && s.starRating < d.unlockStar;
+    const metaLocked =
+      Boolean(d.metaUnlockId) &&
+      s.gameMode !== 'sandbox' &&
+      !s.metaUnlockedRewardIds.includes(d.metaUnlockId!);
+    const starLocked = !metaLocked && s.gameMode !== 'sandbox' && s.starRating < d.unlockStar;
     const cpUnlockCost = s.gameMode === 'sandbox' ? 0 : (d.unlockCostCp ?? 0);
-    const needsCpUnlock = !starLocked && cpUnlockCost > 0 && !unlockedDishSet.has(d.id);
-    const locked = starLocked || needsCpUnlock;
-    return { starLocked, cpUnlockCost, needsCpUnlock, locked };
+    const needsCpUnlock = !metaLocked && !starLocked && cpUnlockCost > 0 && !unlockedDishSet.has(d.id);
+    const locked = metaLocked || starLocked || needsCpUnlock;
+    return { metaLocked, starLocked, cpUnlockCost, needsCpUnlock, locked };
   };
 
   const handleUnlockDish = (d: DishState) => {
@@ -291,7 +295,7 @@ export const MenuPanel: React.FC = () => {
                 </thead>
                 <tbody>
                   {filtered.map((d) => {
-                    const { starLocked, cpUnlockCost, needsCpUnlock, locked } = getDishLockState(d);
+                    const { metaLocked, starLocked, cpUnlockCost, needsCpUnlock, locked } = getDishLockState(d);
                     const cost = Math.round(
                       calcUnitIngredientCost(d, s.activeMarketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult
                     );
@@ -329,11 +333,13 @@ export const MenuPanel: React.FC = () => {
                                 </span>
                               </div>
                               <div style={{ fontSize: 10.5, color: '#634f42' }}>
-                                {starLocked
-                                  ? `需 ${d.unlockStar}★`
-                                  : needsCpUnlock
-                                    ? `需 ${cpUnlockCost} CP 解鎖`
-                                    : `成本$${cost} · 售${d.soldToday}`}
+                                {metaLocked
+                                  ? `🏆 需 ${d.metaUnlockStageName ?? '指定關卡'} 3★`
+                                  : starLocked
+                                    ? `需 ${d.unlockStar}★`
+                                    : needsCpUnlock
+                                      ? `需 ${cpUnlockCost} CP 解鎖`
+                                      : `成本$${cost} · 售${d.soldToday}`}
                               </div>
                             </div>
                           </div>
@@ -366,7 +372,9 @@ export const MenuPanel: React.FC = () => {
                           {d.remainingStock}
                         </td>
                         <td>
-                          {starLocked ? (
+                          {metaLocked ? (
+                            <span className="tag-pill tag-high">🏆 需 {d.metaUnlockStageName ?? '指定關卡'} 3★</span>
+                          ) : starLocked ? (
                             <span className="tag-pill tag-high"><Lock size={10} /> {d.unlockStar}★</span>
                           ) : needsCpUnlock ? (
                             <button
@@ -410,7 +418,7 @@ export const MenuPanel: React.FC = () => {
               {/* Mobile Portrait 2-row Card List (<= 780px, zero horizontal scroll!) */}
               <div className="menu-mobile-list">
                 {filtered.map((d) => {
-                  const { starLocked, cpUnlockCost, needsCpUnlock, locked } = getDishLockState(d);
+                  const { metaLocked, starLocked, cpUnlockCost, needsCpUnlock, locked } = getDishLockState(d);
                   const cost = Math.round(
                     calcUnitIngredientCost(d, s.activeMarketPriceIndex, traitMods.costReduction) * diffCfg.ingredientCostMult
                   );
@@ -449,11 +457,13 @@ export const MenuPanel: React.FC = () => {
                             </span>
                           </div>
                           <div className="menu-mobile-sub">
-                            {starLocked
-                              ? `需 ${d.unlockStar}★`
-                              : needsCpUnlock
-                                ? `解鎖 ${cpUnlockCost} CP`
-                                : `成本$${cost} · 售${d.soldToday}`}
+                            {metaLocked
+                              ? `🏆 需 ${d.metaUnlockStageName ?? '指定關卡'} 3★`
+                              : starLocked
+                                ? `需 ${d.unlockStar}★`
+                                : needsCpUnlock
+                                  ? `解鎖 ${cpUnlockCost} CP`
+                                  : `成本$${cost} · 售${d.soldToday}`}
                           </div>
                         </div>
                         <div className="menu-mobile-stepper">
@@ -487,7 +497,9 @@ export const MenuPanel: React.FC = () => {
                           庫存 {d.remainingStock}
                         </span>
                         <div className="menu-mobile-actions">
-                          {starLocked ? (
+                          {metaLocked ? (
+                            <span className="tag-pill tag-high">🏆 需 {d.metaUnlockStageName ?? '指定關卡'} 3★</span>
+                          ) : starLocked ? (
                             <span className="tag-pill tag-high"><Lock size={10} /> 需 {d.unlockStar}★</span>
                           ) : needsCpUnlock ? (
                             <button

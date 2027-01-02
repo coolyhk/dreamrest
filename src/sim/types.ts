@@ -1,7 +1,8 @@
 import type { ShowcaseArtKey } from '../art/showcaseAssets';
 
 export type ScenarioId = 'tokyo' | 'newyork' | 'paris' | 'hongkong' | 'kyoto_jp';
-export type NationalityCode = 'US' | 'UK' | 'JP' | 'CN' | 'HK';
+export type NationalityCode = 'US' | 'UK' | 'JP' | 'CN' | 'HK' | 'FR';
+export type StarterLayoutTemplate = 'tokyo_cozy' | 'hk_narrow' | 'ny_bistro' | 'paris_salon' | 'ginza_counter';
 export type GameMode = 'standard' | 'sandbox';
 export type DifficultyLevel = 'casual' | 'normal' | 'hard' | 'master';
 export type SimSpeed = 0 | 1 | 2 | 4;
@@ -17,6 +18,107 @@ export type DishCategory =
   | 'DRINK'
   | 'ALCOHOL'
   | 'DREAM';
+
+export interface StageGimmickRules {
+  repeatRegularEntryBonus?: number;
+  patienceDrainMult?: number;
+  eatDurationMult?: number;
+  chatDurationMult?: number;
+  expressServiceMaxMins?: number;
+  expressTipBonus?: number;
+  tipMult?: number;
+  groupSizeWeightBoost?: number;
+  cleanlinessPenaltyThreshold?: number;
+  cleanlinessEvalPenalty?: number;
+  artDressEvalBonus?: number;
+  artDressPriceToleranceBonus?: number;
+  artDressMinPaintings?: number;
+  spoilagePenaltyMult?: number;
+  itamaeHarmonyAtmoMult?: number;
+  itamaeHarmonyTasteBonus?: number;
+}
+
+export interface StageGimmickDef {
+  id: string;
+  title: string;
+  shortDesc: string;
+  rules: StageGimmickRules;
+}
+
+export interface StageMetaRewardDef {
+  id: string;
+  type: 'dish' | 'painting' | 'furniture';
+  targetId: string;
+  label: string;
+  icon: string;
+  description: string;
+}
+
+export interface StoryChoiceEffect {
+  cashDelta?: number;
+  fameDelta?: number;
+  moraleDelta?: number;
+  cpDelta?: number;
+  apDelta?: number;
+  fpDelta?: number;
+  ticketDelta?: number;
+  eventModifierId?: string;
+  durationDays?: number;
+  summonCritic?: boolean;
+  tickerMsg?: string;
+}
+
+export interface StoryChoiceDef {
+  id: string;
+  label: string;
+  hint: string;
+  tone?: 'gold' | 'emerald' | 'neutral';
+  requireCash?: number;
+  effect: StoryChoiceEffect;
+}
+
+export interface StoryDialogueNode {
+  id: string;
+  kind: 'story' | 'random_event';
+  scenarioId?: ScenarioId;
+  trigger?: 'opening' | 'star_1_5' | 'star_2' | 'star_3';
+  speakerName: string;
+  speakerRole: string;
+  portraitKey: string;
+  title: string;
+  lines: string[];
+  badge?: string;
+  choices?: StoryChoiceDef[];
+  autoEffect?: StoryChoiceEffect;
+}
+
+export interface ActiveDayEventState {
+  id: string;
+  title: string;
+  banner: string;
+  daysLeft: number;
+  severity: TickerSeverity;
+  marketPriceIndex?: number;
+  trafficMult?: number;
+  soupHotDemandMult?: number;
+  drinkDemandBonus?: number;
+  cookSpeedMult?: number;
+  priceToleranceDelta?: number;
+  touristWeightMult?: number;
+  patienceDrainMult?: number;
+  spendMult?: number;
+}
+
+export interface StageChallengeProgress {
+  id: string;
+  label: string;
+  completed: boolean;
+}
+
+export interface MetaUnlockProgress {
+  clearedStageIds: ScenarioId[];
+  unlockedRewardIds: string[];
+}
 
 export interface ScenarioConfig {
   id: ScenarioId;
@@ -41,6 +143,12 @@ export interface ScenarioConfig {
   spendBar: number;
   rentBar: number;
   cuisineTheme?: 'western' | 'japanese';
+  hourlyTrafficCurve?: Record<number, number>;
+  gimmick: StageGimmickDef;
+  starterDishIds: string[];
+  starterLayoutTemplate: StarterLayoutTemplate;
+  featuredFurnitureTags?: FurnitureType[];
+  metaReward: StageMetaRewardDef;
 }
 
 export interface DishCatalogEntry {
@@ -66,6 +174,8 @@ export interface DishCatalogEntry {
   unlockCostCp?: number;
   requiredChefSpecialty?: DishCategory;
   researchHint?: string;
+  metaUnlockId?: string;
+  metaUnlockStageName?: string;
 }
 
 export interface DishState extends DishCatalogEntry {
@@ -438,6 +548,8 @@ export interface CustomerParty {
   waiterServiceBonus?: number;
   waiterTipBonus?: number;
   staffVipBonus?: number;
+  orderedAtMins?: number;
+  expressServed?: boolean;
 }
 
 export interface KitchenOrder {
@@ -500,6 +612,7 @@ export type FurnitureType =
   | 'painting_water_lilies'
   | 'painting_great_wave'
   | 'painting_sunflowers'
+  | 'painting_louvre_masterpiece'
   | 'statue_antique'
   | 'jukebox'
   | 'chandelier'
@@ -517,6 +630,7 @@ export type FurnitureType =
   | 'decor_wine_cellar'
   | 'decor_sushi_bar'
   | 'decor_imperial_chandelier'
+  | 'decor_hk_neon_sign'
   | 'cctv'
   | 'sprinkler';
 
@@ -544,6 +658,8 @@ export interface FurnitureCatalogEntry {
   unlockStar: number;
   essential?: boolean;
   craftPointCost?: number; // Kairosoft Craft Points to unlock limited blueprint!
+  metaUnlockId?: string;
+  metaUnlockStageName?: string;
 }
 
 export interface PlacedFurniture {
@@ -837,6 +953,12 @@ export interface HudSnapshot {
   unlockedBlueprints: FurnitureType[];
   smartPosUnlocked: boolean;
   unlockedDishIds: string[];
+  activeDialogue: StoryDialogueNode | null;
+  activeDayEvent: ActiveDayEventState | null;
+  activeStageChallenge: StageChallengeProgress | null;
+  storyMuted: boolean;
+  metaUnlockedRewardIds: string[];
+  gimmickStatusText: string | null;
   furniture: PlacedFurniture[];
   customers: CustomerParty[];
   kitchenOrders: KitchenOrder[];
@@ -892,6 +1014,10 @@ export interface SerializedGameState {
   smartPosUnlocked?: boolean;
   unlockedDishIds?: string[];
   mysteryCriticsPassed?: number;
+  triggeredStoryIds?: string[];
+  activeStageChallenge?: StageChallengeProgress | null;
+  activeDayEvent?: ActiveDayEventState | null;
+  storyMuted?: boolean;
   surfaces: SurfaceTheme;
   operations: OperationsConfig;
   dishes: DishState[];

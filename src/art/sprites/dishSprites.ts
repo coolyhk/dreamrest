@@ -44,6 +44,8 @@ const DISH_IDS = [
   'res_aburi_wagyu_sushi',
   'res_king_crab_teppan',
   'res_gold_souffle',
+  'jp_green_tea',
+  'meta_demiglace_signature',
   'dirty_plate',
 ];
 
@@ -380,6 +382,33 @@ function drawDishIcon(ctx: CanvasRenderingContext2D, id: string, ox: number, oy:
       ctx.fillRect(ox + 5, oy + 3, 6, 2);
       ctx.fillStyle = '#F5D378';
       ctx.fillRect(ox + 7, oy + 2, 2, 2);
+      break;
+    case 'jp_green_tea':
+      // Wooden saucer + ceramic teacup filled with jade matcha-gyokuro tea
+      ctx.fillStyle = '#734C2C';
+      ctx.fillRect(ox + 3, oy + 11, 10, 2);
+      ctx.fillStyle = '#48362B';
+      ctx.fillRect(ox + 4, oy + 5, 8, 6);
+      ctx.fillStyle = '#6B5040';
+      ctx.fillRect(ox + 5, oy + 5, 6, 5);
+      ctx.fillStyle = '#7AB84B';
+      ctx.fillRect(ox + 5, oy + 6, 6, 2);
+      ctx.fillStyle = '#B4E37D';
+      ctx.fillRect(ox + 6, oy + 6, 2, 1);
+      break;
+    case 'meta_demiglace_signature':
+      // Gold-rimmed plate with glossy demi-glace beef tongue & butter-gold garnish
+      drawPlate(ctx, ox, oy, '#F5D882');
+      ctx.fillStyle = '#4F1D15';
+      ctx.fillRect(ox + 3, oy + 5, 10, 5);
+      ctx.fillStyle = '#7A3222';
+      ctx.fillRect(ox + 4, oy + 4, 8, 4);
+      ctx.fillStyle = '#B86248';
+      ctx.fillRect(ox + 5, oy + 5, 3, 1);
+      ctx.fillStyle = '#F7D154';
+      ctx.fillRect(ox + 10, oy + 7, 2, 2);
+      ctx.fillStyle = '#4EA352';
+      ctx.fillRect(ox + 8, oy + 3, 2, 2);
       break;
     default: // dirty_plate
       ctx.fillStyle = '#CFC5B8';

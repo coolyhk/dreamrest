@@ -10,7 +10,8 @@ export type MasterpieceType =
   | 'painting_pearl_earring'
   | 'painting_water_lilies'
   | 'painting_great_wave'
-  | 'painting_sunflowers';
+  | 'painting_sunflowers'
+  | 'painting_louvre_masterpiece';
 
 export const MASTERPIECE_TYPES: ReadonlySet<FurnitureType> = new Set<FurnitureType>([
   'painting_easel',
@@ -20,6 +21,7 @@ export const MASTERPIECE_TYPES: ReadonlySet<FurnitureType> = new Set<FurnitureTy
   'painting_water_lilies',
   'painting_great_wave',
   'painting_sunflowers',
+  'painting_louvre_masterpiece',
 ]);
 
 export interface MasterpieceTextureSet {
@@ -583,6 +585,67 @@ function drawMasterpieceToContext(ctx: CanvasRenderingContext2D, type: Masterpie
     return;
   }
 
+  if (type === 'painting_louvre_masterpiece') {
+    // Dramatic golden chiaroscuro sky + baroque tricolor banner glow + sunlit silhouette composition
+    const sky = ctx.createLinearGradient(0, 0, w, h);
+    sky.addColorStop(0, '#1B2234');
+    sky.addColorStop(0.45, '#6C4A2B');
+    sky.addColorStop(0.75, '#D9A44F');
+    sky.addColorStop(1, '#F6DF98');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Warm smoke & sunlight haze plumes
+    for (let i = 0; i < 8; i++) {
+      const gx = w * (0.14 + (i % 4) * 0.24);
+      const gy = h * (0.28 + Math.floor(i / 4) * 0.24);
+      const rg = ctx.createRadialGradient(gx, gy, 8, gx, gy, w * 0.28);
+      rg.addColorStop(0, i % 2 === 0 ? 'rgba(255, 224, 152, 0.34)' : 'rgba(54, 38, 28, 0.28)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Baroque tricolor flag soaring at upper center-right
+    ctx.save();
+    ctx.translate(w * 0.56, h * 0.14);
+    ctx.rotate(-0.18);
+    ctx.fillStyle = '#22407D';
+    ctx.fillRect(-w * 0.18, 0, w * 0.12, h * 0.22);
+    ctx.fillStyle = '#FAF0DC';
+    ctx.fillRect(-w * 0.06, 0, w * 0.12, h * 0.22);
+    ctx.fillStyle = '#C42B37';
+    ctx.fillRect(w * 0.06, 0, w * 0.12, h * 0.22);
+    ctx.fillStyle = '#8C6239';
+    ctx.fillRect(-w * 0.2, -h * 0.02, 7, h * 0.58);
+    ctx.restore();
+
+    // Sunlit central heroic silhouette & foreground crowd
+    ctx.fillStyle = '#241812';
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, h * 0.72);
+    ctx.lineTo(w * 0.18, h * 0.6);
+    ctx.lineTo(w * 0.34, h * 0.65);
+    ctx.lineTo(w * 0.44, h * 0.38);
+    ctx.lineTo(w * 0.54, h * 0.4);
+    ctx.lineTo(w * 0.66, h * 0.62);
+    ctx.lineTo(w * 0.84, h * 0.56);
+    ctx.lineTo(w, h * 0.68);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Golden rim highlight along crest
+    ctx.fillStyle = 'rgba(248, 214, 128, 0.55)';
+    ctx.fillRect(w * 0.43, h * 0.39, w * 0.09, h * 0.14);
+    ctx.fillStyle = 'rgba(218, 170, 92, 0.28)';
+    for (let i = 0; i < 42; i++) {
+      ctx.fillRect(rand() * w, h * 0.15 + rand() * h * 0.7, 6 + rand() * 14, 2 + rand() * 4);
+    }
+    return;
+  }
+
   // Default: painting_easel (Paris sunset boulevard)
   const sky = ctx.createLinearGradient(0, 0, 0, h * 0.58);
   sky.addColorStop(0, '#3D5B8A');
@@ -608,7 +671,7 @@ function drawMasterpieceToContext(ctx: CanvasRenderingContext2D, type: Masterpie
   }
 }
 
-const PAINTING_ASSET_KEY: Record<MasterpieceType, string> = {
+const PAINTING_ASSET_KEY: Partial<Record<MasterpieceType, keyof typeof MASTERPIECE_PAINTING_DATA>> = {
   painting_easel: 'easel_bistro',
   painting_starry_night: 'starry_night',
   painting_mona_lisa: 'mona_lisa',
@@ -619,7 +682,8 @@ const PAINTING_ASSET_KEY: Record<MasterpieceType, string> = {
 };
 
 export function createMasterpieceTextureSet(type: MasterpieceType): MasterpieceTextureSet {
-  const isLandscape = type === 'painting_water_lilies' || type === 'painting_great_wave';
+  const isLandscape =
+    type === 'painting_water_lilies' || type === 'painting_great_wave' || type === 'painting_louvre_masterpiece';
   const w = isLandscape ? 512 : 384;
   const h = isLandscape ? 320 : 480;
 
@@ -650,9 +714,9 @@ export function createMasterpieceTextureSet(type: MasterpieceType): MasterpieceT
   const mapTex = mkTex(ac, true);
 
   // Decode inlined museum-grade oil painting artwork directly onto canvas (zero network / zero 403)
-  if (typeof Image !== 'undefined') {
-    const dataUrl = MASTERPIECE_PAINTING_DATA[PAINTING_ASSET_KEY[type]];
-    if (dataUrl) {
+  const assetKey = PAINTING_ASSET_KEY[type];
+  const dataUrl = assetKey ? MASTERPIECE_PAINTING_DATA[assetKey] : undefined;
+  if (typeof Image !== 'undefined' && dataUrl) {
       const img = new Image();
       img.onload = () => {
         const srcAspect = img.width / Math.max(1, img.height);
@@ -675,7 +739,6 @@ export function createMasterpieceTextureSet(type: MasterpieceType): MasterpieceT
         mapTex.needsUpdate = true;
       };
       img.src = dataUrl;
-    }
   }
 
   return {

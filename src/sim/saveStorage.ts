@@ -1,9 +1,49 @@
 import { SCENARIOS } from './catalogs';
 import { inferStaffArchetype, normalizeStaffTraits } from './expansionCatalogs';
-import type { SaveSlotMeta, SerializedGameState } from './types';
+import type { MetaUnlockProgress, SaveSlotMeta, ScenarioId, SerializedGameState } from './types';
 
 const SLOT_PREFIX = 'dreamrest_save_';
 const META_KEY = 'dreamrest_save_meta_v1';
+export const META_UNLOCKS_KEY = 'dreamrest_meta_unlocks_v1';
+
+export function loadMetaUnlocks(): MetaUnlockProgress {
+  try {
+    if (typeof localStorage === 'undefined') {
+      return { clearedStageIds: [], unlockedRewardIds: [] };
+    }
+    const raw = localStorage.getItem(META_UNLOCKS_KEY);
+    if (!raw) return { clearedStageIds: [], unlockedRewardIds: [] };
+    const parsed = JSON.parse(raw) as Partial<MetaUnlockProgress>;
+    return {
+      clearedStageIds: Array.isArray(parsed.clearedStageIds) ? [...parsed.clearedStageIds] : [],
+      unlockedRewardIds: Array.isArray(parsed.unlockedRewardIds) ? [...parsed.unlockedRewardIds] : [],
+    };
+  } catch {
+    return { clearedStageIds: [], unlockedRewardIds: [] };
+  }
+}
+
+export function saveMetaUnlocks(progress: MetaUnlockProgress): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(META_UNLOCKS_KEY, JSON.stringify(progress));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function recordStageClearMetaUnlock(scenarioId: ScenarioId): MetaUnlockProgress {
+  const cur = loadMetaUnlocks();
+  const rewardId = SCENARIOS[scenarioId]?.metaReward?.id;
+  if (!cur.clearedStageIds.includes(scenarioId)) {
+    cur.clearedStageIds.push(scenarioId);
+  }
+  if (rewardId && !cur.unlockedRewardIds.includes(rewardId)) {
+    cur.unlockedRewardIds.push(rewardId);
+  }
+  saveMetaUnlocks(cur);
+  return cur;
+}
 
 export const SAVE_SLOTS: ReadonlyArray<{ slotId: string; fileName: string; label: string }> = [
   { slotId: 'auto', fileName: 'AutoSave.BIW', label: '自動存檔' },
@@ -114,6 +154,20 @@ export function migrateSaveState(raw: unknown): SerializedGameState {
     if (typeof cloned.smartPosUnlocked !== 'boolean') {
       cloned.smartPosUnlocked = cloned.gameMode === 'sandbox' || (cloned.starRating ?? 1) >= 2;
     }
+  }
+
+  // Phase 3 backfill (preserves version 4 compatibility)
+  if (!Array.isArray(cloned.triggeredStoryIds)) {
+    cloned.triggeredStoryIds = [];
+  }
+  if (cloned.activeStageChallenge === undefined) {
+    cloned.activeStageChallenge = null;
+  }
+  if (cloned.activeDayEvent === undefined) {
+    cloned.activeDayEvent = null;
+  }
+  if (typeof cloned.storyMuted !== 'boolean') {
+    cloned.storyMuted = cloned.gameMode === 'sandbox';
   }
 
   return cloned;

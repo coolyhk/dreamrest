@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check, Compass, Expand, Lock, Move, PlusSquare, RotateCw, Trash2, X } from 'lucide-react';
 import { audioEngine } from '../../audio/AudioEngine';
-import { FURNITURE_BY_TYPE, FURNITURE_CATALOG } from '../../sim/catalogs';
+import { FURNITURE_BY_TYPE, FURNITURE_CATALOG, SCENARIOS } from '../../sim/catalogs';
 import { PLOT_CATALOG, canPlaceFurniture, canUnlockPlot, getOwnedWorldBounds } from '../../sim/gridMath';
 import type { FloorStyle, PlotId, TableclothStyle, WallStyle } from '../../sim/types';
 import { simInstance, useGameStore, type BuildCategory } from '../../store/gameStore';
@@ -34,11 +34,14 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
   const sellSelectedMovingFurniture = useGameStore((st) => st.sellSelectedMovingFurniture);
   const unlockPlot = useGameStore((st) => st.unlockPlot);
   const toggleBuildMode = useGameStore((st) => st.toggleBuildMode);
+  const scenarioId = useGameStore((st) => st.snapshot.scenarioId);
   const surfaces = useGameStore((st) => st.snapshot.surfaces);
   const starRating = useGameStore((st) => st.snapshot.starRating);
   const funds = useGameStore((st) => st.snapshot.cash);
   const gameMode = useGameStore((st) => st.snapshot.gameMode);
   const unlockedPlots = useGameStore((st) => st.snapshot.unlockedPlots);
+  const unlockedBlueprints = useGameStore((st) => st.snapshot.unlockedBlueprints);
+  const metaUnlockedRewardIds = useGameStore((st) => st.snapshot.metaUnlockedRewardIds);
   const syncSnapshot = useGameStore((st) => st.syncSnapshot);
   const showToast = useGameStore((st) => st.showToast);
 
@@ -52,7 +55,12 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
     { id: 'expand', label: '擴建地塊' },
   ];
 
-  const items = FURNITURE_CATALOG.filter((f) => f.category === cat);
+  const featuredSet = new Set(SCENARIOS[scenarioId]?.featuredFurnitureTags ?? []);
+  const items = FURNITURE_CATALOG.filter((f) => f.category === cat).sort((a, b) => {
+    const af = featuredSet.has(a.type) ? 0 : 1;
+    const bf = featuredSet.has(b.type) ? 0 : 1;
+    return af - bf;
+  });
 
   const movingItem = movingFurnitureId ? simInstance.furniture.find((f) => f.id === movingFurnitureId) : null;
   const activeType = tool === 'move' && movingItem ? movingItem.type : selectedType;
@@ -346,18 +354,30 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
         ) : (
           <div className="build-items-strip folio-scroll">
             {items.map((item) => {
-              const starLocked = starRating < item.unlockStar;
+              const isFeatured = featuredSet.has(item.type);
+              const metaLocked =
+                Boolean(item.metaUnlockId) &&
+                gameMode !== 'sandbox' &&
+                !metaUnlockedRewardIds.includes(item.metaUnlockId!);
+              const starLocked = !metaLocked && gameMode !== 'sandbox' && starRating < item.unlockStar;
               const blueprintLocked =
+                !metaLocked &&
+                !starLocked &&
                 Boolean(item.craftPointCost) &&
                 gameMode !== 'sandbox' &&
-                !simInstance.unlockedBlueprints.includes(item.type);
-              const locked = starLocked || blueprintLocked;
+                !unlockedBlueprints.includes(item.type);
+              const locked = metaLocked || starLocked || blueprintLocked;
               return (
                 <button
                   key={item.type}
                   className={`build-card ${selectedType === item.type && tool === 'place' && !locked ? 'selected' : ''}`}
                   style={{ opacity: locked ? 0.62 : 1 }}
                   onClick={() => {
+                    if (metaLocked) {
+                      audioEngine.playSfx('build_invalid');
+                      showToast(`需先於「${item.metaUnlockStageName ?? '指定關卡'}」達成 3★ 才可解鎖「${item.name}」！`);
+                      return;
+                    }
                     if (starLocked) {
                       showToast(`需要餐廳達 ${item.unlockStar}★ 才可解鎖「${item.name}」！`);
                       return;
@@ -380,6 +400,8 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
                   title={item.description}
                 >
                   <span className="build-card-name">
+                    {isFeatured && !locked && <span className="build-featured-badge">推薦</span>}
+                    {metaLocked && '🏆 '}
                     {blueprintLocked && '🔒 '}
                     {item.name}
                   </span>
@@ -392,12 +414,14 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
                           ? `+${item.burnerSlots}爐`
                           : `氣+${item.atmosphere}`)}
                   </span>
-                  <span className="build-card-price" style={blueprintLocked ? { color: '#f5d378' } : undefined}>
-                    {starLocked
-                      ? `需 ${item.unlockStar}★`
-                      : blueprintLocked
-                        ? `🏛 ${item.craftPointCost}點解鎖`
-                        : `$${item.cost.toLocaleString()}`}
+                  <span className="build-card-price" style={metaLocked || blueprintLocked ? { color: '#f5d378' } : undefined}>
+                    {metaLocked
+                      ? `🏆 ${item.metaUnlockStageName ?? '特典'} 3★`
+                      : starLocked
+                        ? `需 ${item.unlockStar}★`
+                        : blueprintLocked
+                          ? `🏛 ${item.craftPointCost}點解鎖`
+                          : `$${item.cost.toLocaleString()}`}
                   </span>
                 </button>
               );
