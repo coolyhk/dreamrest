@@ -1,5 +1,5 @@
 // Dream Bistro HD-2D Lightweight PWA Service Worker (Network-first for fresh updates, cache fallback for offline!)
-const CACHE_NAME = 'dreamrest-pwa-v4';
+const CACHE_NAME = 'dreamrest-pwa-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

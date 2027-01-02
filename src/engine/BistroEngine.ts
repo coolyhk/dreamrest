@@ -200,7 +200,7 @@ export class BistroEngine {
   private disposed = false;
 
   // Multi-touch & mouse pan/pinch/twist-orbit tracking
-  private activePointers = new Map<number, { x: number; y: number }>();
+  private activePointers = new Map<number, { x: number; y: number; pointerType: string }>();
   private primaryPointerId: number | null = null;
   private primaryPointerButton = 0;
   private pointerDownX = 0;
@@ -1176,10 +1176,40 @@ export class BistroEngine {
     this.callbacks.onSelectEntity(null);
   }
 
+  private resetPointers = (): void => {
+    this.activePointers.clear();
+    this.primaryPointerId = null;
+    this.primaryPointerButton = 0;
+    this.pointerDragged = false;
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) {
+      this.resetPointers();
+    }
+  };
+
   private onPointerDown = (ev: PointerEvent): void => {
     if (ev.pointerType === 'mouse' && ev.button !== 0 && ev.button !== 1 && ev.button !== 2) return;
 
-    this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    // A primary touch event is guaranteed to be the first finger currently on screen;
+    // purge any stale/ghost touch pointers that never fired pointerup/pointercancel.
+    if (ev.pointerType === 'touch' && ev.isPrimary) {
+      for (const [id, info] of this.activePointers) {
+        if (info.pointerType === 'touch') {
+          this.activePointers.delete(id);
+        }
+      }
+      this.primaryPointerButton = 0;
+    }
+
+    try {
+      this.renderer.domElement.setPointerCapture(ev.pointerId);
+    } catch {
+      // Ignore environments that do not support pointer capture
+    }
+
+    this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, pointerType: ev.pointerType });
 
     if (this.activePointers.size === 1) {
       this.primaryPointerId = ev.pointerId;
@@ -1202,7 +1232,7 @@ export class BistroEngine {
 
   private onPointerMove = (ev: PointerEvent): void => {
     if (!this.activePointers.has(ev.pointerId)) return;
-    this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, pointerType: ev.pointerType });
 
     if (this.activePointers.size >= 2) {
       const pts = Array.from(this.activePointers.values());
@@ -1238,7 +1268,7 @@ export class BistroEngine {
       if (this.pointerDragged) {
         const dx = ev.clientX - this.lastSingleX;
         const dy = ev.clientY - this.lastSingleY;
-        if (this.primaryPointerButton === 2) {
+        if (ev.pointerType === 'mouse' && this.primaryPointerButton === 2) {
           // Right-mouse drag orbits camera horizontally!
           this.camRig.orbitByScreenDelta(dx);
         } else {
@@ -1263,11 +1293,13 @@ export class BistroEngine {
     if (this.activePointers.size === 1) {
       const [remId, remPos] = Array.from(this.activePointers.entries())[0];
       this.primaryPointerId = remId;
+      this.primaryPointerButton = 0;
       this.lastSingleX = remPos.x;
       this.lastSingleY = remPos.y;
       this.pointerDragged = true;
     } else if (this.activePointers.size === 0) {
       this.primaryPointerId = null;
+      this.primaryPointerButton = 0;
       this.pointerDragged = false;
     }
 
@@ -1303,9 +1335,12 @@ export class BistroEngine {
   private bindEvents(): void {
     const dom = this.renderer.domElement;
     dom.addEventListener('pointerdown', this.onPointerDown);
+    dom.addEventListener('lostpointercapture', this.onPointerUp);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('blur', this.resetPointers);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     dom.addEventListener('contextmenu', this.onContextMenu);
     dom.addEventListener('wheel', this.onWheel, { passive: false });
     window.addEventListener('resize', this.onResize);
@@ -1323,9 +1358,12 @@ export class BistroEngine {
     cancelAnimationFrame(this.rafId);
     const dom = this.renderer.domElement;
     dom.removeEventListener('pointerdown', this.onPointerDown);
+    dom.removeEventListener('lostpointercapture', this.onPointerUp);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('blur', this.resetPointers);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     dom.removeEventListener('contextmenu', this.onContextMenu);
     dom.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('resize', this.onResize);
