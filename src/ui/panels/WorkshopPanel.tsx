@@ -399,6 +399,7 @@ export const WorkshopPanel: React.FC = () => {
                           </span>
                         </div>
                         <div style={{ fontSize: 11, color: '#4a382b' }}>{def.description}</div>
+                        {def.perkLabel && <div className="equip-perk-chip">⚡ {def.perkLabel}</div>}
                       </div>
                     );
                   })}

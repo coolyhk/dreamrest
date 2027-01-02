@@ -91,8 +91,57 @@ export interface DishState extends DishCatalogEntry {
 
 export type StaffRole = 'chef' | 'waiter';
 export type StaffRarity = 'common' | 'rare' | 'legendary';
+export type StaffArchetype = 'rookie' | 'specialist' | 'veteran' | 'quirky';
+export type StaffTraitPolarity = 'positive' | 'negative';
 export type EquipmentSlot = 'tool' | 'attire';
 export type ItemRarity = 'R' | 'SR' | 'SSR';
+
+export interface StaffTraitEffects {
+  grillTasteBonus?: number;
+  grillCookTimeMult?: number;
+  jpTasteBonus?: number;
+  westernDreamTasteBonus?: number;
+  wasteReduction?: number;
+  cookSpeedBonus?: number;
+  jpGrillCookSpeedBonus?: number;
+  staminaDrainDelta?: number;
+  tasteBonus?: number;
+  noNegativeVariance?: boolean;
+  stabilityBonus?: number;
+  walkSpeedBonus?: number;
+  carrySpeedBonus?: number;
+  serviceScoreBonus?: number;
+  tipBonus?: number;
+  checkoutDurationMult?: number;
+  zeroBillingDelay?: boolean;
+  cleanSpeedBonus?: number;
+  trainGainMult?: number;
+  xpGainMult?: number;
+  drinkUpsellBonus?: number;
+  germaphobeCleanThreshold?: number;
+  germaphobeMoralePenalty?: number;
+  vipEvalBonus?: number;
+  wageDemandMult?: number;
+  wageDemandMoralePenalty?: number;
+  butterfingersChance?: number;
+  butterfingersDelayMins?: number;
+  butterfingersStabilitySafe?: number;
+  negateButterfingers?: boolean;
+  shyDutyPenalty?: number;
+  slowStarterBeforeHour?: number;
+  slowStarterEarlyDelta?: number;
+  slowStarterDinnerHour?: number;
+  slowStarterDinnerDelta?: number;
+}
+
+export interface StaffTraitDef {
+  id: string;
+  name: string;
+  polarity: StaffTraitPolarity;
+  roleScope: 'chef' | 'waiter' | 'any';
+  summary: string;
+  effects: StaffTraitEffects;
+}
 
 export interface EquipmentDef {
   id: string;
@@ -103,6 +152,8 @@ export interface EquipmentDef {
   icon: string;
   description: string;
   statBonus: Partial<StaffStats>;
+  perkLabel?: string;
+  perkEffect?: StaffTraitEffects;
 }
 
 export interface OwnedEquipment {
@@ -234,6 +285,7 @@ export interface StaffCatalogEntry {
   portraitId?: string;
   nationality?: NationalityCode;
   rarity?: StaffRarity;
+  archetype?: StaffArchetype;
   spriteVariant: string;
   bio: string;
   unlockStar: number;
@@ -383,6 +435,9 @@ export interface CustomerParty {
   nationality: NationalityCode;
   portraitId: string;
   streetDir: 1 | -1;
+  waiterServiceBonus?: number;
+  waiterTipBonus?: number;
+  staffVipBonus?: number;
 }
 
 export interface KitchenOrder {

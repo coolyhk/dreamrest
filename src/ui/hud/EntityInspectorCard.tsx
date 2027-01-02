@@ -182,9 +182,25 @@ export const EntityInspectorCard: React.FC = () => {
         </div>
 
         {(toolDef || attireDef) && (
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 6, fontSize: 10 }}>
-            {toolDef && <span className="tag-pill tag-bargain">{toolDef.icon} {toolDef.name}</span>}
-            {attireDef && <span className="tag-pill tag-bargain">{attireDef.icon} {attireDef.name}</span>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 6, fontSize: 10 }}>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {toolDef && (
+                <span className="tag-pill tag-bargain" title={toolDef.perkLabel ?? toolDef.description}>
+                  {toolDef.icon} {toolDef.name}
+                </span>
+              )}
+              {attireDef && (
+                <span className="tag-pill tag-bargain" title={attireDef.perkLabel ?? attireDef.description}>
+                  {attireDef.icon} {attireDef.name}
+                </span>
+              )}
+            </div>
+            {toolDef?.perkLabel && (
+              <div style={{ color: '#e5c07b', fontSize: 10 }}>⚡ {toolDef.perkLabel}</div>
+            )}
+            {attireDef?.perkLabel && (
+              <div style={{ color: '#e5c07b', fontSize: 10 }}>⚡ {attireDef.perkLabel}</div>
+            )}
           </div>
         )}
 

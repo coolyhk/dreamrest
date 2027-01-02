@@ -7,9 +7,18 @@ import {
   CONSUMABLE_BY_ID,
   EQUIPMENT_BY_ID,
   NATIONALITY_META,
+  STAFF_ARCHETYPE_META,
+  STAFF_TRAIT_BY_ID,
   WAITER_AVATARS,
+  inferStaffArchetype,
+  normalizeStaffTraits,
 } from '../../sim/expansionCatalogs';
-import { calcFairDailyWage, calcStaffTrainingCost, getEffectiveStaffStats } from '../../sim/formulas';
+import {
+  calcFairDailyWage,
+  calcStaffTrainingCost,
+  getEffectiveStaffStats,
+  isStaffOverTalentCap,
+} from '../../sim/formulas';
 import type { EquipmentSlot, StaffMember } from '../../sim/types';
 import { simInstance, useGameStore } from '../../store/gameStore';
 
@@ -30,6 +39,7 @@ export const StaffPanel: React.FC = () => {
 
   const [tab, setTab] = useState<'chef' | 'waiter' | 'recruit'>('chef');
   const [equipPicker, setEquipPicker] = useState<{ staffId: string; slot: EquipmentSlot } | null>(null);
+  const [activeTraitTip, setActiveTraitTip] = useState<{ staffId: string; traitId: string } | null>(null);
 
   const hiredChefs = s.staff.filter((m) => m.hired && m.role === 'chef');
   const hiredWaiters = s.staff.filter((m) => m.hired && m.role === 'waiter');
@@ -49,6 +59,75 @@ export const StaffPanel: React.FC = () => {
     for (let i = 0; i < m.id.length; i++) hash = (hash * 31 + m.id.charCodeAt(i)) >>> 0;
     const fallbackKey: ShowcaseArtKey = pool[hash % pool.length];
     return SHOWCASE_ART[fallbackKey];
+  };
+
+  const renderArchetypeAndTalent = (m: StaffMember, showOverCapHint = false) => {
+    const archKey = inferStaffArchetype(m);
+    const archMeta = STAFF_ARCHETYPE_META[archKey];
+    const overCap = showOverCapHint && isStaffOverTalentCap(m);
+    return (
+      <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span
+          className="archetype-badge"
+          style={{ color: archMeta.color, background: archMeta.bg }}
+          title={archMeta.summary}
+        >
+          {archMeta.label}
+        </span>
+        <span
+          className={`talent-pill ${overCap ? 'over-cap' : ''}`}
+          title={
+            overCap
+              ? `主要屬性已達或超越天賦上限 ${m.stats.talent}：特訓僅 +1 且現金 1.8×`
+              : `天賦上限 ${m.stats.talent}：低於上限特訓享全額成長`
+          }
+        >
+          天賦上限 {m.stats.talent}
+          {overCap ? ' (1.8×)' : ''}
+        </span>
+      </div>
+    );
+  };
+
+  const renderTraitPills = (m: StaffMember) => {
+    const ids = normalizeStaffTraits(m.traits, m.role);
+    const selectedTrait =
+      activeTraitTip?.staffId === m.id ? STAFF_TRAIT_BY_ID[activeTraitTip.traitId] ?? null : null;
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {ids.map((tid) => {
+            const def = STAFF_TRAIT_BY_ID[tid];
+            if (!def) return null;
+            const isSelected = activeTraitTip?.staffId === m.id && activeTraitTip.traitId === tid;
+            const cls = def.polarity === 'positive' ? 'trait-pill-positive' : 'trait-pill-negative';
+            return (
+              <button
+                key={tid}
+                type="button"
+                className={`trait-pill-btn ${cls} ${isSelected ? 'active' : ''}`}
+                title={def.summary}
+                onClick={() =>
+                  setActiveTraitTip(isSelected ? null : { staffId: m.id, traitId: tid })
+                }
+              >
+                {def.polarity === 'negative' ? '⚠ ' : ''}
+                {def.name}
+              </button>
+            );
+          })}
+        </div>
+        {selectedTrait && (
+          <div
+            className={`trait-tooltip-box ${selectedTrait.polarity === 'negative' ? 'negative' : ''}`}
+          >
+            <strong>{selectedTrait.name}：</strong>
+            {selectedTrait.summary}
+          </div>
+        )}
+      </div>
+    );
   };
 
   const renderEquipSlots = (m: StaffMember) => {
@@ -71,6 +150,7 @@ export const StaffPanel: React.FC = () => {
           <button
             className="btn-parchment"
             style={{ justifyContent: 'space-between', padding: '4px 7px', fontSize: 11, textAlign: 'left' }}
+            title={toolDef?.perkLabel ?? toolDef?.description}
             onClick={() =>
               setEquipPicker(
                 isPickingHere && equipPicker?.slot === 'tool' ? null : { staffId: m.id, slot: 'tool' }
@@ -87,6 +167,7 @@ export const StaffPanel: React.FC = () => {
           <button
             className="btn-parchment"
             style={{ justifyContent: 'space-between', padding: '4px 7px', fontSize: 11, textAlign: 'left' }}
+            title={attireDef?.perkLabel ?? attireDef?.description}
             onClick={() =>
               setEquipPicker(
                 isPickingHere && equipPicker?.slot === 'attire' ? null : { staffId: m.id, slot: 'attire' }
@@ -100,6 +181,21 @@ export const StaffPanel: React.FC = () => {
             <span style={{ fontSize: 10, color: '#7d5d2e', flexShrink: 0 }}>{attireDef ? '換' : '+'}</span>
           </button>
         </div>
+
+        {(toolDef?.perkLabel || attireDef?.perkLabel) && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {toolDef?.perkLabel && (
+              <div className="equip-perk-chip">
+                {toolDef.icon} ⚡ {toolDef.perkLabel}
+              </div>
+            )}
+            {attireDef?.perkLabel && (
+              <div className="equip-perk-chip">
+                {attireDef.icon} ⚡ {attireDef.perkLabel}
+              </div>
+            )}
+          </div>
+        )}
 
         {isPickingHere && (
           <div
@@ -155,9 +251,12 @@ export const StaffPanel: React.FC = () => {
                       key={owned.uid}
                       className="btn-parchment"
                       style={{
-                        justifyContent: 'space-between',
+                        flexDirection: 'column',
+                        alignItems: 'stretch',
+                        gap: 2,
                         fontSize: 11,
-                        padding: '4px 7px',
+                        padding: '5px 7px',
+                        textAlign: 'left',
                         background: isMine ? '#f2dfb8' : undefined,
                       }}
                       onClick={() => {
@@ -170,12 +269,20 @@ export const StaffPanel: React.FC = () => {
                         }
                       }}
                     >
-                      <span>
-                        [{def.rarity}] {def.icon} <strong>{def.name}</strong>
-                      </span>
-                      <span style={{ fontSize: 10, color: isMine ? '#246b42' : '#7d5d2e', whiteSpace: 'nowrap' }}>
-                        {isMine ? '已裝備' : holder ? `${holder.name}配戴` : '裝備'}
-                      </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <span>
+                          [{def.rarity}] {def.icon} <strong>{def.name}</strong>
+                        </span>
+                        <span style={{ fontSize: 10, color: isMine ? '#246b42' : '#7d5d2e', whiteSpace: 'nowrap' }}>
+                          {isMine ? '已裝備' : holder ? `${holder.name}配戴` : '裝備'}
+                        </span>
+                      </div>
+                      <span style={{ fontSize: 10, color: '#5e4a3a' }}>{def.description}</span>
+                      {def.perkLabel && (
+                        <span style={{ fontSize: 10, color: '#8a5514', fontWeight: 700 }}>
+                          ⚡ {def.perkLabel}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -287,9 +394,11 @@ export const StaffPanel: React.FC = () => {
               {hiredChefs.map((m) => {
                 const eff = getEffectiveStaffStats(m, s.ownedEquipment);
                 const nat = m.nationality ? NATIONALITY_META[m.nationality] : null;
+                const overCap = isStaffOverTalentCap(m);
+                const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0, overCap);
                 return (
                   <div key={m.id} className="parchment-card">
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                       <img src={getStaffPortrait(m)} alt={m.name} className="staff-portrait" />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
@@ -301,11 +410,8 @@ export const StaffPanel: React.FC = () => {
                             {moraleIcon(m.morale)} {Math.round(m.morale)}
                           </span>
                         </div>
-                        <div style={{ display: 'flex', gap: 4, marginTop: 5, flexWrap: 'wrap' }}>
-                          {m.traits.slice(0, 3).map((t) => (
-                            <span key={t} className="tag-pill tag-fair">{t}</span>
-                          ))}
-                        </div>
+                        {renderArchetypeAndTalent(m, true)}
+                        {renderTraitPills(m)}
                       </div>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
@@ -336,11 +442,10 @@ export const StaffPanel: React.FC = () => {
                           className="btn-brass"
                           style={{ padding: '3px 8px', fontSize: 11 }}
                           onClick={() => {
-                            const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0);
                             if (simInstance.trainStaff(m.id)) {
                               audioEngine.playSfx('customer_happy');
                               syncSnapshot();
-                              showToast(`${m.name} 完成第 ${(m.trainCount ?? 0) + 1} 次特訓！`);
+                              showToast(`${m.name} 完成第 ${(m.trainCount ?? 0) + 1} 次特訓${overCap ? '（超天賦上限 +1）' : ''}！`);
                             } else {
                               audioEngine.playSfx('build_invalid');
                               const maxed =
@@ -357,14 +462,8 @@ export const StaffPanel: React.FC = () => {
                             }
                           }}
                         >
-                          {(() => {
-                            const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0);
-                            return (
-                              <>
-                                <Award size={11} /> 特訓 ${cashCost.toLocaleString()}{cpCost > 0 ? `·${cpCost}CP` : ''}
-                              </>
-                            );
-                          })()}
+                          <Award size={11} /> 特訓 ${cashCost.toLocaleString()}
+                          {cpCost > 0 ? `·${cpCost}CP` : ''}
                         </button>
                         <button
                           className="btn-parchment"
@@ -394,9 +493,13 @@ export const StaffPanel: React.FC = () => {
               {hiredWaiters.map((m) => {
                 const eff = getEffectiveStaffStats(m, s.ownedEquipment);
                 const nat = m.nationality ? NATIONALITY_META[m.nationality] : null;
+                const overCap = isStaffOverTalentCap(m);
+                const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0, overCap);
+                const isShy = normalizeStaffTraits(m.traits, m.role).includes('shy_greeter');
+                const hasShyConflict = isShy && (m.duties.host || m.duties.cashier);
                 return (
                   <div key={m.id} className="parchment-card">
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                       <img src={getStaffPortrait(m)} alt={m.name} className="staff-portrait" />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
@@ -407,11 +510,8 @@ export const StaffPanel: React.FC = () => {
                           </strong>
                           <span style={{ fontSize: 12, flexShrink: 0 }}>{moraleIcon(m.morale)} {Math.round(m.morale)}</span>
                         </div>
-                        <div style={{ display: 'flex', gap: 4, marginTop: 5, flexWrap: 'wrap' }}>
-                          {m.traits.slice(0, 3).map((t) => (
-                            <span key={t} className="tag-pill tag-fair">{t}</span>
-                          ))}
-                        </div>
+                        {renderArchetypeAndTalent(m, true)}
+                        {renderTraitPills(m)}
                       </div>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
@@ -428,21 +528,35 @@ export const StaffPanel: React.FC = () => {
                         ['cashier', '收銀'],
                         ['serve', '上菜'],
                         ['clean', '清潔'],
-                      ] as const).map(([key, label]) => (
-                        <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={m.duties[key]}
-                            onChange={(e) => {
-                              audioEngine.playSfx('ui_click');
-                              simInstance.updateWaiterDuties(m.id, { [key]: e.target.checked });
-                              syncSnapshot();
-                            }}
-                          />
-                          {label}
-                        </label>
-                      ))}
+                      ] as const).map(([key, label]) => {
+                        const warn = isShy && (key === 'host' || key === 'cashier') && m.duties[key];
+                        return (
+                          <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={m.duties[key]}
+                              onChange={(e) => {
+                                audioEngine.playSfx('ui_click');
+                                simInstance.updateWaiterDuties(m.id, { [key]: e.target.checked });
+                                syncSnapshot();
+                              }}
+                            />
+                            {label}
+                            {warn && (
+                              <span
+                                className="duty-warn-dot"
+                                title="社恐內向：指派帶位/收銀將使魅力與服務效果 -25%"
+                              />
+                            )}
+                          </label>
+                        );
+                      })}
                     </div>
+                    {hasShyConflict && (
+                      <div className="duty-warn-hint">
+                        ⚠️ 社恐內向：指派帶位/收銀將使魅力與服務 -25%，建議改派上菜/清潔
+                      </div>
+                    )}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingTop: 6, borderTop: '1px dashed rgba(125,93,46,0.3)' }}>
                       <span className="tabular" style={{ fontSize: 11.5 }}>
                         <strong>${m.dailyWage}</strong>/日 <span style={{ color: '#7a6552' }}>(行${calcFairDailyWage(m)})</span>
@@ -464,11 +578,10 @@ export const StaffPanel: React.FC = () => {
                           className="btn-brass"
                           style={{ padding: '3px 8px', fontSize: 11 }}
                           onClick={() => {
-                            const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0);
                             if (simInstance.trainStaff(m.id)) {
                               audioEngine.playSfx('customer_happy');
                               syncSnapshot();
-                              showToast(`${m.name} 完成第 ${(m.trainCount ?? 0) + 1} 次特訓！`);
+                              showToast(`${m.name} 完成第 ${(m.trainCount ?? 0) + 1} 次特訓${overCap ? '（超天賦上限 +1）' : ''}！`);
                             } else {
                               audioEngine.playSfx('build_invalid');
                               const maxed =
@@ -485,14 +598,8 @@ export const StaffPanel: React.FC = () => {
                             }
                           }}
                         >
-                          {(() => {
-                            const { cashCost, cpCost } = calcStaffTrainingCost(m.trainCount ?? 0);
-                            return (
-                              <>
-                                <Award size={11} /> 特訓 ${cashCost.toLocaleString()}{cpCost > 0 ? `·${cpCost}CP` : ''}
-                              </>
-                            );
-                          })()}
+                          <Award size={11} /> 特訓 ${cashCost.toLocaleString()}
+                          {cpCost > 0 ? `·${cpCost}CP` : ''}
                         </button>
                         <button
                           className="btn-parchment"
@@ -517,7 +624,7 @@ export const StaffPanel: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
               <div className="folio-utility-strip" style={{ marginBottom: 0 }}>
                 <span style={{ fontSize: 11.5 }}>
-                  ⭐ 目前 <strong>{s.starRating}★</strong> 餐廳 · 1★潛力 / 2★精銳 / 3★傳奇
+                  ⭐ 目前 <strong>{s.starRating}★</strong> 餐廳 · 含潛力白紙 / 極端偏科 / 怪咖專才 / 高薪即戰
                 </span>
                 <button
                   className="btn-brass"
@@ -545,7 +652,7 @@ export const StaffPanel: React.FC = () => {
                   const rar = RARITY_LABELS[m.rarity ?? 'common'] ?? RARITY_LABELS.common;
                   return (
                     <div key={m.id} className="parchment-card" style={{ opacity: locked ? 0.68 : 1 }}>
-                      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                         <img src={getStaffPortrait(m)} alt={m.name} className="staff-portrait" />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
@@ -565,11 +672,8 @@ export const StaffPanel: React.FC = () => {
                               </span>
                             </div>
                           </div>
-                          <div style={{ display: 'flex', gap: 4, marginTop: 5, flexWrap: 'wrap' }}>
-                            {m.traits.slice(0, 3).map((t) => (
-                              <span key={t} className="tag-pill tag-fair">{t}</span>
-                            ))}
-                          </div>
+                          {renderArchetypeAndTalent(m, false)}
+                          {renderTraitPills(m)}
                         </div>
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
@@ -577,11 +681,15 @@ export const StaffPanel: React.FC = () => {
                           <>
                             <StatBar label="廚藝" value={m.stats.technique} />
                             <StatBar label="機動" value={m.stats.mobility} />
+                            <StatBar label="穩定" value={m.stats.stability} />
+                            <StatBar label="學習" value={m.stats.learning} color="#3b82b8" />
                           </>
                         ) : (
                           <>
                             <StatBar label="機動" value={m.stats.mobility} />
                             <StatBar label="魅力" value={m.stats.charm} />
+                            <StatBar label="耐力" value={m.stats.endurance} />
+                            <StatBar label="學習" value={m.stats.learning} color="#3b82b8" />
                           </>
                         )}
                       </div>

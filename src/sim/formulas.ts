@@ -1,5 +1,11 @@
 import { FURNITURE_BY_TYPE, PORTION_LEVEL_META, QUALITY_TIER_META } from './catalogs';
-import { APPEAL_THEMES_CATALOG, EQUIPMENT_BY_ID, TRAIT_BY_ID } from './expansionCatalogs';
+import {
+  APPEAL_THEMES_CATALOG,
+  EQUIPMENT_BY_ID,
+  LEGACY_TRAIT_NAME_MAP,
+  STAFF_TRAIT_BY_ID,
+  TRAIT_BY_ID,
+} from './expansionCatalogs';
 import type {
   CustomerArchetype,
   DecorMetrics,
@@ -11,6 +17,7 @@ import type {
   ScenarioConfig,
   StaffMember,
   StaffStats,
+  StaffTraitEffects,
   SurfaceTheme,
 } from './types';
 
@@ -37,6 +44,185 @@ export function getEffectiveStaffStats(
     }
   }
   return out;
+}
+
+export interface AggregatedStaffModifiers {
+  grillTasteBonus: number;
+  grillCookTimeMult: number;
+  jpTasteBonus: number;
+  westernDreamTasteBonus: number;
+  wasteReduction: number;
+  cookSpeedBonus: number;
+  jpGrillCookSpeedBonus: number;
+  staminaDrainDelta: number;
+  tasteBonus: number;
+  noNegativeVariance: boolean;
+  stabilityBonus: number;
+  walkSpeedBonus: number;
+  carrySpeedBonus: number;
+  serviceScoreBonus: number;
+  tipBonus: number;
+  checkoutDurationMult: number;
+  zeroBillingDelay: boolean;
+  cleanSpeedBonus: number;
+  trainGainMult: number;
+  xpGainMult: number;
+  drinkUpsellBonus: number;
+  germaphobeCleanThreshold: number;
+  germaphobeMoralePenalty: number;
+  vipEvalBonus: number;
+  wageDemandMult: number;
+  wageDemandMoralePenalty: number;
+  butterfingersChance: number;
+  butterfingersDelayMins: number;
+  butterfingersStabilitySafe: number;
+  negateButterfingers: boolean;
+  shyDutyPenalty: number;
+  slowStarterBeforeHour: number;
+  slowStarterEarlyDelta: number;
+  slowStarterDinnerHour: number;
+  slowStarterDinnerDelta: number;
+}
+
+function mergeTraitEffect(acc: AggregatedStaffModifiers, eff: StaffTraitEffects): void {
+  if (eff.grillTasteBonus) acc.grillTasteBonus += eff.grillTasteBonus;
+  if (eff.grillCookTimeMult) acc.grillCookTimeMult *= eff.grillCookTimeMult;
+  if (eff.jpTasteBonus) acc.jpTasteBonus += eff.jpTasteBonus;
+  if (eff.westernDreamTasteBonus) acc.westernDreamTasteBonus += eff.westernDreamTasteBonus;
+  if (eff.wasteReduction) acc.wasteReduction += eff.wasteReduction;
+  if (eff.cookSpeedBonus) acc.cookSpeedBonus += eff.cookSpeedBonus;
+  if (eff.jpGrillCookSpeedBonus) acc.jpGrillCookSpeedBonus += eff.jpGrillCookSpeedBonus;
+  if (eff.staminaDrainDelta) acc.staminaDrainDelta += eff.staminaDrainDelta;
+  if (eff.tasteBonus) acc.tasteBonus += eff.tasteBonus;
+  if (eff.noNegativeVariance) acc.noNegativeVariance = true;
+  if (eff.stabilityBonus) acc.stabilityBonus += eff.stabilityBonus;
+  if (eff.walkSpeedBonus) acc.walkSpeedBonus += eff.walkSpeedBonus;
+  if (eff.carrySpeedBonus) acc.carrySpeedBonus += eff.carrySpeedBonus;
+  if (eff.serviceScoreBonus) acc.serviceScoreBonus += eff.serviceScoreBonus;
+  if (eff.tipBonus) acc.tipBonus += eff.tipBonus;
+  if (eff.checkoutDurationMult) acc.checkoutDurationMult *= eff.checkoutDurationMult;
+  if (eff.zeroBillingDelay) acc.zeroBillingDelay = true;
+  if (eff.cleanSpeedBonus) acc.cleanSpeedBonus += eff.cleanSpeedBonus;
+  if (eff.trainGainMult) acc.trainGainMult += eff.trainGainMult;
+  if (eff.xpGainMult) acc.xpGainMult += eff.xpGainMult;
+  if (eff.drinkUpsellBonus) acc.drinkUpsellBonus += eff.drinkUpsellBonus;
+  if (eff.germaphobeCleanThreshold) {
+    acc.germaphobeCleanThreshold = Math.max(acc.germaphobeCleanThreshold, eff.germaphobeCleanThreshold);
+  }
+  if (eff.germaphobeMoralePenalty) {
+    acc.germaphobeMoralePenalty = Math.min(acc.germaphobeMoralePenalty, eff.germaphobeMoralePenalty);
+  }
+  if (eff.vipEvalBonus) acc.vipEvalBonus += eff.vipEvalBonus;
+  if (eff.wageDemandMult) acc.wageDemandMult = Math.max(acc.wageDemandMult, eff.wageDemandMult);
+  if (eff.wageDemandMoralePenalty) {
+    acc.wageDemandMoralePenalty = Math.min(acc.wageDemandMoralePenalty, eff.wageDemandMoralePenalty);
+  }
+  if (eff.butterfingersChance) acc.butterfingersChance = Math.max(acc.butterfingersChance, eff.butterfingersChance);
+  if (eff.butterfingersDelayMins) {
+    acc.butterfingersDelayMins = Math.max(acc.butterfingersDelayMins, eff.butterfingersDelayMins);
+  }
+  if (eff.butterfingersStabilitySafe) {
+    acc.butterfingersStabilitySafe = Math.max(acc.butterfingersStabilitySafe, eff.butterfingersStabilitySafe);
+  }
+  if (eff.negateButterfingers) acc.negateButterfingers = true;
+  if (eff.shyDutyPenalty) acc.shyDutyPenalty = Math.max(acc.shyDutyPenalty, eff.shyDutyPenalty);
+  if (eff.slowStarterBeforeHour) {
+    acc.slowStarterBeforeHour = Math.max(acc.slowStarterBeforeHour, eff.slowStarterBeforeHour);
+  }
+  if (eff.slowStarterEarlyDelta) acc.slowStarterEarlyDelta += eff.slowStarterEarlyDelta;
+  if (eff.slowStarterDinnerHour) {
+    acc.slowStarterDinnerHour = acc.slowStarterDinnerHour === 0 ? eff.slowStarterDinnerHour : Math.min(acc.slowStarterDinnerHour, eff.slowStarterDinnerHour);
+  }
+  if (eff.slowStarterDinnerDelta) acc.slowStarterDinnerDelta += eff.slowStarterDinnerDelta;
+}
+
+export function getStaffTraitModifiers(
+  staff: Pick<StaffMember, 'traits' | 'equippedToolUid' | 'equippedAttireUid'>,
+  ownedEquipment: ReadonlyArray<OwnedEquipment> = []
+): AggregatedStaffModifiers {
+  const acc: AggregatedStaffModifiers = {
+    grillTasteBonus: 0,
+    grillCookTimeMult: 1,
+    jpTasteBonus: 0,
+    westernDreamTasteBonus: 0,
+    wasteReduction: 0,
+    cookSpeedBonus: 0,
+    jpGrillCookSpeedBonus: 0,
+    staminaDrainDelta: 0,
+    tasteBonus: 0,
+    noNegativeVariance: false,
+    stabilityBonus: 0,
+    walkSpeedBonus: 0,
+    carrySpeedBonus: 0,
+    serviceScoreBonus: 0,
+    tipBonus: 0,
+    checkoutDurationMult: 1,
+    zeroBillingDelay: false,
+    cleanSpeedBonus: 0,
+    trainGainMult: 0,
+    xpGainMult: 0,
+    drinkUpsellBonus: 0,
+    germaphobeCleanThreshold: 0,
+    germaphobeMoralePenalty: 0,
+    vipEvalBonus: 0,
+    wageDemandMult: 1,
+    wageDemandMoralePenalty: 0,
+    butterfingersChance: 0,
+    butterfingersDelayMins: 0,
+    butterfingersStabilitySafe: 70,
+    negateButterfingers: false,
+    shyDutyPenalty: 0,
+    slowStarterBeforeHour: 0,
+    slowStarterEarlyDelta: 0,
+    slowStarterDinnerHour: 0,
+    slowStarterDinnerDelta: 0,
+  };
+
+  for (const rawId of staff.traits ?? []) {
+    const mappedId = STAFF_TRAIT_BY_ID[rawId]
+      ? rawId
+      : Object.prototype.hasOwnProperty.call(LEGACY_TRAIT_NAME_MAP, rawId)
+        ? LEGACY_TRAIT_NAME_MAP[rawId]
+        : null;
+    if (!mappedId) continue;
+    const def = STAFF_TRAIT_BY_ID[mappedId];
+    if (def) mergeTraitEffect(acc, def.effects);
+  }
+
+  const uids = [staff.equippedToolUid, staff.equippedAttireUid].filter(Boolean) as string[];
+  for (const eqUid of uids) {
+    const owned = ownedEquipment.find((e) => e.uid === eqUid);
+    if (!owned) continue;
+    const eqDef = EQUIPMENT_BY_ID[owned.defId];
+    if (eqDef?.perkEffect) mergeTraitEffect(acc, eqDef.perkEffect);
+  }
+
+  return acc;
+}
+
+export function getTimeOfDaySpeedMult(mods: AggregatedStaffModifiers, clockMinutes: number): number {
+  if (mods.slowStarterBeforeHour > 0 && clockMinutes < mods.slowStarterBeforeHour * 60) {
+    return Math.max(0.5, 1 + mods.slowStarterEarlyDelta);
+  }
+  if (mods.slowStarterDinnerHour > 0 && clockMinutes >= mods.slowStarterDinnerHour * 60) {
+    return Math.max(0.5, 1 + mods.slowStarterDinnerDelta);
+  }
+  return 1.0;
+}
+
+export function calcWaiterEffectiveCharm(
+  waiter: StaffMember,
+  taskType: 'host' | 'cashier' | 'serve' | 'clean',
+  ownedEquipment: ReadonlyArray<OwnedEquipment> = []
+): { charm: number; serviceBonus: number; shyPenalized: boolean } {
+  const eff = getEffectiveStaffStats(waiter, ownedEquipment);
+  const mods = getStaffTraitModifiers(waiter, ownedEquipment);
+  if ((taskType === 'host' || taskType === 'cashier') && mods.shyDutyPenalty > 0) {
+    const charm = Math.round(eff.charm * (1 - mods.shyDutyPenalty));
+    const serviceBonus = mods.serviceScoreBonus - Math.max(10, Math.round(eff.charm * mods.shyDutyPenalty));
+    return { charm, serviceBonus, shyPenalized: true };
+  }
+  return { charm: eff.charm, serviceBonus: mods.serviceScoreBonus, shyPenalized: false };
 }
 
 export interface ActiveTraitEffects {
@@ -463,10 +649,11 @@ export function calcDishTasteScore(
   const flavorFit = 20 - flavorError * 3.4;
 
   const effStats = chef ? getEffectiveStaffStats(chef, ownedEquipment) : null;
+  const mods = chef ? getStaffTraitModifiers(chef, ownedEquipment) : null;
   const tech = effStats ? effStats.technique : 45;
   const passion = effStats ? effStats.passion : 45;
   const flair = effStats ? effStats.flair : 40;
-  const stability = effStats ? effStats.stability : 55;
+  const stability = effStats ? clamp(effStats.stability + (mods?.stabilityBonus ?? 0), 1, 100) : 55;
   const exhaustionPenalty = chef && chef.stamina < 25 ? -10 : 0;
 
   const specMod = chef
@@ -476,29 +663,50 @@ export function calcDishTasteScore(
         ? 8
         : 0
     : 0;
-  const variance = (rng() * 2 - 1) * ((100 - stability) * 0.25);
+  const rawVariance = (rng() * 2 - 1) * ((100 - stability) * 0.25);
+  const variance = mods?.noNegativeVariance ? Math.max(0, rawVariance) : rawVariance;
   const chefContrib = 0.45 * tech + 0.12 * passion + 0.1 * flair + specMod + exhaustionPenalty + variance;
+
+  let traitTaste = 0;
+  if (mods) {
+    const isHotOrGrill =
+      dish.category === 'GRILL_FRIED' ||
+      dish.category === 'PASTA_RICE' ||
+      dish.category === 'SOUP_SALAD' ||
+      dish.category === 'DREAM';
+    const isJapanese = dish.category === 'JAPANESE' || dish.cuisine === 'japanese';
+    const isWesternDream =
+      dish.category === 'GRILL_FRIED' || dish.category === 'PASTA_RICE' || dish.category === 'DREAM';
+    traitTaste =
+      mods.tasteBonus +
+      (isHotOrGrill ? mods.grillTasteBonus : 0) +
+      (isJapanese ? mods.jpTasteBonus : 0) +
+      (isWesternDream ? mods.westernDreamTasteBonus : 0);
+  }
 
   const masteryBonus = Math.min(8, Math.floor(dish.masteryXp / 5));
   const levelBonus = Math.max(0, (dish.dishLevel ?? 1) - 1) * 5;
   const passDecay = Math.max(0, (passWaitMins - (14 + passHoldBonusMins)) * 0.8);
 
-  return clamp(
-    Math.round(
-      24 +
-        dish.baseAppeal * 0.24 +
-        qBonus +
-        cookTimeMod +
-        flavorFit +
-        chefContrib * 0.46 +
-        masteryBonus +
-        levelBonus +
-        equipmentTasteBonus -
-        passDecay
-    ),
-    5,
-    100
-  );
+  let rawScore =
+    24 +
+    dish.baseAppeal * 0.24 +
+    qBonus +
+    cookTimeMod +
+    flavorFit +
+    chefContrib * 0.46 +
+    masteryBonus +
+    levelBonus +
+    equipmentTasteBonus +
+    traitTaste -
+    passDecay;
+
+  if (chef?.archetype === 'quirky') {
+    if (chef.specialtyCategory === dish.category) rawScore *= 1.28;
+    else if (chef.weakCategory === dish.category) rawScore *= 0.75;
+  }
+
+  return clamp(Math.round(rawScore), 5, 100);
 }
 
 export interface MealEvalInput {
@@ -506,6 +714,7 @@ export interface MealEvalInput {
   priceValueScore: number;
   minPatienceRatio: number;
   avgWaiterCharm: number;
+  serviceScoreBonus?: number;
   decorFitScore: number;
   hygieneScore: number;
   pairedDrinkBonus: boolean;
@@ -518,7 +727,11 @@ export interface MealEvalInput {
 export function calcCustomerEvaluation(meal: MealEvalInput): number {
   const taste = clamp(meal.avgDishTasteScore, 0, 100);
   const value = clamp(meal.priceValueScore, 0, 100);
-  const service = clamp(0.55 * meal.minPatienceRatio * 100 + 0.45 * meal.avgWaiterCharm, 0, 100);
+  const service = clamp(
+    0.55 * meal.minPatienceRatio * 100 + 0.45 * meal.avgWaiterCharm + (meal.serviceScoreBonus ?? 0),
+    0,
+    100
+  );
   const decor = clamp(meal.decorFitScore, 0, 100);
   const hygiene = clamp(meal.hygieneScore, 0, 100);
 
@@ -540,9 +753,21 @@ export function calcFairDailyWage(member: StaffMember): number {
   return Math.round(95 + avg * 3.2);
 }
 
-export function calcStaffTrainingCost(trainCount = 0): { cashCost: number; cpCost: number } {
+export function isStaffOverTalentCap(member: StaffMember): boolean {
+  const cap = member.stats.talent;
+  if (member.role === 'chef') {
+    return member.stats.technique >= cap;
+  }
+  return Math.max(member.stats.mobility, member.stats.charm) >= cap;
+}
+
+export function calcStaffTrainingCost(
+  trainCount = 0,
+  overTalentCap = false
+): { cashCost: number; cpCost: number } {
   const count = Math.max(0, Math.floor(trainCount));
-  const cashCost = Math.round((2200 * Math.pow(1.42, count)) / 100) * 100;
+  const baseCash = Math.round((2200 * Math.pow(1.42, count)) / 100) * 100;
+  const cashCost = overTalentCap ? Math.round((baseCash * 1.8) / 100) * 100 : baseCash;
   const cpCost = count >= 2 ? (count - 1) * 5 : 0;
   return { cashCost, cpCost };
 }

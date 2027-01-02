@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { BistroSimulation } from '../BistroSimulation';
-import { CUSTOMER_ARCHETYPES, SCENARIOS } from '../catalogs';
-import { CHEF_AVATARS, WAITER_AVATARS } from '../expansionCatalogs';
+import { CUSTOMER_ARCHETYPES, SCENARIOS, STAFF_CATALOG } from '../catalogs';
+import {
+  CHEF_AVATARS,
+  STAFF_TRAIT_BY_ID,
+  WAITER_AVATARS,
+  generateRandomCandidatePool,
+} from '../expansionCatalogs';
 import {
   calcDecorMetrics,
   calcDishTasteScore,
   calcEntryProbability,
+  calcFairDailyWage,
   calcFairPrice,
   calcKitchenCapabilities,
   calcStaffTrainingCost,
   calcUnitIngredientCost,
+  calcWaiterEffectiveCharm,
+  getStaffTraitModifiers,
+  getTimeOfDaySpeedMult,
+  isStaffOverTalentCap,
 } from '../formulas';
 import { CURRENT_SAVE_VERSION, migrateSaveState } from '../saveStorage';
 import {
@@ -601,7 +611,7 @@ describe('Dream Bistro Simulation Core', () => {
     expect(new Set(candNames).size).toBe(candNames.length);
   });
 
-  it('never reduces stats during trainStaff even when stats exceed talent/95, refuses to charge at 99, and raises waiter wages', () => {
+  it('never reduces stats during trainStaff, enforces talent soft cap (+1 and 1.8x cost), refuses to charge at 99, and raises waiter wages', () => {
     const sim = new BistroSimulation('tokyo', '夢幻洋食屋', 'standard', false);
     sim.cash = 50000;
 
@@ -611,10 +621,15 @@ describe('Dream Bistro Simulation Core', () => {
     chef.stats.mobility = 92;
     chef.stats.technique = 97;
     chef.stats.stability = 98;
+    expect(isStaffOverTalentCap(chef)).toBe(true);
+    const overCapCost = calcStaffTrainingCost(0, true).cashCost; // $4,000
+    expect(overCapCost).toBe(4000);
+    const cashBeforeChef = sim.cash;
 
     expect(sim.trainStaff(chef.id)).toBe(true);
-    expect(chef.stats.mobility).toBe(95);
-    expect(chef.stats.technique).toBe(99);
+    expect(cashBeforeChef - sim.cash).toBe(overCapCost);
+    expect(chef.stats.mobility).toBe(93);
+    expect(chef.stats.technique).toBe(98);
     expect(chef.stats.stability).toBe(99);
 
     // Waiter whose stats exceed talent (55) and 95
@@ -624,6 +639,14 @@ describe('Dream Bistro Simulation Core', () => {
     waiter.stats.charm = 97;
     waiter.stats.observation = 98;
 
+    expect(sim.trainStaff(waiter.id)).toBe(true);
+    expect(waiter.stats.mobility).toBe(97);
+    expect(waiter.stats.charm).toBe(98);
+    expect(waiter.stats.observation).toBe(99);
+
+    // Train twice more to reach 99 across all trainable stats
+    sim.kairoPoints.culinary = 50;
+    expect(sim.trainStaff(waiter.id)).toBe(true);
     expect(sim.trainStaff(waiter.id)).toBe(true);
     expect(waiter.stats.mobility).toBe(99);
     expect(waiter.stats.charm).toBe(99);
@@ -833,6 +856,287 @@ describe('Dream Bistro Simulation Core', () => {
     expect(sbx.applySuggestedPrices()).toBe(true);
     expect(sbx.launchCampaign('tv_ad')).toBe(true);
     expect(sbx.isDishUnlocked('dream_wagyu')).toBe(true);
+  });
+
+  it('applies active positive traits and Two Point flaws across taste, speed, morale, wages, duties, and waste', () => {
+    const sim = new BistroSimulation('kyoto_jp', '特性驗證亭', 'standard', false);
+    sim.setRngSeed(12345);
+    const chef = sim.staff.find((s) => s.hired && s.role === 'chef')!;
+    const waiter = sim.staff.find((s) => s.hired && s.role === 'waiter')!;
+    const omurice = sim.dishes.find((d) => d.id === 'omurice')!;
+    const sushi = sim.dishes.find((d) => d.id === 'jp_nigiri_sushi')!;
+    const arch = CUSTOMER_ARCHETYPES.OFFICE_WORKER;
+
+    // 1. perfectionist: +14 taste, -24% cook speed
+    const baseChef = { ...chef, traits: [], archetype: 'specialist' as const };
+    const perfChef = { ...chef, traits: ['perfectionist'], archetype: 'specialist' as const };
+    const tBase = calcDishTasteScore(omurice, baseChef, arch, 0, () => 0.5);
+    const tPerf = calcDishTasteScore(omurice, perfChef, arch, 0, () => 0.5);
+    expect(tPerf).toBe(Math.min(100, tBase + 14));
+    expect(getStaffTraitModifiers(perfChef).cookSpeedBonus).toBeCloseTo(-0.24, 2);
+
+    // Measure actual cook progress slowing under perfectionist
+    sim.staff = sim.staff.filter((s) => !s.hired || s.role === 'waiter' || s.id === chef.id);
+    chef.archetype = 'specialist';
+    chef.traits = [];
+    const tableId = sim.furniture.find((f) => f.type.startsWith('table_'))!.id;
+    sim.kitchenOrders = [
+      {
+        id: 'ord_spd_base',
+        partyId: 'p1',
+        tableId,
+        dishId: 'omurice',
+        pricePaid: 220,
+        memberIndex: 0,
+        status: 'COOKING',
+        chefId: chef.id,
+        waiterId: null,
+        cookProgress: 0,
+        cookDuration: 10,
+        passWaitMins: 0,
+        tasteScore: 70,
+      },
+    ];
+    sim.fixedTick(0.1);
+    const baseProg = sim.kitchenOrders[0].cookProgress;
+
+    chef.traits = ['perfectionist'];
+    sim.kitchenOrders[0].cookProgress = 0;
+    sim.kitchenOrders[0].status = 'COOKING';
+    sim.fixedTick(0.1);
+    const perfProg = sim.kitchenOrders[0].cookProgress;
+    expect(perfProg).toBeLessThan(baseProg * 0.82);
+
+    // 2. speed_walker: +22% waiter walk speed
+    expect(getStaffTraitModifiers({ ...waiter, traits: ['speed_walker'] }).walkSpeedBonus).toBeCloseTo(0.22, 2);
+    waiter.traits = [];
+    waiter.state = 'WALKING';
+    waiter.x = 2;
+    waiter.z = 6;
+    waiter.path = [{ tx: 8, tz: 6 }];
+    const xStart = waiter.x;
+    const zStart = waiter.z;
+    sim.fixedTick(0.1);
+    const baseDist = Math.hypot(waiter.x - xStart, waiter.z - zStart);
+
+    waiter.traits = ['speed_walker'];
+    waiter.state = 'WALKING';
+    waiter.x = 2;
+    waiter.z = 6;
+    waiter.path = [{ tx: 8, tz: 6 }];
+    sim.fixedTick(0.1);
+    const fastDist = Math.hypot(waiter.x - xStart, waiter.z - zStart);
+    expect(baseDist).toBeGreaterThan(0);
+    expect(fastDist).toBeGreaterThan(baseDist * 1.18);
+
+    // 3. germaphobe: -7 morale when cleanliness < 78 at endDay, 0 penalty when >= 78
+    waiter.traits = ['germaphobe'];
+    waiter.morale = 80;
+    sim.floorDirt = 0;
+    sim.restroomDirt = 0;
+    sim.endDay();
+    expect(waiter.morale).toBe(80); // clean >= 78
+
+    sim.floorDirt = 60; // drops cleanliness well below 78
+    sim.endDay();
+    expect(waiter.morale).toBe(73);
+
+    // 4. prima_donna: +10 VIP eval bonus & -10 morale when dailyWage < 1.08 * fairWage
+    chef.traits = ['prima_donna'];
+    expect(getStaffTraitModifiers(chef).vipEvalBonus).toBe(10);
+    const fair = calcFairDailyWage(chef);
+    chef.dailyWage = Math.floor(fair * 1.0); // below 1.08x
+    chef.morale = 80;
+    sim.startNextDay();
+    expect(chef.morale).toBe(70);
+
+    chef.dailyWage = Math.ceil(fair * 1.12); // >= 1.08x
+    chef.morale = 80;
+    sim.startNextDay();
+    expect(chef.morale).toBe(84);
+
+    // 5. shy_greeter: -25% charm/service on host/cashier, 0 penalty on serve/clean
+    waiter.traits = ['shy_greeter'];
+    waiter.stats.charm = 80;
+    const hostEval = calcWaiterEffectiveCharm(waiter, 'host');
+    const cashEval = calcWaiterEffectiveCharm(waiter, 'cashier');
+    const serveEval = calcWaiterEffectiveCharm(waiter, 'serve');
+    const cleanEval = calcWaiterEffectiveCharm(waiter, 'clean');
+    expect(hostEval.shyPenalized).toBe(true);
+    expect(hostEval.charm).toBe(60);
+    expect(cashEval.charm).toBe(60);
+    expect(serveEval.shyPenalized).toBe(false);
+    expect(serveEval.charm).toBe(80);
+    expect(cleanEval.charm).toBe(80);
+
+    // 6. prodigy: +50% training stat gain & +40% XP gain
+    sim.cash = 100000;
+    sim.kairoPoints.culinary = 50;
+    chef.traits = ['prodigy'];
+    chef.stats.talent = 95;
+    chef.stats.learning = 10; // low learning so bonus roll rarely fires
+    chef.stats.technique = 40;
+    chef.stats.mobility = 40;
+    chef.stats.stability = 40;
+    chef.trainCount = 0;
+    sim.setRngSeed(999);
+    expect(sim.trainStaff(chef.id)).toBe(true);
+    expect(chef.stats.technique).toBeGreaterThanOrEqual(46); // round(4 * 1.5) = 6
+    expect(chef.stats.mobility).toBeGreaterThanOrEqual(45); // round(3 * 1.5) = 5
+
+    // 7. jp_artisan: +15 Japanese taste & reduces perishable waste at endDay
+    const jpNormal = calcDishTasteScore(sushi, { ...chef, traits: [], archetype: 'specialist' }, arch, 0, () => 0.5);
+    const jpArt = calcDishTasteScore(sushi, { ...chef, traits: ['jp_artisan'], archetype: 'specialist' }, arch, 0, () => 0.5);
+    expect(jpArt).toBe(Math.min(100, jpNormal + 15));
+    chef.traits = ['jp_artisan'];
+    omurice.remainingStock = 20;
+    sim.endDay();
+    expect(omurice.remainingStock).toBeGreaterThanOrEqual(2); // 10% preserved even with 0 fridges!
+
+    // 8. slow_starter: -15% before 13:00, +15% from 17:00+
+    const slowMods = getStaffTraitModifiers({ ...chef, traits: ['slow_starter'] });
+    expect(getTimeOfDaySpeedMult(slowMods, 11 * 60 + 30)).toBeCloseTo(0.85, 2);
+    expect(getTimeOfDaySpeedMult(slowMods, 14 * 60)).toBeCloseTo(1.0, 2);
+    expect(getTimeOfDaySpeedMult(slowMods, 18 * 60 + 30)).toBeCloseTo(1.15, 2);
+  });
+
+  it('generates genuine stat spread across all 4 archetypes with zero dead traits across catalogs & pools', () => {
+    // Every trait in STAFF_CATALOG must be a valid active trait ID
+    for (const member of STAFF_CATALOG) {
+      expect(member.archetype).toBeDefined();
+      expect(member.traits.length).toBeGreaterThan(0);
+      for (const tid of member.traits) {
+        expect(STAFF_TRAIT_BY_ID[tid]).toBeDefined();
+      }
+    }
+
+    let seed = 4242;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const pool = generateRandomCandidatePool(rng, 10, 'kyoto_jp', new Set(), 2);
+    const archetypes = new Set(pool.map((m) => m.archetype));
+    expect(archetypes.has('rookie')).toBe(true);
+    expect(archetypes.has('specialist')).toBe(true);
+    expect(archetypes.has('veteran')).toBe(true);
+    expect(archetypes.has('quirky')).toBe(true);
+
+    for (const m of pool) {
+      for (const tid of m.traits) {
+        expect(STAFF_TRAIT_BY_ID[tid]).toBeDefined();
+      }
+    }
+
+    const rookie = pool.find((m) => m.archetype === 'rookie')!;
+    const specialist = pool.find((m) => m.archetype === 'specialist')!;
+    const veteran = pool.find((m) => m.archetype === 'veteran')!;
+    const quirkyChef = pool.find((m) => m.archetype === 'quirky' && m.role === 'chef')!;
+
+    expect(rookie.stats.talent).toBeGreaterThanOrEqual(84);
+    expect(rookie.dailyWage).toBeLessThanOrEqual(210);
+    expect(veteran.dailyWage).toBeGreaterThanOrEqual(880);
+    expect(quirkyChef.specialtyCategory).toBeDefined();
+    expect(quirkyChef.weakCategory).toBeDefined();
+    expect(quirkyChef.specialtyCategory).not.toBe(quirkyChef.weakCategory);
+
+    // Specialist must have wide primary vs secondary stat spread (>= 40)
+    const vals = [
+      specialist.stats.mobility,
+      specialist.stats.technique,
+      specialist.stats.stability,
+      specialist.stats.charm,
+      specialist.stats.endurance,
+    ];
+    expect(Math.max(...vals) - Math.min(...vals)).toBeGreaterThanOrEqual(40);
+  });
+
+  it('scales stamina drain by endurance/fragile_stamina and XP gain by learning/prodigy', () => {
+    const sim = new BistroSimulation('tokyo', '耐力學習測試', 'standard', false);
+    const [chefA, waiterA] = sim.staff.filter((s) => s.hired);
+    // Test endurance + fragile_stamina drain directly
+    chefA.role = 'chef';
+    chefA.state = 'COOKING';
+    chefA.stamina = 100;
+    chefA.traits = [];
+    chefA.stats.endurance = 95;
+    waiterA.role = 'waiter';
+    waiterA.state = 'WALKING';
+    waiterA.stamina = 100;
+    waiterA.traits = ['fragile_stamina'];
+    waiterA.stats.endurance = 15;
+    // Freeze movement path so waiter stays busy during 1 tick
+    waiterA.path = [{ tx: 2, tz: 2 }, { tx: 10, tz: 10 }];
+    sim.fixedTick(0.1);
+    const highEndLoss = 100 - chefA.stamina;
+    const lowEndFragileLoss = 100 - waiterA.stamina;
+    expect(lowEndFragileLoss).toBeGreaterThan(highEndLoss * 2);
+
+    // Compare prodigy + high learning XP vs low learning XP
+    const fastLearner = { ...chefA, xp: 0, morale: 80, traits: ['prodigy'], stats: { ...chefA.stats, learning: 92 } };
+    const slowLearner = { ...chefA, xp: 0, morale: 80, traits: [], stats: { ...chefA.stats, learning: 15 } };
+    const grant = (sim as unknown as { grantStaffXp: (m: typeof chefA, x: number) => void }).grantStaffXp.bind(sim);
+    grant(fastLearner, 20);
+    grant(slowLearner, 20);
+    expect(fastLearner.xp).toBeGreaterThan(slowLearner.xp * 2.5);
+  });
+
+  it('activates equipment perks on Damascus knife, Yanagiba blade, and Italian loafers', () => {
+    const sim = new BistroSimulation('kyoto_jp', '裝備詞條測試', 'standard', false);
+    const chef = sim.staff.find((s) => s.hired && s.role === 'chef')!;
+    const waiter = sim.staff.find((s) => s.hired && s.role === 'waiter')!;
+    const eqDamascus = { uid: 'test_damascus', defId: 'eq_damascus_knife', equippedByStaffId: chef.id };
+    const eqYanagiba = { uid: 'test_yanagiba', defId: 'eq_yanagiba_blade', equippedByStaffId: chef.id };
+    const eqLoafers = { uid: 'test_loafers', defId: 'eq_italian_loafers', equippedByStaffId: waiter.id };
+    sim.ownedEquipment.push(eqDamascus, eqYanagiba, eqLoafers);
+
+    chef.equippedToolUid = eqDamascus.uid;
+    const damMods = getStaffTraitModifiers(chef, sim.ownedEquipment);
+    expect(damMods.jpGrillCookSpeedBonus).toBeCloseTo(0.25, 2);
+    expect(damMods.staminaDrainDelta).toBeGreaterThanOrEqual(0.12);
+
+    chef.equippedToolUid = eqYanagiba.uid;
+    const yanMods = getStaffTraitModifiers(chef, sim.ownedEquipment);
+    expect(yanMods.jpTasteBonus).toBeGreaterThanOrEqual(15);
+    expect(yanMods.vipEvalBonus).toBeGreaterThanOrEqual(8);
+
+    waiter.equippedAttireUid = eqLoafers.uid;
+    const loafMods = getStaffTraitModifiers(waiter, sim.ownedEquipment);
+    expect(loafMods.walkSpeedBonus).toBeGreaterThanOrEqual(0.18);
+    expect(loafMods.negateButterfingers).toBe(true);
+  });
+
+  it('safely migrates legacy plain-string staff traits in v3 and v4 saves without errors', () => {
+    const sim = new BistroSimulation('tokyo', '舊特質遷移測試', 'standard', false);
+    const legacy = sim.serialize() as unknown as Record<string, unknown>;
+    legacy.version = 4;
+    const staffArr = (legacy.staff as Array<Record<string, unknown>>).map((s, idx) => {
+      const copy = { ...s };
+      delete copy.archetype;
+      copy.traits =
+        idx === 0
+          ? ['穩紮穩打', '飯麵達人']
+          : idx === 1
+            ? ['潛力新人', '火候大師', '不存在的舊特質']
+            : ['未知字串'];
+      return copy;
+    });
+    legacy.staff = staffArr;
+
+    const migrated = migrateSaveState(legacy);
+    expect(migrated.staff[0].traits).toEqual(['iron_steady', 'slow_starter']);
+    expect(migrated.staff[1].traits).toEqual(['heat_master']);
+    expect(migrated.staff[2].traits.length).toBe(1);
+    expect(STAFF_TRAIT_BY_ID[migrated.staff[2].traits[0]]).toBeDefined();
+    expect(migrated.staff.every((m) => Boolean(m.archetype))).toBe(true);
+
+    const restored = new BistroSimulation('tokyo', 'Restored', 'standard', false);
+    expect(() => restored.deserialize(legacy as unknown as ReturnType<typeof sim.serialize>)).not.toThrow();
+    for (const s of restored.staff) {
+      for (const tid of s.traits) {
+        expect(STAFF_TRAIT_BY_ID[tid]).toBeDefined();
+      }
+    }
   });
 });
 

@@ -7,8 +7,10 @@ import type {
   MysteryOrgId,
   NationalityCode,
   RestaurantTraitDef,
+  StaffArchetype,
   StaffMember,
   StaffRarity,
+  StaffTraitDef,
 } from './types';
 import type { ShowcaseArtKey } from '../art/showcaseAssets';
 
@@ -33,6 +35,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '🔪',
     description: '手工鍛造波紋鋼主廚刀：廚藝 +14、穩定 +8。',
     statBonus: { technique: 14, stability: 8 },
+    perkLabel: '和食/燒烤出餐 +25% · 體力消耗 +12%',
+    perkEffect: { jpGrillCookSpeedBonus: 0.25, staminaDrainDelta: 0.12 },
   },
   {
     id: 'eq_yanagiba_blade',
@@ -43,6 +47,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '⚔️',
     description: '日本職人工坊名刀：廚藝 +20、創意 +12、熱情 +8！',
     statBonus: { technique: 20, flair: 12, passion: 8 },
+    perkLabel: '和食/刺身美味 +15 · 食評家評價 +8',
+    perkEffect: { jpTasteBonus: 15, vipEvalBonus: 8 },
   },
   {
     id: 'eq_truffle_shaver',
@@ -53,6 +59,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '✨',
     description: '頂級法餐必備：廚藝 +16、創意 +18、魅力 +6！',
     statBonus: { technique: 16, flair: 18, charm: 6 },
+    perkLabel: '西式主菜/夢幻料理美味 +10 · 食評家 +10',
+    perkEffect: { westernDreamTasteBonus: 10, vipEvalBonus: 10 },
   },
   {
     id: 'eq_silver_tray',
@@ -63,6 +71,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '🍽️',
     description: '輕巧防滑純銀托盤：機動 +14、魅力 +12。',
     statBonus: { mobility: 14, charm: 12 },
+    perkLabel: '端盤移速 +15% · 小費 +10%',
+    perkEffect: { carrySpeedBonus: 0.15, tipBonus: 0.1 },
   },
   {
     id: 'eq_kyoto_teapot',
@@ -73,6 +83,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '🫖',
     description: '優雅茶道禮儀加持：魅力 +16、觀察 +10。',
     statBonus: { charm: 16, observation: 10 },
+    perkLabel: '酒水推銷 +18% · 服務評價 +8',
+    perkEffect: { drinkUpsellBonus: 0.18, serviceScoreBonus: 8 },
   },
   {
     id: 'eq_brass_stopwatch',
@@ -83,6 +95,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '⏱️',
     description: '精準掌握出餐節奏：機動 +10、穩定 +10。',
     statBonus: { mobility: 10, stability: 10 },
+    perkLabel: '出餐速度 +8% · 收銀耗時 -15%',
+    perkEffect: { cookSpeedBonus: 0.08, checkoutDurationMult: 0.85 },
   },
   {
     id: 'eq_golden_toque',
@@ -93,6 +107,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '👨‍🍳',
     description: '傳奇主廚榮譽象徵：廚藝 +15、熱情 +15、穩定 +12！',
     statBonus: { technique: 15, passion: 15, stability: 12 },
+    perkLabel: '全料理美味 +8 · 消除低品質波動',
+    perkEffect: { tasteBonus: 8, noNegativeVariance: true },
   },
   {
     id: 'eq_italian_loafers',
@@ -103,6 +119,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '👞',
     description: '滿場飛奔不累腳：機動 +16、耐力 +14。',
     statBonus: { mobility: 16, endurance: 14 },
+    perkLabel: '移動速度 +18% · 免疫「偶爾手滑」失誤',
+    perkEffect: { walkSpeedBonus: 0.18, negateButterfingers: true },
   },
   {
     id: 'eq_michelin_apron',
@@ -113,6 +131,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '🎽',
     description: '俐落體面工作服：魅力 +10、學習 +12、耐力 +8。',
     statBonus: { charm: 10, learning: 12, endurance: 8 },
+    perkLabel: '經驗獲取 +25% · 體力消耗 -12%',
+    perkEffect: { xpGainMult: 0.25, staminaDrainDelta: -0.12 },
   },
   {
     id: 'eq_silk_bowtie',
@@ -123,6 +143,8 @@ export const EQUIPMENT_CATALOG: EquipmentDef[] = [
     icon: '🎀',
     description: '貴賓最愛極致儀態：魅力 +18、觀察 +10！',
     statBonus: { charm: 18, observation: 10 },
+    perkLabel: '服務評價 +10 · 小費 +12% · 食評家 +6',
+    perkEffect: { serviceScoreBonus: 10, tipBonus: 0.12, vipEvalBonus: 6 },
   },
 ];
 
@@ -552,9 +574,301 @@ const WAITER_BIOS: string[] = [
   '記憶力驚人，善於推薦佐餐紅酒與清酒拉高客單價！',
 ];
 
-const CHEF_TRAIT_POOL = ['火候大師', '和食匠心', '鐵板高手', '疾風切配', '醬汁魔術師', '零失誤穩定', '創意靈感'];
-const WAITER_TRAIT_POOL = ['四語接待', '神速步法', '微笑魅力', '收銀達人', '潔癖清潔', '酒水推銷'];
+// --- 7. Active Staff Trait & Flaw Catalog (10 Positive + 7 Two-Point Flaws; ZERO dead traits!) ---
+export const STAFF_TRAIT_CATALOG: StaffTraitDef[] = [
+  // Positive Traits (10)
+  {
+    id: 'heat_master',
+    name: '火候大師',
+    polarity: 'positive',
+    roleScope: 'chef',
+    summary: '燒烤/熱食美味 +12 · 烹飪耗時 -10%',
+    effects: { grillTasteBonus: 12, grillCookTimeMult: 0.9 },
+  },
+  {
+    id: 'jp_artisan',
+    name: '和食匠心',
+    polarity: 'positive',
+    roleScope: 'chef',
+    summary: '和食美味 +15 · 打烊食材損耗 -10%',
+    effects: { jpTasteBonus: 15, wasteReduction: 0.1 },
+  },
+  {
+    id: 'flash_knife',
+    name: '疾風切配',
+    polarity: 'positive',
+    roleScope: 'chef',
+    summary: '出餐速度 +20% · 工作體力消耗 +8%',
+    effects: { cookSpeedBonus: 0.2, staminaDrainDelta: 0.08 },
+  },
+  {
+    id: 'iron_steady',
+    name: '零失誤穩定',
+    polarity: 'positive',
+    roleScope: 'chef',
+    summary: '穩定等效 +15 · 消除負面品質波動',
+    effects: { stabilityBonus: 15, noNegativeVariance: true },
+  },
+  {
+    id: 'speed_walker',
+    name: '神速步法',
+    polarity: 'positive',
+    roleScope: 'waiter',
+    summary: '移動速度 +22%',
+    effects: { walkSpeedBonus: 0.22 },
+  },
+  {
+    id: 'smile_angel',
+    name: '微笑天使',
+    polarity: 'positive',
+    roleScope: 'waiter',
+    summary: '服務評價 +12 · 小費收益 +15%',
+    effects: { serviceScoreBonus: 12, tipBonus: 0.15 },
+  },
+  {
+    id: 'pro_cashier',
+    name: '神速收銀',
+    polarity: 'positive',
+    roleScope: 'waiter',
+    summary: '結帳耗時 -40% · 零收銀延遲',
+    effects: { checkoutDurationMult: 0.6, zeroBillingDelay: true },
+  },
+  {
+    id: 'neat_freak_pro',
+    name: '閃電清潔',
+    polarity: 'positive',
+    roleScope: 'waiter',
+    summary: '收桌與廁所清潔速度 +60%',
+    effects: { cleanSpeedBonus: 0.6 },
+  },
+  {
+    id: 'prodigy',
+    name: '天賦異稟',
+    polarity: 'positive',
+    roleScope: 'any',
+    summary: '特訓能力成長 +50% · 經驗獲取 +40%',
+    effects: { trainGainMult: 0.5, xpGainMult: 0.4 },
+  },
+  {
+    id: 'sommelier_eye',
+    name: '酒水推銷',
+    polarity: 'positive',
+    roleScope: 'waiter',
+    summary: '服務客人加點酒水機率 +22%',
+    effects: { drinkUpsellBonus: 0.22 },
+  },
+  // Negative Flaws — Two Point Style (7)
+  {
+    id: 'perfectionist',
+    name: '完美主義',
+    polarity: 'negative',
+    roleScope: 'chef',
+    summary: '料理美味 +14 · 但烹飪速度 -24%',
+    effects: { tasteBonus: 14, cookSpeedBonus: -0.24 },
+  },
+  {
+    id: 'germaphobe',
+    name: '重度潔癖',
+    polarity: 'negative',
+    roleScope: 'any',
+    summary: '清潔速度 +50% · 打烊清潔度 <78 時士氣 -7',
+    effects: { cleanSpeedBonus: 0.5, germaphobeCleanThreshold: 78, germaphobeMoralePenalty: -7 },
+  },
+  {
+    id: 'prima_donna',
+    name: '高傲名廚',
+    polarity: 'negative',
+    roleScope: 'chef',
+    summary: '食評家評價 +10 · 日薪 < 行情 1.08× 每日士氣 -10',
+    effects: { vipEvalBonus: 10, wageDemandMult: 1.08, wageDemandMoralePenalty: -10 },
+  },
+  {
+    id: 'fragile_stamina',
+    name: '體力薄弱',
+    polarity: 'negative',
+    roleScope: 'any',
+    summary: '工作時體力消耗 +35%',
+    effects: { staminaDrainDelta: 0.35 },
+  },
+  {
+    id: 'butterfingers',
+    name: '偶爾手滑',
+    polarity: 'negative',
+    roleScope: 'waiter',
+    summary: '端盤移速 -10% · 送餐 6% 機率重擺 (+2.5秒，穩定≥70免疫)',
+    effects: {
+      carrySpeedBonus: -0.1,
+      butterfingersChance: 0.06,
+      butterfingersDelayMins: 5.0,
+      butterfingersStabilitySafe: 70,
+    },
+  },
+  {
+    id: 'shy_greeter',
+    name: '社恐內向',
+    polarity: 'negative',
+    roleScope: 'waiter',
+    summary: '指派帶位或收銀時魅力/服務 -25%（適合專職上菜/清潔）',
+    effects: { shyDutyPenalty: 0.25 },
+  },
+  {
+    id: 'slow_starter',
+    name: '慢熱型',
+    polarity: 'negative',
+    roleScope: 'any',
+    summary: '13:00 前效率 -15% · 17:00 晚餐後效率 +15%',
+    effects: {
+      slowStarterBeforeHour: 13,
+      slowStarterEarlyDelta: -0.15,
+      slowStarterDinnerHour: 17,
+      slowStarterDinnerDelta: 0.15,
+    },
+  },
+];
+
+export const STAFF_TRAIT_BY_ID: Record<string, StaffTraitDef> = Object.fromEntries(
+  STAFF_TRAIT_CATALOG.map((t) => [t.id, t])
+);
+
+export const STAFF_ARCHETYPE_META: Record<
+  StaffArchetype,
+  { id: StaffArchetype; label: string; shortLabel: string; color: string; bg: string; summary: string }
+> = {
+  rookie: {
+    id: 'rookie',
+    label: '潛力白紙',
+    shortLabel: '白紙',
+    color: '#1e633a',
+    bg: 'rgba(46, 125, 79, 0.14)',
+    summary: '低日薪、高天賦與學習力，長期培育報酬率最高！',
+  },
+  specialist: {
+    id: 'specialist',
+    label: '極端偏科',
+    shortLabel: '偏科',
+    color: '#1d568a',
+    bg: 'rgba(59, 130, 184, 0.15)',
+    summary: '單項強悍但短板明顯，搭配職責勾選可發揮最大戰力！',
+  },
+  veteran: {
+    id: 'veteran',
+    label: '高薪即戰',
+    shortLabel: '即戰',
+    color: '#8f5a00',
+    bg: 'rgba(218, 165, 32, 0.2)',
+    summary: '數值紮實即刻上手，但日薪與簽約金高昂。',
+  },
+  quirky: {
+    id: 'quirky',
+    label: '怪咖專才',
+    shortLabel: '怪咖',
+    color: '#73389e',
+    bg: 'rgba(130, 88, 210, 0.15)',
+    summary: '專精領域美味/速度 +28%，弱項 -25%，並附帶鮮明個性缺點。',
+  },
+};
+
+export const LEGACY_TRAIT_NAME_MAP: Record<string, string | null> = {
+  // Drop legacy rarity strings
+  傳奇星才: null,
+  精銳好手: null,
+  潛力新人: null,
+  // Direct legacy names -> active trait IDs
+  火候大師: 'heat_master',
+  和食匠心: 'jp_artisan',
+  鐵板高手: 'heat_master',
+  疾風切配: 'flash_knife',
+  醬汁魔術師: 'perfectionist',
+  零失誤穩定: 'iron_steady',
+  創意靈感: 'prodigy',
+  四語接待: 'smile_angel',
+  神速步法: 'speed_walker',
+  微笑魅力: 'smile_angel',
+  收銀達人: 'pro_cashier',
+  潔癖清潔: 'germaphobe',
+  酒水推銷: 'sommelier_eye',
+  // Legacy STAFF_CATALOG descriptors
+  穩紮穩打: 'iron_steady',
+  飯麵達人: 'slow_starter',
+  隱藏奇才: 'prodigy',
+  學習飛快: 'prodigy',
+  '高薪陷阱？': 'prima_donna',
+  紙上談兵: 'perfectionist',
+  甜點新星: 'prodigy',
+  人氣滿點: 'smile_angel',
+  義式靈魂: 'heat_master',
+  高顏值擺盤: 'perfectionist',
+  醬汁專家: 'iron_steady',
+  極致穩定: 'iron_steady',
+  牛排魔人: 'heat_master',
+  鐵腕快火: 'flash_knife',
+  傳說主廚: 'jp_artisan',
+  神速刀工: 'flash_knife',
+  職人堅持: 'iron_steady',
+  微笑天使: 'smile_angel',
+  活力十足: 'speed_walker',
+  零失誤收銀: 'pro_cashier',
+  優雅帶位: 'smile_angel',
+  自戀跑腿王: 'speed_walker',
+  觀察力低: 'shy_greeter',
+  神速送餐: 'speed_walker',
+  鋼鐵雙腿: 'neat_freak_pro',
+  貴賓寵兒: 'smile_angel',
+  極致禮儀: 'sommelier_eye',
+  鷹眼觀察: 'germaphobe',
+  全能王牌: 'smile_angel',
+  星級魅力: 'sommelier_eye',
+};
+
+export function normalizeStaffTraits(
+  traits: ReadonlyArray<string> | undefined,
+  role: 'chef' | 'waiter'
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of traits ?? []) {
+    if (STAFF_TRAIT_BY_ID[raw]) {
+      if (!seen.has(raw)) {
+        seen.add(raw);
+        out.push(raw);
+      }
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(LEGACY_TRAIT_NAME_MAP, raw)) {
+      const mapped = LEGACY_TRAIT_NAME_MAP[raw];
+      if (mapped && STAFF_TRAIT_BY_ID[mapped] && !seen.has(mapped)) {
+        seen.add(mapped);
+        out.push(mapped);
+      }
+    }
+  }
+  if (out.length === 0) {
+    out.push(role === 'chef' ? 'iron_steady' : 'smile_angel');
+  }
+  return out;
+}
+
+export function inferStaffArchetype(
+  member: Pick<StaffMember, 'archetype' | 'rarity' | 'stats' | 'traits' | 'weakCategory'>
+): StaffArchetype {
+  if (member.archetype && STAFF_ARCHETYPE_META[member.archetype]) {
+    return member.archetype;
+  }
+  if (member.weakCategory) return 'quirky';
+  if (member.rarity === 'legendary') return 'veteran';
+  if (member.stats && member.stats.talent >= 85 && member.stats.technique < 50 && member.stats.charm < 50) {
+    return 'rookie';
+  }
+  return 'specialist';
+}
+
 const CHEF_SPECS: DishCategory[] = ['GRILL_FRIED', 'PASTA_RICE', 'JAPANESE', 'DESSERT', 'SOUP_SALAD'];
+const CHEF_POS_TRAITS = ['heat_master', 'jp_artisan', 'flash_knife', 'iron_steady'];
+const CHEF_QUIRKY_FLAWS = ['perfectionist', 'germaphobe', 'slow_starter'];
+const WAITER_POS_TRAITS = ['speed_walker', 'smile_angel', 'pro_cashier', 'neat_freak_pro', 'sommelier_eye'];
+const WAITER_QUIRKY_FLAWS = ['germaphobe', 'slow_starter', 'butterfingers'];
+const MINOR_FLAWS_CHEF = ['fragile_stamina', 'slow_starter', 'germaphobe'];
+const MINOR_FLAWS_WAITER = ['butterfingers', 'slow_starter', 'fragile_stamina'];
 
 let randStaffSeq = 1;
 
@@ -570,111 +884,232 @@ export function generateRandomCandidatePool(
   const usedChefAvatars = new Set<string>(['chef-head', 'chef-steak']);
   const usedWaiterAvatars = new Set<string>(['waiter-star', 'waiter-sakura']);
 
+  const randRange = (min: number, max: number) => Math.round(min + rng() * (max - min));
+  const pick = <T,>(arr: ReadonlyArray<T>): T => arr[Math.floor(rng() * arr.length)];
+
   for (let i = 0; i < count; i++) {
     const role: 'chef' | 'waiter' = i % 2 === 0 ? 'chef' : 'waiter';
-    // Weighted nationality favoring local stage flavor while mixing all 5 nations!
     let nat: NationalityCode = ALL_NATIONALITIES[i % ALL_NATIONALITIES.length];
     if (rng() < 0.3) {
       if (scenarioId === 'kyoto_jp' || scenarioId === 'tokyo') nat = 'JP';
       else if (scenarioId === 'hongkong') nat = 'HK';
       else if (scenarioId === 'newyork') nat = 'US';
     } else if (rng() < 0.5) {
-      nat = ALL_NATIONALITIES[Math.floor(rng() * ALL_NATIONALITIES.length)];
+      nat = pick(ALL_NATIONALITIES);
     }
 
     const pickedName = pickUniqueStaffName(rng, nat, role, existingNames);
 
-    // Restaurant Star-Level gated rarity distribution:
-    // 1★: mostly R (1★ hireable) + preview SR (2★ locked) + 1 SSR (3★ locked)
-    // 2★: R (1★) & SR (2★ hireable) + preview SSR (3★ locked)
-    // 3★+: full access to R, SR, and SSR (3★/4★)!
+    // Deterministic archetype spread across the 10-slot pool so EVERY pool offers meaningful trade-offs:
+    // 0(C),1(W): rookie | 2(C),3(W),6(C): specialist | 4(C),5(W): quirky | 7(W),8(C),9(W): veteran
+    const slot = i % 10;
+    const archetype: StaffArchetype =
+      slot === 0 || slot === 1
+        ? 'rookie'
+        : slot === 2 || slot === 3 || slot === 6
+          ? 'specialist'
+          : slot === 4 || slot === 5
+            ? 'quirky'
+            : 'veteran';
+
     let rarity: StaffRarity;
-    if (starRating <= 1) {
-      rarity = i < 6 ? 'common' : i < 9 ? 'rare' : 'legendary';
-    } else if (starRating === 2) {
-      rarity = i < 3 ? 'common' : i < 8 ? 'rare' : 'legendary';
+    let unlockStar: number;
+    let level: number;
+    let dailyWage: number;
+    let signingFee: number;
+    let spec: DishCategory | undefined;
+    let weak: DishCategory | undefined;
+    let traits: string[];
+    let stats: StaffMember['stats'];
+
+    if (archetype === 'rookie') {
+      rarity = 'common';
+      unlockStar = 1;
+      level = 1;
+      dailyWage = Math.round(randRange(140, 210) / 10) * 10;
+      signingFee = Math.round((dailyWage * 4) / 100) * 100;
+      spec =
+        role === 'chef'
+          ? scenarioId === 'kyoto_jp' && rng() < 0.55
+            ? 'JAPANESE'
+            : pick(CHEF_SPECS)
+          : undefined;
+      traits = ['prodigy', pick(role === 'chef' ? MINOR_FLAWS_CHEF : MINOR_FLAWS_WAITER)];
+      stats = {
+        mobility: randRange(24, 38),
+        technique: randRange(24, 38),
+        stability: randRange(24, 38),
+        passion: randRange(48, 68),
+        flair: randRange(26, 40),
+        observation: randRange(26, 40),
+        charm: randRange(24, 38),
+        endurance: randRange(52, 72),
+        learning: randRange(75, 92),
+        talent: randRange(84, 96),
+      };
+    } else if (archetype === 'specialist') {
+      rarity = slot < 4 ? 'common' : 'rare';
+      unlockStar = slot < 4 ? 1 : 2;
+      level = rarity === 'rare' ? 2 : 1;
+      dailyWage = Math.round(randRange(360, 560) / 10) * 10;
+      signingFee = Math.round((dailyWage * 6) / 100) * 100;
+      if (role === 'waiter') {
+        const isPureRunner = rng() < 0.5;
+        if (isPureRunner) {
+          traits = [rng() < 0.5 ? 'speed_walker' : 'neat_freak_pro', 'shy_greeter'];
+          stats = {
+            mobility: randRange(78, 88),
+            technique: randRange(18, 30),
+            stability: randRange(46, 62),
+            passion: randRange(45, 65),
+            flair: randRange(30, 48),
+            observation: randRange(26, 42),
+            charm: randRange(18, 30),
+            endurance: randRange(60, 76),
+            learning: randRange(48, 66),
+            talent: randRange(66, 80),
+          };
+        } else {
+          traits = [rng() < 0.5 ? 'pro_cashier' : 'smile_angel', 'fragile_stamina'];
+          stats = {
+            mobility: randRange(38, 52),
+            technique: randRange(18, 30),
+            stability: randRange(60, 76),
+            passion: randRange(52, 70),
+            flair: randRange(50, 66),
+            observation: randRange(76, 86),
+            charm: randRange(78, 88),
+            endurance: randRange(20, 32),
+            learning: randRange(48, 66),
+            talent: randRange(66, 80),
+          };
+        }
+      } else {
+        const isFastWok = slot === 2;
+        spec = scenarioId === 'kyoto_jp' && rng() < 0.5 ? 'JAPANESE' : pick(CHEF_SPECS);
+        if (isFastWok) {
+          traits = ['flash_knife', 'fragile_stamina'];
+          stats = {
+            mobility: randRange(76, 88),
+            technique: randRange(76, 88),
+            stability: randRange(18, 32),
+            passion: randRange(58, 76),
+            flair: randRange(48, 66),
+            observation: randRange(38, 52),
+            charm: randRange(30, 46),
+            endurance: randRange(20, 32),
+            learning: randRange(48, 66),
+            talent: randRange(66, 80),
+          };
+        } else {
+          traits = ['iron_steady', 'slow_starter'];
+          stats = {
+            mobility: randRange(20, 32),
+            technique: randRange(78, 88),
+            stability: randRange(78, 88),
+            passion: randRange(56, 72),
+            flair: randRange(54, 70),
+            observation: randRange(46, 62),
+            charm: randRange(26, 40),
+            endurance: randRange(22, 32),
+            learning: randRange(48, 66),
+            talent: randRange(66, 80),
+          };
+        }
+      }
+    } else if (archetype === 'quirky') {
+      rarity = 'rare';
+      unlockStar = slot === 4 ? 1 : 2;
+      level = 2;
+      dailyWage = Math.round(randRange(420, 680) / 10) * 10;
+      signingFee = Math.round((dailyWage * 7) / 100) * 100;
+      if (role === 'chef') {
+        spec = scenarioId === 'kyoto_jp' && rng() < 0.55 ? 'JAPANESE' : pick(CHEF_SPECS);
+        const weakPool = CHEF_SPECS.filter((c) => c !== spec);
+        weak = pick(weakPool);
+        traits = [pick(CHEF_POS_TRAITS), pick(CHEF_QUIRKY_FLAWS)];
+      } else {
+        traits = [pick(WAITER_POS_TRAITS), pick(WAITER_QUIRKY_FLAWS)];
+      }
+      stats = {
+        mobility: randRange(48, 68),
+        technique: randRange(role === 'chef' ? 54 : 26, role === 'chef' ? 68 : 42),
+        stability: randRange(48, 68),
+        passion: randRange(58, 78),
+        flair: randRange(52, 72),
+        observation: randRange(48, 68),
+        charm: randRange(role === 'waiter' ? 54 : 38, role === 'waiter' ? 68 : 56),
+        endurance: randRange(48, 68),
+        learning: randRange(55, 74),
+        talent: randRange(74, 88),
+      };
     } else {
-      const roll = rng();
-      rarity = roll > 0.62 ? 'legendary' : roll > 0.22 ? 'rare' : 'common';
+      // veteran
+      const isLeg = slot >= 8;
+      rarity = isLeg ? 'legendary' : 'rare';
+      unlockStar = isLeg ? (slot === 8 && starRating >= 4 && rng() > 0.5 ? 4 : 3) : 2;
+      level = isLeg ? 3 : 2;
+      dailyWage = Math.round(randRange(880, 1450) / 10) * 10;
+      signingFee = Math.round((dailyWage * 10) / 100) * 100;
+      if (role === 'chef') {
+        spec = scenarioId === 'kyoto_jp' && rng() < 0.55 ? 'JAPANESE' : pick(CHEF_SPECS);
+        const pos = pick(['heat_master', 'jp_artisan', 'iron_steady']);
+        traits = rng() < 0.6 ? [pos, 'prima_donna'] : [pos, 'flash_knife'];
+      } else {
+        const pos = pick(['smile_angel', 'sommelier_eye', 'pro_cashier']);
+        const extra = pick(['speed_walker', 'neat_freak_pro', 'slow_starter']);
+        traits = pos === extra ? [pos] : [pos, extra];
+      }
+      const lo = isLeg ? 76 : 70;
+      const hi = isLeg ? 88 : 84;
+      stats = {
+        mobility: randRange(lo, hi),
+        technique: role === 'chef' ? randRange(lo, hi) : randRange(32, 48),
+        stability: randRange(lo, hi),
+        passion: randRange(70, 86),
+        flair: randRange(68, 86),
+        observation: randRange(lo, hi),
+        charm: role === 'waiter' ? randRange(lo, hi) : randRange(56, 72),
+        endurance: randRange(68, 86),
+        learning: randRange(35, 58),
+        talent: randRange(78, 92),
+      };
     }
-
-    const unlockStar =
-      rarity === 'legendary'
-        ? starRating >= 4 && rng() > 0.5
-          ? 4
-          : 3
-        : rarity === 'rare'
-          ? 2
-          : 1;
-    const statBase =
-      rarity === 'legendary' ? (unlockStar >= 4 ? 82 : 76) : rarity === 'rare' ? 60 : 45;
-    const statCap = rarity === 'legendary' ? 95 : rarity === 'rare' ? 76 : 60;
-    const randStat = (bias = 0) =>
-      Math.min(statCap, Math.max(32, Math.round(statBase + bias + (rng() * 14 - 6))));
-
-    const spec =
-      role === 'chef'
-        ? scenarioId === 'kyoto_jp' && rng() < 0.55
-          ? 'JAPANESE'
-          : CHEF_SPECS[Math.floor(rng() * CHEF_SPECS.length)]
-        : undefined;
-
-    const traitPool = role === 'chef' ? CHEF_TRAIT_POOL : WAITER_TRAIT_POOL;
-    const t1 = traitPool[Math.floor(rng() * traitPool.length)];
-    const t2 = traitPool[(traitPool.indexOf(t1) + 1 + Math.floor(rng() * (traitPool.length - 1))) % traitPool.length];
-    const rarityTag = rarity === 'legendary' ? '傳奇星才' : rarity === 'rare' ? '精銳好手' : '潛力新人';
 
     // Strictly separate Chef uniform portraits vs Waiter uniform portraits (never mix with civilian customer portraits!)
     const avatarList = role === 'chef' ? CHEF_AVATARS : WAITER_AVATARS;
     const usedSet = role === 'chef' ? usedChefAvatars : usedWaiterAvatars;
     const unusedAvatars = avatarList.filter((a) => !usedSet.has(a));
     const avatarPool = unusedAvatars.length > 0 ? unusedAvatars : avatarList;
-    const avatarId = avatarPool[Math.floor(rng() * avatarPool.length)];
+    const avatarId = pick(avatarPool);
     usedSet.add(avatarId);
 
     const spritePool = role === 'chef' ? CHEF_SPRITES : WAITER_SPRITES;
-    const spriteVariant = spritePool[Math.floor(rng() * spritePool.length)];
-
-    const dailyWage =
-      rarity === 'legendary'
-        ? 1150 + Math.round(rng() * 320)
-        : rarity === 'rare'
-          ? 720 + Math.round(rng() * 200)
-          : 440 + Math.round(rng() * 140);
-    const signingFee = Math.round((dailyWage * (rarity === 'legendary' ? 14 : rarity === 'rare' ? 9 : 5)) / 100) * 100;
+    const spriteVariant = pick(spritePool);
 
     randStaffSeq += 1;
     out.push({
       id: `cand_${Date.now().toString(36)}_${randStaffSeq}_${i}`,
       name: pickedName,
       role,
+      archetype,
       avatarId,
       nationality: nat,
       rarity,
       spriteVariant,
-      bio: (role === 'chef' ? CHEF_BIOS : WAITER_BIOS)[Math.floor(rng() * (role === 'chef' ? CHEF_BIOS.length : WAITER_BIOS.length))],
+      bio: pick(role === 'chef' ? CHEF_BIOS : WAITER_BIOS),
       unlockStar,
-      dailyWage: Math.round(dailyWage / 10) * 10,
+      dailyWage,
       signingFee,
-      traits: [rarityTag, t1, t2],
-      stats: {
-        mobility: randStat(role === 'waiter' ? 8 : 0),
-        technique: randStat(role === 'chef' ? 10 : -10),
-        stability: randStat(3),
-        passion: randStat(3),
-        flair: randStat(role === 'chef' ? 6 : 0),
-        observation: randStat(role === 'waiter' ? 8 : 0),
-        charm: randStat(role === 'waiter' ? 10 : -4),
-        endurance: randStat(3),
-        learning: randStat(5),
-        talent: randStat(rarity === 'legendary' ? 10 : 3),
-      },
+      traits: normalizeStaffTraits(traits, role),
+      stats,
       specialtyCategory: spec,
+      weakCategory: weak,
       hired: false,
       stamina: 100,
       morale: 84,
       xp: 0,
-      level: rarity === 'legendary' ? 3 : rarity === 'rare' ? 2 : 1,
+      level,
       duties: { host: true, cashier: true, serve: true, clean: true },
       badgeColor: badgePalette[i % badgePalette.length],
       equippedToolUid: null,

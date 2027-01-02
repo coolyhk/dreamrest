@@ -22,6 +22,8 @@ import {
   MYSTERY_ORG_LIST,
   TRAIT_CATALOG,
   generateRandomCandidatePool,
+  inferStaffArchetype,
+  normalizeStaffTraits,
 } from './expansionCatalogs';
 import {
   calcCustomerEvaluation,
@@ -35,9 +37,13 @@ import {
   calcStaffTrainingCost,
   calcTraitModifiers,
   calcUnitIngredientCost,
+  calcWaiterEffectiveCharm,
   clamp,
   getEffectiveStaffStats,
   getNextStarRequirements,
+  getStaffTraitModifiers,
+  getTimeOfDaySpeedMult,
+  isStaffOverTalentCap,
 } from './formulas';
 import { CURRENT_SAVE_VERSION, migrateSaveState } from './saveStorage';
 import {
@@ -400,6 +406,8 @@ export class BistroSimulation {
       const nat: NationalityCode = s.nationality ?? (isJapaneseStage ? 'JP' : s.id.includes('satomi') || s.id.includes('kobayashi') ? 'JP' : 'HK');
       return {
         ...s,
+        archetype: inferStaffArchetype(s),
+        traits: normalizeStaffTraits(s.traits, s.role),
         nationality: nat,
         rarity: s.rarity ?? 'common',
         specialtyCategory: isJapaneseStage && s.role === 'chef' ? 'JAPANESE' : s.specialtyCategory,
@@ -736,17 +744,20 @@ export class BistroSimulation {
     this.tickKitchenPass(dSimMin);
     this.tickSmartMiddayRestock(dSimMin);
 
-    // Light ambient dust & stamina drain (Prep Tables, AC Towers & Staff Coffee Machine reduce fatigue & recover stamina!)
+    // Light ambient dust & stamina drain (Prep Tables, AC Towers, Staff Coffee Machine, endurance & traits!)
     const staffDrainRate = (this.operations.closeHour - this.operations.openHour > 11 ? 1.35 : 1.0) * (dSimMin / 60);
     for (const s of this.staff) {
       if (!s.hired) continue;
       const effStats = getEffectiveStaffStats(s, this.ownedEquipment);
+      const staffMods = getStaffTraitModifiers(s, this.ownedEquipment);
       const busy = s.state !== 'IDLE';
       const roleSave = s.role === 'chef' ? kitchen.staminaSaveMult : Math.max(0.7, 1 - kitchen.coffeeMachineCount * 0.15 - kitchen.acTowerCount * 0.06);
       if (!busy && kitchen.staffRecoveryBonus > 0) {
         s.stamina = clamp(s.stamina + 4.5 * kitchen.staffRecoveryBonus * (dSimMin / 60), 5, 100);
       } else {
-        const drain = (7.2 - 3.2 * (effStats.endurance / 100)) * (busy ? 1.25 : 0.55) * staffDrainRate * roleSave;
+        const enduranceMult = 1.35 - 0.7 * (effStats.endurance / 100);
+        const traitDrainMult = Math.max(0.5, 1 + (busy ? staffMods.staminaDrainDelta : 0));
+        const drain = 5.4 * enduranceMult * (busy ? 1.25 : 0.55) * staffDrainRate * roleSave * traitDrainMult;
         s.stamina = clamp(s.stamina - drain, 5, 100);
       }
     }
@@ -895,6 +906,9 @@ export class BistroSimulation {
       nationality,
       portraitId,
       streetDir,
+      waiterServiceBonus: 0,
+      waiterTipBonus: 0,
+      staffVipBonus: 0,
     };
   }
 
@@ -1328,6 +1342,15 @@ export class BistroSimulation {
     const luxDiff = Math.abs(decor.luxury - arch.idealLuxury);
     const decorFit = clamp(75 + (decor.atmosphere - 50) * 0.45 - Math.max(0, luxDiff - 18) * 0.65, 20, 100);
 
+    let staffVipBonus = party.staffVipBonus ?? 0;
+    for (const o of party.orders) {
+      if (!o.cookedByChefId) continue;
+      const cook = this.staff.find((st) => st.id === o.cookedByChefId);
+      if (cook) {
+        staffVipBonus = Math.max(staffVipBonus, getStaffTraitModifiers(cook, this.ownedEquipment).vipEvalBonus);
+      }
+    }
+
     const diffCfg = this.getDifficultyConfig();
     const evalScore = clamp(
       calcCustomerEvaluation({
@@ -1335,6 +1358,7 @@ export class BistroSimulation {
         priceValueScore: valueScore,
         minPatienceRatio: party.minPatienceRatio,
         avgWaiterCharm: party.waiterCharmSample,
+        serviceScoreBonus: party.waiterServiceBonus ?? 0,
         decorFitScore: decorFit,
         hygieneScore: decor.cleanliness,
         pairedDrinkBonus: party.pairedDrinkBonus,
@@ -1342,14 +1366,16 @@ export class BistroSimulation {
         sawDirtyTable: party.sawDirtyTable,
         sawDirtyRestroom: party.sawDirtyRestroom,
         waiterExhausted: party.waiterExhaustedSample,
-      }) + diffCfg.evalBonus,
+      }) +
+        diffCfg.evalBonus +
+        (party.isVip ? staffVipBonus : 0),
       40,
       500
     );
 
     const bill = Math.round(Math.max(party.billTotal, party.size * 120) * diffCfg.revenueMult);
     const baseTip = evalScore >= 240 ? Math.round(bill * (0.04 + (evalScore - 240) / 1300)) : 0;
-    const tip = Math.round(baseTip * kitchen.tipMult * (1 + traitMods.tipBonus));
+    const tip = Math.round(baseTip * kitchen.tipMult * (1 + traitMods.tipBonus + (party.waiterTipBonus ?? 0)));
     const vendingBonus =
       kitchen.vendingBonusPerParty > 0 && this.rng() < 0.65
         ? Math.round(kitchen.vendingBonusPerParty * (0.8 + party.size * 0.15))
@@ -1447,9 +1473,13 @@ export class BistroSimulation {
     const table = this.furniture.find((f) => f.id === party.assignedTableId);
     if (!table) return;
     const scenario = this.getScenario();
-    const effWaiter = getEffectiveStaffStats(waiter, this.ownedEquipment);
+    const waiterMods = getStaffTraitModifiers(waiter, this.ownedEquipment);
+    const charmEval = calcWaiterEffectiveCharm(waiter, 'serve', this.ownedEquipment);
 
-    party.waiterCharmSample = effWaiter.charm + (waiter.morale >= 65 ? 6 : 0);
+    party.waiterCharmSample = charmEval.charm + (waiter.morale >= 65 ? 6 : 0);
+    party.waiterServiceBonus = (party.waiterServiceBonus ?? 0) + charmEval.serviceBonus;
+    party.waiterTipBonus = Math.max(party.waiterTipBonus ?? 0, waiterMods.tipBonus);
+    party.staffVipBonus = Math.max(party.staffVipBonus ?? 0, waiterMods.vipEvalBonus);
     party.waiterExhaustedSample = waiter.stamina < 25;
     party.sawDirtyTable = this.furniture.some(
       (f) => f.seats > 0 && f.isDirty && Math.abs(f.tileX - table.tileX) + Math.abs(f.tileZ - table.tileZ) <= 2
@@ -1526,10 +1556,10 @@ export class BistroSimulation {
         tasteScore: 60,
       });
 
-      // Paired Alcohol or Drink upsell (Wine & Espresso Bar / Wine Cellar significantly boosts drink orders!)
+      // Paired Alcohol or Drink upsell (Wine & Espresso Bar / Wine Cellar / sommelier_eye / kyoto teapot!)
       const kitchenCaps = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
-      const effAlcoholProb = clamp(arch.alcoholProb + kitchenCaps.drinkOrderBonus, 0, 0.95);
-      const effDrinkProb = clamp(arch.drinkProb + kitchenCaps.drinkOrderBonus, 0, 0.95);
+      const effAlcoholProb = clamp(arch.alcoholProb + kitchenCaps.drinkOrderBonus + waiterMods.drinkUpsellBonus, 0, 0.95);
+      const effDrinkProb = clamp(arch.drinkProb + kitchenCaps.drinkOrderBonus + waiterMods.drinkUpsellBonus, 0, 0.95);
       if (main.pairedAlcoholId && this.rng() < effAlcoholProb) {
         const alc = this.dishes.find((d) => d.id === main!.pairedAlcoholId && d.enabled && d.researched && d.remainingStock > 0);
         if (alc) {
@@ -1618,21 +1648,49 @@ export class BistroSimulation {
       ? this.customers.find((p) => p.isVip && p.state !== 'LEAVING' && p.state !== 'LEAVE_ANGRY')
       : undefined;
 
-    // Progress cooking orders (Prep Tables speed up all dishes; Ovens supercharge grill/dessert/dream!)
+    // Progress cooking orders (Prep Tables, Ovens, Chef Traits, Equipment Perks & Time-of-Day curve!)
     for (const ord of this.kitchenOrders) {
       if (ord.status !== 'COOKING') continue;
       const chef = chefs.find((c) => c.id === ord.chefId) ?? chefs[0];
       const effChef = getEffectiveStaffStats(chef, this.ownedEquipment);
+      const chefMods = getStaffTraitModifiers(chef, this.ownedEquipment);
+      const todMult = getTimeOfDaySpeedMult(chefMods, this.clockMinutes);
       const dish = this.dishes.find((d) => d.id === ord.dishId);
       const isOvenDish = dish ? dish.category === 'GRILL_FRIED' || dish.category === 'DESSERT' || dish.category === 'DREAM' : false;
+      const isHotOrGrill = dish
+        ? dish.category === 'GRILL_FRIED' ||
+          dish.category === 'PASTA_RICE' ||
+          dish.category === 'SOUP_SALAD' ||
+          dish.category === 'DREAM'
+        : false;
+      const isJpOrGrill = dish
+        ? dish.category === 'JAPANESE' || dish.category === 'GRILL_FRIED' || dish.cuisine === 'japanese'
+        : false;
       const fatigue = chef.stamina < 25 ? 0.68 : 1.0;
       const ovenBoost = isOvenDish ? kitchen.ovenSpeedMult : 1.0;
+      const traitCookSpeedMult = Math.max(
+        0.45,
+        1 + chefMods.cookSpeedBonus + (isJpOrGrill ? chefMods.jpGrillCookSpeedBonus : 0)
+      );
+      const hotTimeBoost = isHotOrGrill ? 1 / Math.max(0.5, chefMods.grillCookTimeMult) : 1.0;
+      const quirkySpeedMult =
+        chef.archetype === 'quirky' && dish
+          ? chef.specialtyCategory === dish.category
+            ? 1.28
+            : chef.weakCategory === dish.category
+              ? 0.75
+              : 1.0
+          : 1.0;
       const isVipFocus = Boolean(activeCritic && ord.partyId === activeCritic.id);
       const speedMult =
         (0.78 + 0.65 * (effChef.mobility / 100)) *
         fatigue *
         kitchen.cookSpeedMult *
         ovenBoost *
+        traitCookSpeedMult *
+        hotTimeBoost *
+        quirkySpeedMult *
+        todMult *
         (isVipFocus ? 1.15 : 1.0);
       ord.cookProgress += (dSimMin * speedMult) / Math.max(1.8, ord.cookDuration);
       if (ord.cookProgress >= 1) {
@@ -1655,6 +1713,9 @@ export class BistroSimulation {
             kitchen.passHoldBonusMins,
             this.ownedEquipment
           );
+          if (chefMods.vipEvalBonus > 0) {
+            party.staffVipBonus = Math.max(party.staffVipBonus ?? 0, chefMods.vipEvalBonus);
+          }
           const item = party.orders.find((o) => o.orderId === ord.id);
           if (item) {
             item.ready = true;
@@ -1762,10 +1823,18 @@ export class BistroSimulation {
 
     for (const w of waiters) {
       const effStats = getEffectiveStaffStats(w, this.ownedEquipment);
+      const wMods = getStaffTraitModifiers(w, this.ownedEquipment);
+      const todMult = getTimeOfDaySpeedMult(wMods, this.clockMinutes);
+      const traitWalkMult = Math.max(
+        0.45,
+        1 + wMods.walkSpeedBonus + (w.carryDishId ? wMods.carrySpeedBonus : 0)
+      );
       const speed =
         (1.65 + 1.9 * (effStats.mobility / 100)) *
         (w.stamina < 25 ? 0.65 : 1.0) *
         (1 + traitMods.speedBonus) *
+        traitWalkMult *
+        todMult *
         dtSimSec;
 
       if (w.state === 'IDLE') {
@@ -1804,6 +1873,8 @@ export class BistroSimulation {
     kitchen: ReturnType<typeof calcKitchenCapabilities>
   ): void {
     const wTile = worldToTile(w.x, w.z);
+    const wMods = getStaffTraitModifiers(w, this.ownedEquipment);
+    const todMult = getTimeOfDaySpeedMult(wMods, this.clockMinutes);
     const pickNearest = (list: PlacedFurniture[]) => {
       if (list.length === 0) return undefined;
       return [...list].sort(
@@ -1833,7 +1904,8 @@ export class BistroSimulation {
           const tile = findFurnitureSideTile(reg, 'back', blocked, wTile);
           if (tile) {
             critic.waiterAssignedId = w.id;
-            goTo(tile, `cash:${critic.id}`, 1.9 / kitchen.checkoutSpeedMult, getFurnitureWorldCenter(reg));
+            const cashDur = (1.9 / kitchen.checkoutSpeedMult) * (wMods.checkoutDurationMult / todMult);
+            goTo(tile, `cash:${critic.id}`, cashDur, getFurnitureWorldCenter(reg));
             return;
           }
         }
@@ -1844,7 +1916,7 @@ export class BistroSimulation {
           const tile = findAdjacentWalkableTile(pass, blocked, wTile);
           if (tile) {
             criticReady.waiterId = w.id;
-            goTo(tile, `pickup:${criticReady.id}`, 0.85, getFurnitureWorldCenter(pass));
+            goTo(tile, `pickup:${criticReady.id}`, 0.85 / todMult, getFurnitureWorldCenter(pass));
             return;
           }
         }
@@ -1853,7 +1925,7 @@ export class BistroSimulation {
           const tile = table ? findAdjacentWalkableTile(table, blocked, wTile) : null;
           if (table && tile) {
             critic.waiterAssignedId = w.id;
-            goTo(tile, `order:${critic.id}`, 1.6, getFurnitureWorldCenter(table));
+            goTo(tile, `order:${critic.id}`, 1.6 / todMult, getFurnitureWorldCenter(table));
             return;
           }
         }
@@ -1863,7 +1935,7 @@ export class BistroSimulation {
             critic.waiterAssignedId = w.id;
             table.occupiedByPartyId = critic.id;
             critic.assignedTableId = table.id;
-            goTo(worldToTile(critic.x, critic.z), `seat:${critic.id}`, 1.1, {
+            goTo(worldToTile(critic.x, critic.z), `seat:${critic.id}`, 1.1 / todMult, {
               x: critic.x,
               z: critic.z,
             });
@@ -1879,7 +1951,8 @@ export class BistroSimulation {
       const tile = findFurnitureSideTile(reg, 'back', blocked, wTile);
       if (tile) {
         regParty.waiterAssignedId = w.id;
-        goTo(tile, `cash:${regParty.id}`, 2.5 / kitchen.checkoutSpeedMult, getFurnitureWorldCenter(reg));
+        const cashDur = (2.5 / kitchen.checkoutSpeedMult) * (wMods.checkoutDurationMult / todMult);
+        goTo(tile, `cash:${regParty.id}`, cashDur, getFurnitureWorldCenter(reg));
         return;
       }
     }
@@ -1890,7 +1963,7 @@ export class BistroSimulation {
       const tile = findAdjacentWalkableTile(pass, blocked, wTile);
       if (tile) {
         readyOrder.waiterId = w.id;
-        const pickupDur = kitchen.passCount > 1 ? 0.95 : 1.2;
+        const pickupDur = (kitchen.passCount > 1 ? 0.95 : 1.2) / todMult;
         goTo(tile, `pickup:${readyOrder.id}`, pickupDur, getFurnitureWorldCenter(pass));
         return;
       }
@@ -1903,7 +1976,7 @@ export class BistroSimulation {
       const tile = table ? findAdjacentWalkableTile(table, blocked, wTile) : null;
       if (table && tile) {
         orderParty.waiterAssignedId = w.id;
-        goTo(tile, `order:${orderParty.id}`, 2.2, getFurnitureWorldCenter(table));
+        goTo(tile, `order:${orderParty.id}`, 2.2 / todMult, getFurnitureWorldCenter(table));
         return;
       }
     }
@@ -1916,7 +1989,7 @@ export class BistroSimulation {
         waitingParty.waiterAssignedId = w.id;
         table.occupiedByPartyId = waitingParty.id;
         waitingParty.assignedTableId = table.id;
-        goTo(worldToTile(waitingParty.x, waitingParty.z), `seat:${waitingParty.id}`, 1.5, {
+        goTo(worldToTile(waitingParty.x, waitingParty.z), `seat:${waitingParty.id}`, 1.5 / todMult, {
           x: waitingParty.x,
           z: waitingParty.z,
         });
@@ -1924,14 +1997,15 @@ export class BistroSimulation {
       }
     }
 
-    // Priority 5: Bus dirty table (Kitchen Sink & Dishwasher dramatically speed up table clearing!)
+    // Priority 5: Bus dirty table (Kitchen Sink, Dishwasher & neat_freak_pro/germaphobe dramatically speed up clearing!)
     const dirtyTable = this.furniture.find((f) => f.seats > 0 && f.isDirty && !f.occupiedByPartyId);
     if (dirtyTable && (w.duties.clean || this.noOtherDutyWaiter('clean', w.id))) {
       const claimed = this.staff.some((s) => s.assignedTaskId === `bus:${dirtyTable.id}`);
       if (!claimed) {
         const tile = findAdjacentWalkableTile(dirtyTable, blocked, wTile);
         if (tile) {
-          goTo(tile, `bus:${dirtyTable.id}`, 2.4 / kitchen.busSpeedMult, getFurnitureWorldCenter(dirtyTable));
+          const cleanSpeed = Math.max(0.5, 1 + wMods.cleanSpeedBonus) * todMult;
+          goTo(tile, `bus:${dirtyTable.id}`, 2.4 / (kitchen.busSpeedMult * cleanSpeed), getFurnitureWorldCenter(dirtyTable));
           return;
         }
       }
@@ -1947,7 +2021,8 @@ export class BistroSimulation {
       const tile = findAdjacentWalkableTile(restroom, blocked, wTile);
       if (tile) {
         this.restroomCleanTimer = 0;
-        goTo(tile, `restroom:${restroom.id}`, 3.5 / Math.sqrt(kitchen.busSpeedMult), getFurnitureWorldCenter(restroom));
+        const cleanSpeed = Math.max(0.5, 1 + wMods.cleanSpeedBonus) * todMult;
+        goTo(tile, `restroom:${restroom.id}`, 3.5 / (Math.sqrt(kitchen.busSpeedMult) * cleanSpeed), getFurnitureWorldCenter(restroom));
       }
     }
   }
@@ -1965,8 +2040,33 @@ export class BistroSimulation {
     w.taskTimer = w.taskDuration;
     if (task.startsWith('cash:')) w.state = 'CASHIERING';
     else if (task.startsWith('pickup:')) w.state = 'PICKING_UP';
-    else if (task.startsWith('deliver:')) w.state = 'SERVING';
-    else if (task.startsWith('order:')) w.state = 'TAKING_ORDER';
+    else if (task.startsWith('deliver:')) {
+      const wMods = getStaffTraitModifiers(w, this.ownedEquipment);
+      const effW = getEffectiveStaffStats(w, this.ownedEquipment);
+      if (
+        wMods.butterfingersChance > 0 &&
+        !wMods.negateButterfingers &&
+        effW.stability < wMods.butterfingersStabilitySafe &&
+        this.rng() < wMods.butterfingersChance
+      ) {
+        w.taskTimer += wMods.butterfingersDelayMins;
+        this.pendingEvents.push({
+          type: 'floating_popup',
+          x: w.x,
+          z: w.z,
+          text: '😅 差點手滑！',
+          tone: 'coral',
+        });
+        const oid = task.slice(8);
+        const ord = this.kitchenOrders.find((o) => o.id === oid);
+        const party = ord ? this.customers.find((c) => c.id === ord.partyId) : undefined;
+        if (party) {
+          party.reaction = 'sweat';
+          party.reactionTimer = 2.5;
+        }
+      }
+      w.state = 'SERVING';
+    } else if (task.startsWith('order:')) w.state = 'TAKING_ORDER';
     else if (task.startsWith('seat:')) w.state = 'GREETING';
     else if (task.startsWith('bus:')) w.state = 'BUSING';
     else if (task.startsWith('restroom:')) w.state = 'CLEANING_RESTROOM';
@@ -1985,10 +2085,21 @@ export class BistroSimulation {
       const pid = task.slice(5);
       const p = this.customers.find((c) => c.id === pid);
       if (p && p.state === 'WAIT_AT_REGISTER') {
-        const effW = getEffectiveStaffStats(w, this.ownedEquipment);
+        const wMods = getStaffTraitModifiers(w, this.ownedEquipment);
+        const charmEval = calcWaiterEffectiveCharm(w, 'cashier', this.ownedEquipment);
         p.state = 'PAYING';
-        p.stateTimer = 1.6 / calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes).checkoutSpeedMult;
-        p.waiterCharmSample = Math.max(p.waiterCharmSample, effW.charm);
+        p.stateTimer = wMods.zeroBillingDelay
+          ? 0.1
+          : 1.6 / calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes).checkoutSpeedMult;
+        if (charmEval.shyPenalized) {
+          p.waiterCharmSample = Math.min(p.waiterCharmSample, charmEval.charm);
+          p.waiterServiceBonus = (p.waiterServiceBonus ?? 0) + charmEval.serviceBonus;
+        } else {
+          p.waiterCharmSample = Math.max(p.waiterCharmSample, charmEval.charm);
+          p.waiterServiceBonus = Math.max(p.waiterServiceBonus ?? 0, charmEval.serviceBonus);
+        }
+        p.waiterTipBonus = Math.max(p.waiterTipBonus ?? 0, wMods.tipBonus);
+        p.staffVipBonus = Math.max(p.staffVipBonus ?? 0, wMods.vipEvalBonus);
         this.grantStaffXp(w, 5);
       }
       w.state = 'IDLE';
@@ -2027,6 +2138,9 @@ export class BistroSimulation {
         ord.status = 'SERVED';
         const party = this.customers.find((c) => c.id === ord.partyId);
         if (party) {
+          const wMods = getStaffTraitModifiers(w, this.ownedEquipment);
+          party.waiterTipBonus = Math.max(party.waiterTipBonus ?? 0, wMods.tipBonus);
+          party.waiterServiceBonus = Math.max(party.waiterServiceBonus ?? 0, wMods.serviceScoreBonus);
           const item = party.orders.find((o) => o.orderId === ord.id);
           if (item) item.served = true;
           this.pendingEvents.push({ type: 'dish_served', x: party.x, z: party.z, dishId: ord.dishId });
@@ -2063,6 +2177,13 @@ export class BistroSimulation {
       const p = this.customers.find((c) => c.id === pid);
       const table = p ? this.furniture.find((f) => f.id === p.assignedTableId) : undefined;
       if (p && table && p.state === 'WAIT_FOR_HOST') {
+        const charmEval = calcWaiterEffectiveCharm(w, 'host', this.ownedEquipment);
+        p.waiterCharmSample = charmEval.charm;
+        if (charmEval.shyPenalized) {
+          p.waiterServiceBonus = (p.waiterServiceBonus ?? 0) + charmEval.serviceBonus;
+        } else {
+          p.waiterServiceBonus = Math.max(p.waiterServiceBonus ?? 0, charmEval.serviceBonus);
+        }
         const tile = findAdjacentWalkableTile(table, blocked, worldToTile(p.x, p.z)) ?? {
           tx: table.tileX,
           tz: table.tileZ,
@@ -2097,18 +2218,25 @@ export class BistroSimulation {
   }
 
   private grantStaffXp(member: StaffMember, baseXp: number): void {
+    const eff = getEffectiveStaffStats(member, this.ownedEquipment);
+    const mods = getStaffTraitModifiers(member, this.ownedEquipment);
     const moraleMult = member.morale >= 65 ? 1.15 : member.morale < 35 ? 0.5 : 0.85;
-    member.xp += baseXp * (0.65 + member.stats.learning / 95) * moraleMult;
+    const learningMult = 0.55 + eff.learning / 100;
+    member.xp += baseXp * learningMult * moraleMult * (1 + mods.xpGainMult);
     if (member.xp >= 100) {
       member.xp -= 100;
       member.level += 1;
-      const cap = Math.max(member.stats.technique, member.stats.talent);
+      const talent = member.stats.talent;
+      const bump = (cur: number, baseGain: number) => {
+        const gain = cur >= talent ? 1 : baseGain;
+        return Math.max(cur, Math.min(99, cur + gain));
+      };
       if (member.role === 'chef') {
-        member.stats.technique = Math.min(cap, member.stats.technique + 2);
-        member.stats.mobility = Math.min(cap, member.stats.mobility + 1);
+        member.stats.technique = bump(member.stats.technique, 2);
+        member.stats.mobility = bump(member.stats.mobility, 1);
       } else {
-        member.stats.mobility = Math.min(95, member.stats.mobility + 2);
-        member.stats.charm = Math.min(95, member.stats.charm + 1);
+        member.stats.mobility = bump(member.stats.mobility, 2);
+        member.stats.charm = bump(member.stats.charm, 1);
       }
       this.pushTicker('info', `${member.name} 的工作熟練度提升了！（Lv.${member.level}）`);
     }
@@ -2178,17 +2306,24 @@ export class BistroSimulation {
     const tips = this.todayTips;
     const totalRevenue = foodSales + drinkSales + tips;
 
-    // Waste calculation for leftover perishables (Commercial Fridges preserve stock into tomorrow!)
+    // Waste calculation for leftover perishables (Commercial Fridges & jp_artisan chefs preserve stock into tomorrow!)
     const kitchen = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
     const traitMods = calcTraitModifiers(this.activeTraitIds);
     const diffCfg = this.getDifficultyConfig();
+    const chefWasteReduction = Math.min(
+      0.35,
+      this.staff
+        .filter((s) => s.hired && s.role === 'chef')
+        .reduce((sum, c) => sum + getStaffTraitModifiers(c, this.ownedEquipment).wasteReduction, 0)
+    );
+    const effectivePreservation = Math.min(0.92, kitchen.spoilageReduction + chefWasteReduction);
     let wasteCost = 0;
     let savedByFridgeCount = 0;
     const soldMap: Record<string, number> = {};
     for (const d of this.dishes) {
       soldMap[d.id] = d.soldToday;
       if (d.perishable && d.remainingStock > 0) {
-        const preserved = Math.round(d.remainingStock * kitchen.spoilageReduction);
+        const preserved = Math.round(d.remainingStock * effectivePreservation);
         const spoiled = Math.max(0, d.remainingStock - preserved);
         savedByFridgeCount += preserved;
         wasteCost += Math.round(
@@ -2200,7 +2335,7 @@ export class BistroSimulation {
     if (savedByFridgeCount > 0) {
       this.pushTicker(
         'positive',
-        `商用雪櫃成功保鮮 ${savedByFridgeCount} 份生鮮食材至明日（減損 ${Math.round(kitchen.spoilageReduction * 100)}%）！`
+        `保鮮系統與和食職人成功保存 ${savedByFridgeCount} 份生鮮食材至明日（減損 ${Math.round(effectivePreservation * 100)}%）！`
       );
     }
     this.yesterdaySoldMap = soldMap;
@@ -2243,6 +2378,18 @@ export class BistroSimulation {
       this.restroomDirt,
       this.unlockedAppealThemes
     );
+    // Germaphobe flaw: morale drops at day end when restaurant cleanliness is below threshold (78)
+    for (const s of this.staff) {
+      if (!s.hired) continue;
+      const sMods = getStaffTraitModifiers(s, this.ownedEquipment);
+      if (sMods.germaphobeCleanThreshold > 0 && decor.cleanliness < sMods.germaphobeCleanThreshold) {
+        s.morale = clamp(s.morale + sMods.germaphobeMoralePenalty, 10, 100);
+        this.pushTicker(
+          'warning',
+          `重度潔癖「${s.name}」嫌棄店內清潔度不足（${decor.cleanliness}/${sMods.germaphobeCleanThreshold}），士氣 ${sMods.germaphobeMoralePenalty}！`
+        );
+      }
+    }
     const rolling28 = this.getRolling28Guests();
     this.magazineRank = calcMagazineRank(avgEvaluation, this.fame, rolling28, decor);
 
@@ -2419,8 +2566,18 @@ export class BistroSimulation {
       s.assignedTaskId = null;
       s.path = [];
       const fair = calcFairDailyWage(s);
+      const sMods = getStaffTraitModifiers(s, this.ownedEquipment);
       const ratio = s.dailyWage / Math.max(1, fair);
-      const delta = ratio >= 1.1 ? 4 : ratio >= 0.92 ? 1 : ratio >= 0.78 ? -3 : -9;
+      let delta: number;
+      if (sMods.wageDemandMult > 1 && s.dailyWage < Math.ceil(fair * sMods.wageDemandMult)) {
+        delta = sMods.wageDemandMoralePenalty;
+        this.pushTicker(
+          'warning',
+          `高傲名廚「${s.name}」不滿日薪低於行情 ${Math.round(sMods.wageDemandMult * 100)}%（需 $${Math.ceil(fair * sMods.wageDemandMult)}），士氣 ${delta}！`
+        );
+      } else {
+        delta = ratio >= 1.1 ? 4 : ratio >= 0.92 ? 1 : ratio >= 0.78 ? -3 : -9;
+      }
       s.morale = clamp(s.morale + delta, 10, 100);
     }
 
@@ -3051,26 +3208,43 @@ export class BistroSimulation {
     }
 
     const count = s.trainCount ?? 0;
-    const { cashCost, cpCost } = calcStaffTrainingCost(count);
+    const overCap = isStaffOverTalentCap(s);
+    const { cashCost, cpCost } = calcStaffTrainingCost(count, overCap);
     if (this.cash < cashCost || this.kairoPoints.culinary < cpCost) return false;
+
+    const mods = getStaffTraitModifiers(s, this.ownedEquipment);
+    const eff = getEffectiveStaffStats(s, this.ownedEquipment);
+    const talent = s.stats.talent;
+
+    const calcNewStat = (current: number, baseGain: number) => {
+      if (current >= MAX_STAT) return current;
+      let gain: number;
+      if (current >= talent) {
+        gain = 1;
+      } else {
+        gain = Math.max(1, Math.round(baseGain * (1 + mods.trainGainMult)));
+        if (this.rng() < eff.learning / 140) gain += 1;
+      }
+      return Math.max(current, Math.min(MAX_STAT, current + gain));
+    };
 
     this.cash -= cashCost;
     this.kairoPoints.culinary -= cpCost;
     s.trainCount = count + 1;
 
     if (s.role === 'chef') {
-      s.stats.mobility = Math.max(prevMob, Math.min(MAX_STAT, prevMob + 3));
-      s.stats.technique = Math.max(prevTech, Math.min(MAX_STAT, prevTech + 4));
-      s.stats.stability = Math.max(prevStab, Math.min(MAX_STAT, prevStab + 2));
+      s.stats.mobility = calcNewStat(prevMob, 3);
+      s.stats.technique = calcNewStat(prevTech, 4);
+      s.stats.stability = calcNewStat(prevStab, 2);
     } else {
-      s.stats.mobility = Math.max(prevMob, Math.min(MAX_STAT, prevMob + 3));
-      s.stats.charm = Math.max(prevCharm, Math.min(MAX_STAT, prevCharm + 4));
-      s.stats.observation = Math.max(prevObs, Math.min(MAX_STAT, prevObs + 3));
+      s.stats.mobility = calcNewStat(prevMob, 3);
+      s.stats.charm = calcNewStat(prevCharm, 4);
+      s.stats.observation = calcNewStat(prevObs, 3);
     }
     s.morale = clamp(s.morale + 6, 0, 100);
     this.pushTicker(
       'positive',
-      `「${s.name}」完成第 ${s.trainCount} 次特訓（$${cashCost.toLocaleString()}${cpCost > 0 ? ` + ${cpCost} CP` : ''}），能力大幅提升！`
+      `「${s.name}」完成第 ${s.trainCount} 次特訓${overCap ? '（已越天賦上限）' : ''}（$${cashCost.toLocaleString()}${cpCost > 0 ? ` + ${cpCost} CP` : ''}），能力提升！`
     );
     return true;
   }
@@ -3656,6 +3830,8 @@ export class BistroSimulation {
     });
     this.staff = data.staff.map((s) => ({
       ...s,
+      archetype: inferStaffArchetype(s),
+      traits: normalizeStaffTraits(s.traits, s.role),
       equippedToolUid: s.equippedToolUid ?? null,
       equippedAttireUid: s.equippedAttireUid ?? null,
       nationality: s.nationality ?? 'HK',

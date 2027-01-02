@@ -1,4 +1,5 @@
 import { SCENARIOS } from './catalogs';
+import { inferStaffArchetype, normalizeStaffTraits } from './expansionCatalogs';
 import type { SaveSlotMeta, SerializedGameState } from './types';
 
 const SLOT_PREFIX = 'dreamrest_save_';
@@ -92,6 +93,8 @@ export function migrateSaveState(raw: unknown): SerializedGameState {
       cloned.staff = cloned.staff.map((m) => ({
         ...m,
         trainCount: typeof m.trainCount === 'number' && m.trainCount >= 0 ? Math.floor(m.trainCount) : 0,
+        traits: normalizeStaffTraits(m.traits, m.role),
+        archetype: inferStaffArchetype(m),
       }));
     }
 
@@ -101,6 +104,8 @@ export function migrateSaveState(raw: unknown): SerializedGameState {
       cloned.staff = cloned.staff.map((m) => ({
         ...m,
         trainCount: typeof m.trainCount === 'number' && m.trainCount >= 0 ? Math.floor(m.trainCount) : 0,
+        traits: normalizeStaffTraits(m.traits, m.role),
+        archetype: inferStaffArchetype(m),
       }));
     }
     if (!Array.isArray(cloned.unlockedDishIds)) {
