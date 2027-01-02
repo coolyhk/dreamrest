@@ -20,77 +20,77 @@ const KEYFRAMES: TodKeyframe[] = [
   {
     hour: 8,
     sunColor: '#FFEBD0',
-    sunInt: 1.75,
-    sunElev: 30,
-    sunAzim: 65,
-    hemiSky: '#CBE2FC',
-    hemiGround: '#8B7664',
-    hemiInt: 1.04,
-    lampInt: 0.28,
-    windowEmissive: 0.32,
-    bgColor: '#3D5472',
-    fogColor: '#3D5472',
-    bloomBoost: 0.32,
+    sunInt: 1.92,
+    sunElev: 26,
+    sunAzim: 72,
+    hemiSky: '#B8D6F8',
+    hemiGround: '#6E5643',
+    hemiInt: 0.60,
+    lampInt: 0.48,
+    windowEmissive: 0.36,
+    bgColor: '#354A66',
+    fogColor: '#354A66',
+    bloomBoost: 0.34,
   },
   {
     hour: 12.5,
-    sunColor: '#FFF9ED',
-    sunInt: 1.98,
-    sunElev: 58,
-    sunAzim: 125,
-    hemiSky: '#E2F1FF',
-    hemiGround: '#9E8770',
-    hemiInt: 1.14,
-    lampInt: 0.20,
-    windowEmissive: 0.22,
-    bgColor: '#486588',
-    fogColor: '#486588',
-    bloomBoost: 0.28,
+    sunColor: '#FFF8EB',
+    sunInt: 2.18,
+    sunElev: 46,
+    sunAzim: 132,
+    hemiSky: '#CDE5FF',
+    hemiGround: '#7F6652',
+    hemiInt: 0.70,
+    lampInt: 0.44,
+    windowEmissive: 0.30,
+    bgColor: '#3E5778',
+    fogColor: '#3E5778',
+    bloomBoost: 0.32,
   },
   {
     hour: 15.8,
-    sunColor: '#FFEBC8',
-    sunInt: 1.92,
-    sunElev: 44,
-    sunAzim: 175,
-    hemiSky: '#DCEBFF',
-    hemiGround: '#967C65',
-    hemiInt: 1.08,
-    lampInt: 0.36,
-    windowEmissive: 0.52,
-    bgColor: '#475D7D',
-    fogColor: '#475D7D',
-    bloomBoost: 0.40,
+    sunColor: '#FFE7BF',
+    sunInt: 2.10,
+    sunElev: 32,
+    sunAzim: 192,
+    hemiSky: '#C7DDF6',
+    hemiGround: '#7B5F4A',
+    hemiInt: 0.64,
+    lampInt: 0.62,
+    windowEmissive: 0.58,
+    bgColor: '#3D506E',
+    fogColor: '#3D506E',
+    bloomBoost: 0.46,
   },
   {
     hour: 17.5,
-    sunColor: '#FFA458',
-    sunInt: 1.92,
-    sunElev: 22,
-    sunAzim: 220,
-    hemiSky: '#FFBE86',
-    hemiGround: '#755042',
-    hemiInt: 0.88,
-    lampInt: 1.38,
-    windowEmissive: 1.45,
-    bgColor: '#423045',
-    fogColor: '#423045',
-    bloomBoost: 0.64,
+    sunColor: '#FF9E50',
+    sunInt: 2.05,
+    sunElev: 18,
+    sunAzim: 228,
+    hemiSky: '#FFA86E',
+    hemiGround: '#5C3B31',
+    hemiInt: 0.56,
+    lampInt: 1.65,
+    windowEmissive: 1.55,
+    bgColor: '#3B2A3E',
+    fogColor: '#3B2A3E',
+    bloomBoost: 0.68,
   },
   {
     hour: 20.0,
     sunColor: '#8CA6E0',
-    sunInt: 0.82,
-    sunElev: 40,
-    sunAzim: 260,
-    hemiSky: '#4B6396',
-    hemiGround: '#5F3F2B',
-    hemiInt: 0.68,
-    lampInt: 2.55,
-    windowEmissive: 2.15,
-    bgColor: '#1B2238',
-    fogColor: '#1B2238',
-    bloomBoost: 0.78,
+    sunInt: 0.80,
+    sunElev: 38,
+    sunAzim: 262,
+    hemiSky: '#3F5588',
+    hemiGround: '#4D3121',
+    hemiInt: 0.46,
+    lampInt: 2.65,
+    windowEmissive: 2.20,
+    bgColor: '#171E33',
+    fogColor: '#171E33',
+    bloomBoost: 0.80,
   },
   {
     hour: 23.0,
@@ -98,14 +98,14 @@ const KEYFRAMES: TodKeyframe[] = [
     sunInt: 0.68,
     sunElev: 46,
     sunAzim: 285,
-    hemiSky: '#374A78',
-    hemiGround: '#4A2F20',
-    hemiInt: 0.62,
-    lampInt: 2.45,
-    windowEmissive: 2.0,
-    bgColor: '#13192B',
-    fogColor: '#13192B',
-    bloomBoost: 0.82,
+    hemiSky: '#2F406B',
+    hemiGround: '#3C2519',
+    hemiInt: 0.42,
+    lampInt: 2.55,
+    windowEmissive: 2.05,
+    bgColor: '#101526',
+    fogColor: '#101526',
+    bloomBoost: 0.84,
   },
 ];
 
@@ -113,23 +113,23 @@ export class LightingRig {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly zoneLights: THREE.PointLight[] = [];
-  readonly bgColor = new THREE.Color('#486588');
+  readonly bgColor = new THREE.Color('#3E5778');
   readonly fog: THREE.FogExp2;
 
-  lampGlowFactor = 0.22;
-  windowEmissiveFactor = 0.24;
+  lampGlowFactor = 0.44;
+  windowEmissiveFactor = 0.30;
   sunShaftFactor = 0.2;
-  bloomTarget = 0.22;
+  bloomTarget = 0.32;
 
   private ambientBoost = 1.0;
   private readonly cA = new THREE.Color();
   private readonly cB = new THREE.Color();
 
   constructor(scene: THREE.Scene) {
-    this.hemi = new THREE.HemisphereLight('#E2F1FF', '#9E8770', 1.18);
+    this.hemi = new THREE.HemisphereLight('#CDE5FF', '#7F6652', 0.70);
     scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight('#FFFAF0', 2.02);
+    this.sun = new THREE.DirectionalLight('#FFF8EB', 2.18);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 2;
@@ -144,18 +144,18 @@ export class LightingRig {
     this.sun.position.set(14, 22, 12);
     scene.add(this.sun);
 
-    this.fog = new THREE.FogExp2('#486588', 0.0085);
+    this.fog = new THREE.FogExp2('#3E5778', 0.0145);
     scene.fog = this.fog;
     scene.background = this.bgColor;
 
-    // Pooled bank of 6 non-shadow-casting warm Bistro PointLights (elevated so evening lamps glow evenly without scorching daytime awnings/tables)
+    // Pooled bank of 6 non-shadow-casting warm amber Bistro PointLights (elevated for smooth golden pools)
     const positions: Array<[number, number, number, string, number]> = [
-      [-2.0, 3.2, 5.2, '#FFCA80', 11],    // Entrance / marquee awning glow
-      [-3.2, 3.1, -1.5, '#FFC87C', 12],   // Dining left
-      [1.2, 3.1, -1.8, '#FFD08E', 12],    // Dining center-right
-      [4.4, 3.0, 3.2, '#FFB86E', 10],     // Kitchen warm stove bounce
-      [-5.6, 3.1, 7.6, '#FFBE6B', 10.5],  // Sidewalk streetlamp left
-      [3.8, 3.1, 7.6, '#FFBE6B', 10.5],   // Sidewalk streetlamp right
+      [-2.0, 3.2, 5.2, '#FFC478', 11],    // Entrance / marquee awning glow
+      [-3.2, 3.1, -1.5, '#FFBF73', 12],   // Dining left
+      [1.2, 3.1, -1.8, '#FFC985', 12],    // Dining center-right
+      [4.4, 3.0, 3.2, '#FFBA70', 10],     // Kitchen warm stove hearth
+      [-5.6, 3.1, 7.6, '#FFBA70', 10.5],  // Sidewalk streetlamp left
+      [3.8, 3.1, 7.6, '#FFBA70', 10.5],   // Sidewalk streetlamp right
     ];
     for (const [x, y, z, color, dist] of positions) {
       const pl = new THREE.PointLight(color, 1.0, dist, 1.5);
@@ -230,19 +230,20 @@ export class LightingRig {
     this.windowEmissiveFactor = THREE.MathUtils.lerp(k0.windowEmissive, k1.windowEmissive, t);
     this.bloomTarget = THREE.MathUtils.lerp(k0.bloomBoost, k1.bloomBoost, t);
 
-    // Volumetric window sunbeams peak morning (9-11) & late afternoon golden hour (16.2-18.6)
-    const morning = Math.max(0, 1 - Math.abs(hour - 10.5) / 2.2);
-    const golden = Math.max(0, 1 - Math.abs(hour - 17.4) / 2.0);
-    this.sunShaftFactor = Math.max(morning * 0.45, golden * 0.85);
+    // Volumetric window sunbeams peak morning (10:30-12:30) & golden hour (16:00-18:30), fading cleanly after sunset
+    const morning = Math.max(0, 1 - Math.abs(hour - 11.4) / 1.8);
+    const golden = Math.max(0, 1 - Math.abs(hour - 17.3) / 1.65);
+    const sunsetFade = 1 - THREE.MathUtils.smoothstep(hour, 18.6, 19.25);
+    this.sunShaftFactor = Math.max(morning * 0.62, golden * 1.0) * sunsetFade;
 
-    // Gentle candle/gas-lamp flicker — subtle in daytime, warm & inviting at dusk/night
+    // Gentle candle/gas-lamp flicker — warm amber pools visible all day and cozy golden at dusk/night
     this.zoneLights.forEach((pl, i) => {
       const flicker = 1 + Math.sin(elapsedSec * (2.6 + i * 0.4) + i * 1.7) * 0.04;
       const base =
         i === 3
-          ? Math.max(0.45, this.lampGlowFactor * 1.05)
-          : Math.max(0.14, this.lampGlowFactor * 1.35);
-      pl.intensity = base * flicker * 4.6 * this.ambientBoost;
+          ? Math.max(0.65, this.lampGlowFactor * 1.15)
+          : Math.max(0.46, this.lampGlowFactor * 1.18);
+      pl.intensity = base * flicker * 4.5 * this.ambientBoost;
     });
   }
 }

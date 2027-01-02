@@ -276,7 +276,7 @@ export class BistroEngine {
     this.camRig.setControls(initialControls);
     this.lighting = new LightingRig(this.scene);
     if (!this.envRT) {
-      this.lighting.setAmbientBoost(1.16);
+      this.lighting.setAmbientBoost(1.18);
     }
     this.applyShadowQuality(initialGraphics.shadowQuality);
     this.post = new PostProcessingPipeline(
@@ -307,7 +307,7 @@ export class BistroEngine {
       roughness: 0.82,
       metalness: 0.02,
       emissive: '#221811',
-      emissiveIntensity: 0.16,
+      emissiveIntensity: 0.10,
       side: THREE.DoubleSide,
     });
     this.spriteDepthMat = new THREE.MeshDepthMaterial({
@@ -591,6 +591,8 @@ export class BistroEngine {
     const cloth = this.sim.surfaces.tableclothStyle;
     const plotsSig = [...this.sim.unlockedPlots].sort().join(',');
     const sig =
+      this.sim.scenarioId +
+      '|' +
       plotsSig +
       '|' +
       this.sim.kitchenPlotId +
@@ -606,6 +608,7 @@ export class BistroEngine {
     this.furnitureSig = sig;
 
     this.diorama.syncUnlockedPlots(this.sim.unlockedPlots, this.sim.kitchenPlotId);
+    this.diorama.syncScenarioTheme(this.sim.scenarioId);
     if (plotsSig !== this.buildGridPlotsSig) {
       this.buildGridPlotsSig = plotsSig;
       const wasVisible = this.buildGrid.visible;
