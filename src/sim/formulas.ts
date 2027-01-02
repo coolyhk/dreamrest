@@ -1,6 +1,7 @@
 import {
   FURNITURE_BY_TYPE,
   HOURLY_TRAFFIC_CURVE,
+  isMasterpiecePainting,
   PORTION_LEVEL_META,
   QUALITY_TIER_META,
   SYNERGY_COMBO_BY_ID,
@@ -294,17 +295,6 @@ export function calcTraitModifiers(activeTraitIds: ReadonlyArray<string> = []): 
   };
 }
 
-const PAINTING_TYPES = new Set([
-  'painting_easel',
-  'painting_starry_night',
-  'painting_mona_lisa',
-  'painting_pearl_earring',
-  'painting_water_lilies',
-  'painting_great_wave',
-  'painting_sunflowers',
-  'painting_louvre_masterpiece',
-]);
-
 export function calcKitchenCapabilities(
   furniture: PlacedFurniture[],
   unlockedAppealThemes: ReadonlyArray<string> = []
@@ -361,7 +351,7 @@ export function calcKitchenCapabilities(
     else if (f.type === 'wine_bar') barCount += 1;
     else if (f.type === 'kitchen_pass') passCount += 1;
     else if (f.type === 'register') registerCount += 1;
-    else if (PAINTING_TYPES.has(f.type)) {
+    else if (isMasterpiecePainting(f.type)) {
       paintingCount += 1;
       const isNew = !uniquePaintings.has(f.type);
       uniquePaintings.add(f.type);
@@ -753,7 +743,6 @@ const SYNERGY_RECEPTION_ACCENTS = new Set([
   'decor_sakura_tree',
   'decor_fountain',
   'statue_antique',
-  ...Array.from(PAINTING_TYPES),
 ]);
 
 export function evaluateSynergyCombos(
@@ -809,7 +798,7 @@ export function evaluateSynergyCombos(
   }
 
   // 3. gallery_salon: masterpiece painting within <= 2 of luxury table
-  const paintings = furniture.filter((f) => PAINTING_TYPES.has(f.type));
+  const paintings = furniture.filter((f) => isMasterpiecePainting(f.type));
   const luxTables = furniture.filter((f) => SYNERGY_LUXURY_TABLES.has(f.type));
   if (paintings.length > 0 && luxTables.length > 0) {
     const members: string[] = [];
@@ -1001,7 +990,7 @@ export function evaluateSynergyCombos(
   // 17. parisian_terrace: marble_bistro_2 touching exterior window wall AND within <= 2 of painting or lamp
   const marbleBistros = furniture.filter((f) => f.type === 'marble_bistro_2');
   const parisProps = furniture.filter(
-    (f) => PAINTING_TYPES.has(f.type) || f.type === 'lamp_floor' || f.type === 'chandelier'
+    (f) => isMasterpiecePainting(f.type) || f.type === 'lamp_floor' || f.type === 'chandelier'
   );
   if (marbleBistros.length > 0 && parisProps.length > 0) {
     const members: string[] = [];
@@ -1028,7 +1017,9 @@ export function evaluateSynergyCombos(
 
   // 19. vip_reception: host_podium within <= 2 of register AND plant/art
   const podiums = furniture.filter((f) => f.type === 'host_podium');
-  const recAccents = furniture.filter((f) => SYNERGY_RECEPTION_ACCENTS.has(f.type));
+  const recAccents = furniture.filter(
+    (f) => SYNERGY_RECEPTION_ACCENTS.has(f.type) || isMasterpiecePainting(f.type)
+  );
   if (podiums.length > 0 && registers.length > 0 && recAccents.length > 0) {
     const members: string[] = [];
     for (const pd of podiums) {

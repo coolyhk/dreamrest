@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   createMasterpieceTextureSet,
+  MASTERPIECE_TYPES,
   type MasterpieceType,
 } from '../art/textures/masterpiecePaintings';
 import {
@@ -22,14 +23,7 @@ import { getFurnitureWorldCenter, getSeatWorldPositions } from '../sim/gridMath'
 import type { FurnitureType, PlacedFurniture, TableclothStyle } from '../sim/types';
 
 const SKIP_CONTACT_AO_TYPES: ReadonlySet<FurnitureType> = new Set<FurnitureType>([
-  'painting_easel',
-  'painting_starry_night',
-  'painting_mona_lisa',
-  'painting_pearl_earring',
-  'painting_water_lilies',
-  'painting_great_wave',
-  'painting_sunflowers',
-  'painting_louvre_masterpiece',
+  ...Array.from(MASTERPIECE_TYPES),
   'chandelier',
   'decor_imperial_chandelier',
   'cctv',
@@ -59,6 +53,7 @@ export class FurnitureFactory {
   private readonly lampShadeGreen: THREE.MeshStandardMaterial;
   private readonly lampShadeAmber: THREE.MeshStandardMaterial;
   private readonly lampBulbMat: THREE.MeshStandardMaterial;
+  private readonly hoodLedMat: THREE.MeshStandardMaterial;
   private readonly stoveFlameMat: THREE.MeshStandardMaterial;
   private readonly plantMat: THREE.MeshStandardMaterial;
   private readonly potMat: THREE.MeshStandardMaterial;
@@ -90,6 +85,7 @@ export class FurnitureFactory {
   private readonly cylCache = new Map<string, THREE.CylinderGeometry>();
   private readonly sphCache = new Map<string, THREE.SphereGeometry>();
   private readonly torusCache = new Map<string, THREE.TorusGeometry>();
+  private readonly planeCache = new Map<string, THREE.PlaneGeometry>();
   private readonly matCache = new Map<string, THREE.Material>();
   private readonly ghostValidMat: THREE.MeshBasicMaterial;
   private readonly ghostInvalidMat: THREE.MeshBasicMaterial;
@@ -189,18 +185,24 @@ export class FurnitureFactory {
     this.brassMat = this.reg(
       new THREE.MeshStandardMaterial({
         ...brass,
+        color: '#E2BD6B',
         bumpScale: 0.014,
         roughness: 0.28,
-        metalness: 0.88,
+        metalness: 0.66,
+        emissive: '#2C200B',
+        emissiveIntensity: 0.12,
         envMapIntensity: 1.35,
       })
     );
     this.steelMat = this.reg(
       new THREE.MeshStandardMaterial({
         ...steel,
+        color: '#D8DFE6',
         bumpScale: 0.015,
-        roughness: 0.26,
-        metalness: 0.86,
+        roughness: 0.3,
+        metalness: 0.52,
+        emissive: '#22262C',
+        emissiveIntensity: 0.14,
         envMapIntensity: 1.25,
       })
     );
@@ -337,6 +339,14 @@ export class FurnitureFactory {
         emissiveIntensity: 2.2,
       })
     );
+    this.hoodLedMat = this.reg(
+      new THREE.MeshStandardMaterial({
+        color: '#FFF8E8',
+        emissive: '#FFE3B3',
+        emissiveIntensity: 1.85,
+        roughness: 0.18,
+      })
+    );
     this.stoveFlameMat = this.reg(
       new THREE.MeshStandardMaterial({
         color: '#FF9E3D',
@@ -419,26 +429,32 @@ export class FurnitureFactory {
     this.darkSteelMat = this.reg(
       new THREE.MeshStandardMaterial({
         ...steel,
-        color: '#737E8E',
+        color: '#8894A4',
         bumpScale: 0.014,
-        roughness: 0.38,
-        metalness: 0.48,
+        roughness: 0.36,
+        metalness: 0.42,
+        emissive: '#181C22',
+        emissiveIntensity: 0.1,
         envMapIntensity: 1.0,
       })
     );
     this.chromeMat = this.reg(
       new THREE.MeshStandardMaterial({
-        color: '#E6ECF2',
-        roughness: 0.14,
-        metalness: 0.94,
+        color: '#F2F6FA',
+        roughness: 0.16,
+        metalness: 0.68,
+        emissive: '#282E36',
+        emissiveIntensity: 0.14,
         envMapIntensity: 1.45,
       })
     );
     this.copperMat = this.reg(
       new THREE.MeshStandardMaterial({
-        color: '#C87344',
-        roughness: 0.25,
-        metalness: 0.86,
+        color: '#D98654',
+        roughness: 0.26,
+        metalness: 0.64,
+        emissive: '#331A0C',
+        emissiveIntensity: 0.14,
         envMapIntensity: 1.35,
       })
     );
@@ -468,19 +484,19 @@ export class FurnitureFactory {
     );
     this.ovenGlowMat = this.reg(
       new THREE.MeshStandardMaterial({
-        color: '#FFBF66',
-        emissive: '#FF7D24',
-        emissiveIntensity: 1.35,
-        roughness: 0.3,
+        color: '#FFCA78',
+        emissive: '#FF862A',
+        emissiveIntensity: 1.75,
+        roughness: 0.28,
       })
     );
     this.fridgeInteriorMat = this.reg(
       new THREE.MeshStandardMaterial({
-        color: '#D8F1FA',
-        emissive: '#76CBE8',
-        emissiveIntensity: 0.52,
-        roughness: 0.28,
-        metalness: 0.06,
+        color: '#E4F7FF',
+        emissive: '#94DEF5',
+        emissiveIntensity: 0.82,
+        roughness: 0.26,
+        metalness: 0.04,
       })
     );
     this.soapFoamMat = this.reg(
@@ -523,16 +539,7 @@ export class FurnitureFactory {
       })
     );
 
-    const artTypes: MasterpieceType[] = [
-      'painting_easel',
-      'painting_starry_night',
-      'painting_mona_lisa',
-      'painting_pearl_earring',
-      'painting_water_lilies',
-      'painting_great_wave',
-      'painting_sunflowers',
-      'painting_louvre_masterpiece',
-    ];
+    const artTypes = Array.from(MASTERPIECE_TYPES) as MasterpieceType[];
     for (const at of artTypes) {
       const set = createMasterpieceTextureSet(at);
       this.disposables.push(set.map, set.bumpMap, set.roughnessMap);
@@ -1529,7 +1536,25 @@ export class FurnitureFactory {
           inner.add(plate);
         }
 
-        // Architectural Sloped Commercial Canopy Exhaust Hood + Grease Baffles + Exhaust Chimney
+        // Hanging stainless utensil rail beneath spice shelf (ladle, slotted spatula, whisk)
+        const utRail = new THREE.Mesh(this.cyl(0.011, 0.011, w - 0.34, 8), this.chromeMat);
+        utRail.rotation.z = Math.PI / 2;
+        utRail.position.set(0, 1.36, -d / 2 + 0.13);
+        inner.add(utRail);
+        for (const [ux, headW, headH] of [
+          [-0.46, 0.055, 0.055],
+          [-0.22, 0.068, 0.085],
+          [0.04, 0.044, 0.075],
+          [0.28, 0.052, 0.052],
+        ]) {
+          const stem = new THREE.Mesh(this.cyl(0.008, 0.008, 0.22, 6), this.chromeMat);
+          stem.position.set(ux, 1.24, -d / 2 + 0.135);
+          const head = new THREE.Mesh(this.box(headW, headH, 0.016), ux > 0.1 ? this.brassMat : this.chromeMat);
+          head.position.set(ux, 1.11, -d / 2 + 0.135);
+          inner.add(stem, head);
+        }
+
+        // Architectural Sloped Commercial Canopy Exhaust Hood + Angled Chrome Grease Baffles + Warm LED Strip + Chimney
         const hoodApron = new THREE.Mesh(this.box(w, 0.14, d + 0.08), this.steelMat);
         hoodApron.position.set(0, 2.14, 0.02);
         hoodApron.castShadow = true;
@@ -1540,10 +1565,18 @@ export class FurnitureFactory {
         hoodCrown.position.set(0, 2.41, -0.16);
         const exhaustDuct = new THREE.Mesh(this.box(0.46, 0.34, 0.36), this.steelMat);
         exhaustDuct.position.set(0, 2.62, -0.2);
-        // Dark ribbed grease baffle filter tray recessed underneath hood + warm task light strip
+        // Dark recessed grease baffle tray + 5 angled brushed-chrome grease filter panels
         const baffleRecess = new THREE.Mesh(this.box(w - 0.14, 0.04, d - 0.08), this.castIronMat);
         baffleRecess.position.set(0, 2.06, 0.02);
-        const hoodLight = new THREE.Mesh(this.box(w - 0.56, 0.022, 0.07), this.ovenGlowMat);
+        for (let b = 0; b < 5; b++) {
+          const bx = -0.68 + b * 0.34;
+          const bafflePanel = new THREE.Mesh(this.box(0.28, 0.026, 0.42), this.chromeMat);
+          bafflePanel.position.set(bx, 2.045, -0.12);
+          bafflePanel.rotation.x = 0.24;
+          inner.add(bafflePanel);
+        }
+        // Full-width glowing warm-white LED task-light strip illuminating the cooktop!
+        const hoodLight = new THREE.Mesh(this.box(w - 0.24, 0.024, 0.08), this.hoodLedMat);
         hoodLight.position.set(0, 2.05, 0.24);
         // Brass rivet trim along front lip of canopy hood
         const hoodTrim = new THREE.Mesh(this.box(w + 0.01, 0.024, 0.024), this.brassMat);
@@ -1596,6 +1629,8 @@ export class FurnitureFactory {
         doorOuter.position.set(doorX, 1.06, d / 2 - 0.04);
         const cavityGlow = new THREE.Mesh(this.box(0.96, 0.52, 0.03), this.ovenGlowMat);
         cavityGlow.position.set(doorX, 1.06, d / 2 - 0.02);
+        const cavityLedBar = new THREE.Mesh(this.box(0.84, 0.024, 0.024), this.hoodLedMat);
+        cavityLedBar.position.set(doorX, 1.29, d / 2 - 0.008);
         // Wire racks & golden roast / artisan baguettes visible inside glowing oven!
         for (const ry of [0.95, 1.14]) {
           const rackBar = new THREE.Mesh(this.box(0.92, 0.018, 0.035), this.castIronMat);
@@ -1624,17 +1659,19 @@ export class FurnitureFactory {
           hinge.position.set(doorX - 0.57, hy, d / 2 - 0.01);
           inner.add(standOff, hinge);
         }
-        inner.add(doorOuter, cavityGlow, roastDish, roastTop, baguette1, baguette2, doorGlass, handleBar, grip);
+        inner.add(doorOuter, cavityGlow, cavityLedBar, roastDish, roastTop, baguette1, baguette2, doorGlass, handleBar, grip);
 
         // Right-side commercial digital/analog control column (+Z)
         const ctrlX = 0.64;
+        const ctrlTrim = new THREE.Mesh(this.box(0.45, 0.77, 0.042), this.chromeMat);
+        ctrlTrim.position.set(ctrlX, 1.06, d / 2 - 0.042);
         const ctrlPanel = new THREE.Mesh(this.box(0.42, 0.74, 0.05), this.castIronMat);
         ctrlPanel.position.set(ctrlX, 1.06, d / 2 - 0.036);
         const tempDisplay = new THREE.Mesh(this.box(0.28, 0.11, 0.022), this.blueFlameMat);
         tempDisplay.position.set(ctrlX, 1.32, d / 2 - 0.008);
         const redBadge = new THREE.Mesh(this.box(0.24, 0.045, 0.02), this.enamelRedMat);
         redBadge.position.set(ctrlX, 0.78, d / 2 - 0.008);
-        inner.add(ctrlPanel, tempDisplay, redBadge);
+        inner.add(ctrlTrim, ctrlPanel, tempDisplay, redBadge);
         for (let k = 0; k < 3; k++) {
           const ky = 1.17 - k * 0.14;
           const ring = new THREE.Mesh(this.cyl(0.042, 0.042, 0.02), this.brassMat);
@@ -1727,6 +1764,12 @@ export class FurnitureFactory {
         dialNeedle.position.set(0.286, 1.976, d / 2 - 0.001);
         dialNeedle.rotation.z = -0.42;
         inner.add(header, ctrlBezel, tempLed, powerLed, dialRim, dialFace, dialNeedle);
+        // Upper compressor cooling louvers along left side of header canopy
+        for (let lv = 0; lv < 3; lv++) {
+          const upperSlat = new THREE.Mesh(this.box(0.14, 0.012, 0.022), this.steelMat);
+          upperSlat.position.set(-0.29, 1.94 + lv * 0.03, d / 2 - 0.015);
+          inner.add(upperSlat);
+        }
 
         // Upper Glass Merchandiser Door (y = 1.04..1.84) with illuminated interior shelves & fresh ingredients!
         const gasketTop = new THREE.Mesh(this.box(w - 0.12, 0.82, 0.04), this.castIronMat);
@@ -1734,6 +1777,12 @@ export class FurnitureFactory {
         const interiorBack = new THREE.Mesh(this.box(w - 0.26, 0.68, 0.028), this.fridgeInteriorMat);
         interiorBack.position.set(0, 1.44, d / 2 - 0.025);
         inner.add(gasketTop, interiorBack);
+        // Twin vertical backlit cooler LED display strips framing the glass interior
+        for (const lx of [-(w / 2 - 0.15), w / 2 - 0.15]) {
+          const sideLed = new THREE.Mesh(this.box(0.018, 0.64, 0.018), this.hoodLedMat);
+          sideLed.position.set(lx, 1.44, d / 2 - 0.012);
+          inner.add(sideLed);
+        }
         // Stainless perimeter door frame strips around the glass window
         const fTop = new THREE.Mesh(this.box(w - 0.14, 0.065, 0.04), this.steelMat);
         fTop.position.set(0, 1.81, d / 2 - 0.02);
@@ -1882,12 +1931,14 @@ export class FurnitureFactory {
         soakPlate.rotation.z = 0.52;
         inner.add(soakPlate);
 
-        // Right basin: chrome drain strainer + blue wire drying rack with upright clean white plates
+        // Right basin: chrome drain strainer + shallow rinse sheen + blue wire drying rack with upright clean white plates
         const drain = new THREE.Mesh(this.cyl(0.06, 0.06, 0.015, 10), this.chromeMat);
         drain.position.set(0.46, 0.67, 0.02);
+        const rinseWater = new THREE.Mesh(this.box(0.74, 0.02, 0.62), this.waterSurfaceMat);
+        rinseWater.position.set(0.46, 0.69, 0.02);
         const dryRack = new THREE.Mesh(this.box(0.62, 0.08, 0.5), this.dishRackBlueMat);
         dryRack.position.set(0.46, 0.72, 0.02);
-        inner.add(drain, dryRack);
+        inner.add(drain, rinseWater, dryRack);
         for (let i = 0; i < 4; i++) {
           const uprightPlate = new THREE.Mesh(this.cyl(0.13, 0.12, 0.018, 10), this.porcelainMat);
           uprightPlate.rotation.z = Math.PI / 2 - 0.12;
@@ -1895,13 +1946,17 @@ export class FurnitureFactory {
           inner.add(uprightPlate);
         }
 
-        // High stainless backsplash (-Z) + commercial coiled gooseneck pre-rinse sprayer + hot/cold taps
+        // High stainless backsplash (-Z) + commercial coiled gooseneck pre-rinse sprayer + hot/cold taps + soap pump
         const splash = new THREE.Mesh(this.box(w - 0.08, 0.38, 0.07), this.steelMat);
         splash.position.set(0, 1.1, -d / 2 + 0.075);
         splash.castShadow = true;
         const splashLip = new THREE.Mesh(this.box(w - 0.08, 0.03, 0.09), this.chromeMat);
         splashLip.position.set(0, 1.29, -d / 2 + 0.085);
-        inner.add(splash, splashLip);
+        const pumpBottle = new THREE.Mesh(this.cyl(0.034, 0.038, 0.12, 8), this.lampShadeGreen);
+        pumpBottle.position.set(-0.62, 0.98, -d / 2 + 0.15);
+        const pumpNozzle = new THREE.Mesh(this.cyl(0.01, 0.01, 0.04, 6), this.chromeMat);
+        pumpNozzle.position.set(-0.62, 1.06, -d / 2 + 0.15);
+        inner.add(splash, splashLip, pumpBottle, pumpNozzle);
 
         // Central chrome mixing valve + red/blue tap handles
         const valve = new THREE.Mesh(this.box(0.24, 0.06, 0.08), this.chromeMat);
@@ -1912,13 +1967,14 @@ export class FurnitureFactory {
         const coldTap = new THREE.Mesh(this.cyl(0.026, 0.026, 0.04, 8), this.dishRackBlueMat);
         coldTap.rotation.x = Math.PI / 2;
         coldTap.position.set(0.09, 1.06, -d / 2 + 0.17);
-        // Tall commercial pre-rinse riser + coiled spring rings + angled sprayer nozzle
+        // Tall commercial pre-rinse riser + gleaming chrome coiled spring rings + angled sprayer nozzle
         const riser = new THREE.Mesh(this.cyl(0.022, 0.026, 0.56, 8), this.chromeMat);
         riser.position.set(0, 1.34, -d / 2 + 0.14);
         inner.add(valve, hotTap, coldTap, riser);
-        for (let r = 0; r < 5; r++) {
-          const coil = new THREE.Mesh(this.cyl(0.036, 0.036, 0.018, 8), this.darkSteelMat);
-          coil.position.set(0, 1.22 + r * 0.055, -d / 2 + 0.14);
+        for (let r = 0; r < 6; r++) {
+          const coil = new THREE.Mesh(this.torus(0.036, 0.008, 6, 10), this.chromeMat);
+          coil.rotation.x = Math.PI / 2;
+          coil.position.set(0, 1.2 + r * 0.052, -d / 2 + 0.14);
           inner.add(coil);
         }
         const archArm = new THREE.Mesh(this.cyl(0.018, 0.018, 0.34, 8), this.chromeMat);
@@ -2080,7 +2136,9 @@ export class FurnitureFactory {
         sneezeFrontGlass.position.set(0, 1.13, -d / 2 + 0.39);
         const sneezeChromeLip = new THREE.Mesh(this.box(w - 0.1, 0.022, 0.024), this.chromeMat);
         sneezeChromeLip.position.set(0, 1.23, -d / 2 + 0.395);
-        inner.add(sneezeTopGlass, sneezeFrontGlass, sneezeChromeLip);
+        const sneezeLedBar = new THREE.Mesh(this.box(w - 0.22, 0.016, 0.026), this.hoodLedMat);
+        sneezeLedBar.position.set(0, 1.212, -d / 2 + 0.375);
+        inner.add(sneezeTopGlass, sneezeFrontGlass, sneezeChromeLip, sneezeLedBar);
 
         // Wide front Hinoki/maple cutting board (+Z) with bolstered chef knife, diced garnishes, nested stainless prep bowls & squeeze bottle
         const boardBase = new THREE.Mesh(this.box(0.84, 0.044, 0.42), this.hinokiMat);
@@ -2401,21 +2459,28 @@ export class FurnitureFactory {
         const shelfRail = new THREE.Mesh(this.box(0.66, 0.025, d - 0.14), this.brassMat);
         shelfRail.position.y = 1.625;
         inner.add(upperShelf, shelfRail);
-        for (let p = 0; p < 4; p++) {
+        for (let p = 0; p < 5; p++) {
           const topPlate = new THREE.Mesh(this.cyl(0.135, 0.115, 0.018), this.porcelainMat);
-          topPlate.position.set(0, 1.62 + p * 0.02, -0.42);
-          inner.add(topPlate);
+          topPlate.position.set(0, 1.62 + p * 0.02, -0.46);
+          const secondPlate = new THREE.Mesh(this.cyl(0.12, 0.1, 0.018), this.porcelainMat);
+          secondPlate.position.set(0, 1.62 + p * 0.02, 0.44);
+          inner.add(topPlate, secondPlate);
         }
-        // Magnetic order ticket rail with tiny cream kitchen chits along shelf edge
-        for (const tz of [-0.12, 0.06, 0.24, 0.42]) {
+        // Brushed chrome magnetic order-ticket grabber rail with tiny white kitchen chits along shelf edge
+        const ticketGrabber = new THREE.Mesh(this.box(0.028, 0.036, 0.92), this.chromeMat);
+        ticketGrabber.position.set(0.315, 1.57, 0.12);
+        inner.add(ticketGrabber);
+        for (const tz of [-0.18, -0.02, 0.14, 0.3, 0.46]) {
           const ticket = new THREE.Mesh(this.box(0.01, 0.11, 0.075), this.porcelainMat);
-          ticket.position.set(0.31, 1.52, tz);
+          ticket.position.set(0.315, 1.51, tz);
           inner.add(ticket);
         }
-        // 3 Conical Copper/Brass Infrared Heat Lamps hanging beneath the gantry shelf
+        // Overhead warm LED inspection strip + 3 Conical Copper/Brass Infrared Heat Lamps hanging beneath the gantry shelf
         const lampBar = new THREE.Mesh(this.box(0.05, 0.04, d - 0.42), this.brassMat);
         lampBar.position.y = 1.55;
-        inner.add(lampBar);
+        const passLedStrip = new THREE.Mesh(this.box(0.055, 0.018, d - 0.38), this.hoodLedMat);
+        passLedStrip.position.set(-0.18, 1.56, 0);
+        inner.add(lampBar, passLedStrip);
         for (const lz of [-0.46, 0, 0.46]) {
           const cord = new THREE.Mesh(this.cyl(0.012, 0.012, 0.09), this.brassMat);
           cord.position.set(0, 1.5, lz);
@@ -2688,20 +2753,65 @@ export class FurnitureFactory {
       case 'painting_water_lilies':
       case 'painting_great_wave':
       case 'painting_sunflowers':
-      case 'painting_louvre_masterpiece': {
+      case 'painting_louvre_masterpiece':
+      case 'art_the_scream':
+      case 'art_vangogh_bedroom':
+      case 'art_persistence_memory':
+      case 'art_the_kiss':
+      case 'art_nighthawks':
+      case 'art_cafe_terrace':
+      case 'art_birth_of_venus':
+      case 'art_creation_of_adam':
+      case 'art_qingming_scroll':
+      case 'art_night_watch':
+      case 'art_grande_jatte':
+      case 'art_arnolfini_portrait': {
         const art = this.masterpieceMats.get(item.type as MasterpieceType);
         const isWide = w >= 2;
         const canvasW = isWide ? 1.56 : 0.76;
         const canvasH = isWide ? 0.96 : 0.94;
         const tilt = -0.09;
 
-        // Stepped museum walnut pedestal base
-        const plinthLow = new THREE.Mesh(this.box(isWide ? 1.78 : 0.84, 0.12, 0.48), this.mahoganyMat);
+        // Pick varied museum frame finish per artwork era/style
+        const isScroll = item.type === 'art_qingming_scroll';
+        const isEbony =
+          item.type === 'art_the_scream' ||
+          item.type === 'art_nighthawks' ||
+          item.type === 'art_persistence_memory';
+        const isWalnut =
+          item.type === 'art_vangogh_bedroom' ||
+          item.type === 'art_grande_jatte' ||
+          item.type === 'art_arnolfini_portrait' ||
+          item.type === 'art_night_watch';
+        const frameOuterMat = isScroll
+          ? this.hinokiMat
+          : isEbony
+            ? this.castIronMat
+            : isWalnut
+              ? this.woodMat
+              : this.brassMat;
+        const frameSlipMat = isScroll
+          ? this.mahoganyMat
+          : isEbony
+            ? this.chromeMat
+            : isWalnut
+              ? this.brassMat
+              : this.marbleMat;
+        const rosetteMat = isScroll ? this.mahoganyMat : isEbony ? this.brassMat : this.brassMat;
+
+        // Stepped museum walnut/hinoki pedestal base
+        const plinthLow = new THREE.Mesh(
+          this.box(isWide ? 1.78 : 0.84, 0.12, 0.48),
+          isScroll ? this.woodMat : this.mahoganyMat
+        );
         plinthLow.position.set(0, 0.06, -0.05);
         plinthLow.castShadow = true;
         plinthLow.receiveShadow = true;
         inner.add(plinthLow);
-        const plinth = new THREE.Mesh(this.box(isWide ? 1.66 : 0.74, 0.14, 0.4), this.woodMat);
+        const plinth = new THREE.Mesh(
+          this.box(isWide ? 1.66 : 0.74, 0.14, 0.4),
+          isScroll ? this.hinokiMat : this.woodMat
+        );
         plinth.position.set(0, 0.18, -0.05);
         plinth.castShadow = true;
         inner.add(plinth);
@@ -2733,7 +2843,7 @@ export class FurnitureFactory {
         easelBrace.position.set(0, 0.44, -0.15);
         inner.add(easelLedge, easelBrace);
 
-        // Group for tilted baroque frame + recessed museum canvas
+        // Group for tilted museum frame + recessed canvas
         const frameGroup = new THREE.Group();
         frameGroup.position.set(0, 1.2, 0.02);
         frameGroup.rotation.x = tilt;
@@ -2744,58 +2854,71 @@ export class FurnitureFactory {
         backing.castShadow = true;
         frameGroup.add(backing);
 
-        // 4-piece stepped gilded Baroque outer moulding rails (recesses canvas realistically!)
-        const mThick = 0.085;
+        // 4-piece stepped museum outer moulding rails (recesses canvas realistically!)
+        const mThick = isScroll ? 0.068 : 0.085;
         const mDepth = 0.075;
-        const topRail = new THREE.Mesh(this.box(canvasW + mThick * 2, mThick, mDepth), this.brassMat);
+        const topRail = new THREE.Mesh(this.box(canvasW + mThick * 2, mThick, mDepth), frameOuterMat);
         topRail.position.set(0, canvasH / 2 + mThick / 2, 0.015);
-        const botRail = new THREE.Mesh(this.box(canvasW + mThick * 2, mThick, mDepth), this.brassMat);
+        const botRail = new THREE.Mesh(this.box(canvasW + mThick * 2, mThick, mDepth), frameOuterMat);
         botRail.position.set(0, -(canvasH / 2 + mThick / 2), 0.015);
-        const leftRail = new THREE.Mesh(this.box(mThick, canvasH, mDepth), this.brassMat);
+        const leftRail = new THREE.Mesh(this.box(mThick, canvasH, mDepth), frameOuterMat);
         leftRail.position.set(-(canvasW / 2 + mThick / 2), 0, 0.015);
-        const rightRail = new THREE.Mesh(this.box(mThick, canvasH, mDepth), this.brassMat);
+        const rightRail = new THREE.Mesh(this.box(mThick, canvasH, mDepth), frameOuterMat);
         rightRail.position.set(canvasW / 2 + mThick / 2, 0, 0.015);
         frameGroup.add(topRail, botRail, leftRail, rightRail);
 
-        // Inner linen matte slip border
+        // Inner matte/fillet slip border
         const slipW = 0.028;
-        const slipTop = new THREE.Mesh(this.box(canvasW + slipW * 2, slipW, 0.03), this.marbleMat);
+        const slipTop = new THREE.Mesh(this.box(canvasW + slipW * 2, slipW, 0.03), frameSlipMat);
         slipTop.position.set(0, canvasH / 2 + slipW / 2, 0.012);
-        const slipBot = new THREE.Mesh(this.box(canvasW + slipW * 2, slipW, 0.03), this.marbleMat);
+        const slipBot = new THREE.Mesh(this.box(canvasW + slipW * 2, slipW, 0.03), frameSlipMat);
         slipBot.position.set(0, -(canvasH / 2 + slipW / 2), 0.012);
-        const slipL = new THREE.Mesh(this.box(slipW, canvasH, 0.03), this.marbleMat);
+        const slipL = new THREE.Mesh(this.box(slipW, canvasH, 0.03), frameSlipMat);
         slipL.position.set(-(canvasW / 2 + slipW / 2), 0, 0.012);
-        const slipR = new THREE.Mesh(this.box(slipW, canvasH, 0.03), this.marbleMat);
+        const slipR = new THREE.Mesh(this.box(slipW, canvasH, 0.03), frameSlipMat);
         slipR.position.set(canvasW / 2 + slipW / 2, 0, 0.012);
         frameGroup.add(slipTop, slipBot, slipL, slipR);
 
-        // 4 corner gilded baroque rosettes
-        for (const [cx, cy] of [
-          [-canvasW / 2 - mThick / 2, canvasH / 2 + mThick / 2],
-          [canvasW / 2 + mThick / 2, canvasH / 2 + mThick / 2],
-          [-canvasW / 2 - mThick / 2, -canvasH / 2 - mThick / 2],
-          [canvasW / 2 + mThick / 2, -canvasH / 2 - mThick / 2],
-        ]) {
-          const ros = new THREE.Mesh(this.box(mThick + 0.025, mThick + 0.025, mDepth + 0.015), this.brassMat);
-          ros.position.set(cx, cy, 0.02);
-          frameGroup.add(ros);
+        if (isScroll) {
+          // Traditional handscroll mahogany roller dowels & brass end-caps flanking the Qingming scroll!
+          for (const sx of [-(canvasW / 2 + mThick + 0.02), canvasW / 2 + mThick + 0.02]) {
+            const roller = new THREE.Mesh(this.cyl(0.036, 0.036, canvasH + mThick * 2 + 0.14, 10), this.mahoganyMat);
+            roller.position.set(sx, 0, 0.02);
+            const capTop = new THREE.Mesh(this.cyl(0.04, 0.04, 0.045, 10), this.brassMat);
+            capTop.position.set(sx, canvasH / 2 + mThick + 0.08, 0.02);
+            const capBot = new THREE.Mesh(this.cyl(0.04, 0.04, 0.045, 10), this.brassMat);
+            capBot.position.set(sx, -(canvasH / 2 + mThick + 0.08), 0.02);
+            frameGroup.add(roller, capTop, capBot);
+          }
+        } else {
+          // 4 corner museum baroque rosettes
+          for (const [cx, cy] of [
+            [-canvasW / 2 - mThick / 2, canvasH / 2 + mThick / 2],
+            [canvasW / 2 + mThick / 2, canvasH / 2 + mThick / 2],
+            [-canvasW / 2 - mThick / 2, -canvasH / 2 - mThick / 2],
+            [canvasW / 2 + mThick / 2, -canvasH / 2 - mThick / 2],
+          ]) {
+            const ros = new THREE.Mesh(this.box(mThick + 0.025, mThick + 0.025, mDepth + 0.015), rosetteMat);
+            ros.position.set(cx, cy, 0.02);
+            frameGroup.add(ros);
+          }
         }
 
-        // High-res museum oil canvas facing +Z cleanly recessed inside frame!
+        // High-res museum oil canvas facing +Z cleanly recessed inside frame (cached PlaneGeometry!)
         const artMesh = new THREE.Mesh(
-          this.reg(new THREE.PlaneGeometry(canvasW, canvasH)),
+          this.plane(canvasW, canvasH),
           art ? art.mat : this.clothMats.ivory
         );
         artMesh.position.set(0, 0, 0.008);
         frameGroup.add(artMesh);
 
-        // Museum arched brass picture light over the top moulding
+        // Museum arched brass picture light over the top moulding with warm hoodLedMat glow bar
         const lampStem = new THREE.Mesh(this.box(0.04, 0.04, 0.22), this.brassMat);
         lampStem.position.set(0, canvasH / 2 + mThick + 0.03, 0.09);
         const lampHood = new THREE.Mesh(this.cyl(0.03, 0.038, isWide ? 0.56 : 0.34, 10), this.brassMat);
         lampHood.rotation.z = Math.PI / 2;
         lampHood.position.set(0, canvasH / 2 + mThick + 0.02, 0.2);
-        const lampGlow = new THREE.Mesh(this.box(isWide ? 0.48 : 0.28, 0.022, 0.035), this.lampBulbMat);
+        const lampGlow = new THREE.Mesh(this.box(isWide ? 0.48 : 0.28, 0.022, 0.035), this.hoodLedMat);
         lampGlow.position.set(0, canvasH / 2 + mThick - 0.005, 0.2);
         frameGroup.add(lampStem, lampHood, lampGlow);
         inner.add(frameGroup);
@@ -5135,7 +5258,7 @@ export class FurnitureFactory {
         glassCase.position.y = 0.92;
         const topRail = new THREE.Mesh(this.box(w - 0.1, 0.04, 0.74), this.brassMat);
         topRail.position.y = 1.27;
-        const ledBar = new THREE.Mesh(this.box(w - 0.24, 0.025, 0.06), this.lampBulbMat);
+        const ledBar = new THREE.Mesh(this.box(w - 0.24, 0.025, 0.06), this.hoodLedMat);
         ledBar.position.set(0, 1.23, 0.12);
         const midShelf = new THREE.Mesh(this.box(w - 0.2, 0.02, 0.54), this.glassMat);
         midShelf.position.set(0, 0.92, -0.02);
@@ -5181,7 +5304,7 @@ export class FurnitureFactory {
         doorHandle.position.set(0.31, 0.95, 0.375);
         const tempDisplay = new THREE.Mesh(this.box(0.18, 0.045, 0.02), this.posScreenMat);
         tempDisplay.position.set(0, 1.73, 0.345);
-        const warmGlow = new THREE.Mesh(this.box(0.62, 0.02, 0.06), this.lampBulbMat);
+        const warmGlow = new THREE.Mesh(this.box(0.62, 0.02, 0.06), this.hoodLedMat);
         warmGlow.position.set(0, 1.67, 0.14);
         inner.add(frame, cavity, crown, brassTrim, glassDoor, doorHandle, tempDisplay, warmGlow);
 
@@ -6266,6 +6389,18 @@ export class FurnitureFactory {
     return geo;
   }
 
+  private plane(w: number, h: number): THREE.PlaneGeometry {
+    const key = `${w.toFixed(3)},${h.toFixed(3)}`;
+    let geo = this.planeCache.get(key);
+    if (!geo) {
+      geo = new THREE.PlaneGeometry(w, h);
+      this.planeCache.set(key, geo);
+      this.sharedResources.add(geo);
+      this.disposables.push(geo);
+    }
+    return geo;
+  }
+
   private mat<T extends THREE.Material>(key: string, factory: () => T): T {
     let m = this.matCache.get(key) as T | undefined;
     if (!m) {
@@ -6293,6 +6428,7 @@ export class FurnitureFactory {
     this.cylCache.clear();
     this.sphCache.clear();
     this.torusCache.clear();
+    this.planeCache.clear();
     this.matCache.clear();
   }
 }

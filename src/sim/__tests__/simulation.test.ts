@@ -1,8 +1,19 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { SHOWCASE_ART } from '../../art/showcaseAssets';
+import { MASTERPIECE_TYPES } from '../../art/textures/masterpiecePaintings';
+import { LightingRig } from '../../engine/LightingRig';
 import { FurnitureFactory } from '../../scene/FurnitureFactory';
 import { BistroSimulation } from '../BistroSimulation';
-import { CUSTOMER_ARCHETYPES, FURNITURE_CATALOG, SCENARIO_LIST, SCENARIOS, STAFF_CATALOG, SYNERGY_COMBO_CATALOG } from '../catalogs';
+import {
+  CUSTOMER_ARCHETYPES,
+  FURNITURE_CATALOG,
+  SCENARIO_LIST,
+  SCENARIOS,
+  STAFF_CATALOG,
+  SYNERGY_COMBO_CATALOG,
+  isMasterpiecePainting,
+} from '../catalogs';
 import {
   CHEF_AVATARS,
   CONSUMABLE_CATALOG,
@@ -2060,6 +2071,94 @@ describe('Dream Bistro Simulation Core', () => {
     expect(restored.viralReelDays).toBe(0);
     expect(restored.guaranteedCriticNextDay).toBe(false);
     expect(restored.furniture.length).toBeGreaterThan(0);
+  });
+
+  it('adds 12 brand-new non-duplicate masterpiece paintings (including The Scream & Bedroom in Arles) wired into art synergies and Paris prestige', () => {
+    const newMasterpieces: FurnitureType[] = [
+      'art_the_scream',
+      'art_vangogh_bedroom',
+      'art_persistence_memory',
+      'art_the_kiss',
+      'art_nighthawks',
+      'art_cafe_terrace',
+      'art_birth_of_venus',
+      'art_creation_of_adam',
+      'art_qingming_scroll',
+      'art_night_watch',
+      'art_grande_jatte',
+      'art_arnolfini_portrait',
+    ];
+    expect(newMasterpieces.length).toBe(12);
+
+    // Zero duplicate furniture types across entire catalog
+    const allTypes = FURNITURE_CATALOG.map((f) => f.type);
+    expect(new Set(allTypes).size).toBe(allTypes.length);
+    expect(FURNITURE_CATALOG.length).toBeGreaterThanOrEqual(77);
+
+    // Total 20 artworks (8 existing + 12 net-new), all registered in MASTERPIECE_TYPES & isMasterpiecePainting
+    const artCatalog = FURNITURE_CATALOG.filter((f) => f.category === 'art');
+    expect(artCatalog.length).toBe(20);
+    expect(MASTERPIECE_TYPES.size).toBe(20);
+    for (const id of newMasterpieces) {
+      expect(MASTERPIECE_TYPES.has(id)).toBe(true);
+      expect(isMasterpiecePainting(id)).toBe(true);
+    }
+
+    const sim = new BistroSimulation('paris', 'Gallery 6D Test', 'sandbox', false);
+    sim.unlockPlot('east_wing');
+    sim.operations.uniformStyle = 'butler';
+
+    // Place & sell all 12 new artworks cleanly
+    for (const id of newMasterpieces) {
+      const placed = sim.placeFurniture(id, 15, 3, 0);
+      expect(placed.ok).toBe(true);
+      const item = sim.furniture[sim.furniture.length - 1];
+      expect(item.type).toBe(id);
+      expect(sim.sellFurniture(item.id).ok).toBe(true);
+    }
+
+    // Verify new masterpieces activate gallery_salon, parisian_terrace, vip_reception & Paris Art & Dress Prestige Bonus!
+    expect(sim.placeFurniture('art_the_scream', 18, 1, 0).ok).toBe(true);
+    expect(sim.placeFurniture('marble_bistro_2', 19, 1, 0).ok).toBe(true); // touches east exterior window wall!
+    expect(sim.placeFurniture('art_vangogh_bedroom', 15, 5, 0).ok).toBe(true);
+    expect(sim.placeFurniture('table_luxury', 15, 6, 0).ok).toBe(true);
+    expect(sim.placeFurniture('host_podium', 17, 1, 0).ok).toBe(true);
+    expect(sim.placeFurniture('register', 15, 1, 0).ok).toBe(true);
+
+    const caps = calcKitchenCapabilities(sim.furniture);
+    expect(caps.paintingCount).toBeGreaterThanOrEqual(2);
+    expect(isParisArtDressActive(SCENARIOS.paris, sim.furniture, sim.operations)).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'gallery_salon')).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'parisian_terrace')).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'vip_reception')).toBe(true);
+  });
+
+  it('brightens and warms the existing pooled Kitchen PointLight in LightingRig without adding extra lights or shadow casters', () => {
+    const scene = new THREE.Scene();
+    const rig = new LightingRig(scene);
+
+    expect(rig.zoneLights.length).toBe(6);
+    expect(rig.sun.castShadow).toBe(true);
+    // Keep strictly 1 shadow-casting light in the entire rig (mobile 60 FPS guardrail)
+    let shadowCasters = 0;
+    scene.traverse((obj) => {
+      if ((obj as THREE.Light).isLight && obj.castShadow) shadowCasters += 1;
+    });
+    expect(shadowCasters).toBe(1);
+
+    const kitchenLight = rig.zoneLights[3];
+    expect(kitchenLight.distance).toBeGreaterThanOrEqual(13);
+    expect(kitchenLight.color.getHexString()).toBe('ffe4bc');
+
+    // Noon (12:30): kitchen light stays distinctly brighter than dining lights so stainless gleams
+    rig.update(12 * 60 + 30, 0);
+    const noonKitchen = kitchenLight.intensity;
+    const noonDining = rig.zoneLights[1].intensity;
+    expect(noonKitchen).toBeGreaterThan(noonDining * 1.5);
+
+    // Dinner service (20:00): warm golden kitchen illumination stays high
+    rig.update(20 * 60, 0);
+    expect(kitchenLight.intensity).toBeGreaterThan(noonKitchen);
   });
 });
 

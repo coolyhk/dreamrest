@@ -153,7 +153,7 @@ export class LightingRig {
       [-2.0, 3.2, 5.2, '#FFC478', 11],    // Entrance / marquee awning glow
       [-3.2, 3.1, -1.5, '#FFBF73', 12],   // Dining left
       [1.2, 3.1, -1.8, '#FFC985', 12],    // Dining center-right
-      [4.4, 3.0, 3.2, '#FFBA70', 10],     // Kitchen warm stove hearth
+      [4.4, 3.1, 3.2, '#FFE4BC', 13.5],   // Kitchen gleaming show-kitchen hearth & task light
       [-5.6, 3.1, 7.6, '#FFBA70', 10.5],  // Sidewalk streetlamp left
       [3.8, 3.1, 7.6, '#FFBA70', 10.5],   // Sidewalk streetlamp right
     ];
@@ -241,7 +241,7 @@ export class LightingRig {
       const flicker = 1 + Math.sin(elapsedSec * (2.6 + i * 0.4) + i * 1.7) * 0.04;
       const base =
         i === 3
-          ? Math.max(0.65, this.lampGlowFactor * 1.15)
+          ? Math.max(1.05, this.lampGlowFactor * 1.28)
           : Math.max(0.46, this.lampGlowFactor * 1.18);
       pl.intensity = base * flicker * 4.5 * this.ambientBoost;
     });
