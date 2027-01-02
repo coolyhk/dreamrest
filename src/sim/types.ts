@@ -242,6 +242,11 @@ export interface StaffTraitEffects {
   slowStarterEarlyDelta?: number;
   slowStarterDinnerHour?: number;
   slowStarterDinnerDelta?: number;
+  orderDurationMult?: number;
+  drinkDessertSpeedBonus?: number;
+  bonusApChance?: number;
+  patienceRestoreBonus?: number;
+  grillStabilityBonus?: number;
 }
 
 export interface StaffTraitDef {
@@ -278,10 +283,16 @@ export interface ConsumableDef {
   rarity: ItemRarity;
   icon: string;
   description: string;
-  target: 'staff' | 'all_staff';
+  target: 'staff' | 'all_staff' | 'restaurant';
   statDelta?: Partial<StaffStats>;
   staminaRestore?: number;
   moraleRestore?: number;
+  cleanAll?: boolean;
+  summonCritic?: boolean;
+  talentCapDelta?: number;
+  cryoPreserveDays?: number;
+  viralReelDays?: number;
+  craftCost?: { cash?: number; ap?: number; fp?: number; cp?: number };
 }
 
 export interface RestaurantTraitDef {
@@ -596,6 +607,10 @@ export type FurnitureType =
   | 'table_tatami_4'
   | 'table_royal_6'
   | 'table_teppan_4'
+  | 'booth_sofa_4'
+  | 'marble_bistro_2'
+  | 'hinoki_sushi_counter'
+  | 'shoji_private_booth'
   | 'register'
   | 'kitchen_stove'
   | 'kitchen_oven'
@@ -604,6 +619,10 @@ export type FurnitureType =
   | 'kitchen_prep_table'
   | 'kitchen_dishwasher'
   | 'kitchen_pass'
+  | 'espresso_machine'
+  | 'brick_pizza_oven'
+  | 'pastry_showcase'
+  | 'wine_cellar_rack'
   | 'wine_bar'
   | 'restroom'
   | 'plant_boxwood'
@@ -618,9 +637,17 @@ export type FurnitureType =
   | 'painting_louvre_masterpiece'
   | 'statue_antique'
   | 'jukebox'
+  | 'vintage_jukebox'
+  | 'neon_hk_sign'
+  | 'paper_lantern_stand'
+  | 'koi_aquarium'
   | 'chandelier'
   | 'staff_coffee_machine'
   | 'waiting_bench'
+  | 'umbrella_stand'
+  | 'menu_chalkboard'
+  | 'host_podium'
+  | 'coat_rack_stand'
   | 'trash_bin'
   | 'dessert_vending'
   | 'ac_tower'
@@ -726,6 +753,27 @@ export interface KitchenCapabilities {
   aquariumCount: number;
   jukeboxCount: number;
   totalPopularityBonus: number;
+  // Phase 6C specialty kitchen & service facilities
+  espressoMachineCount: number;
+  brickOvenCount: number;
+  pastryShowcaseCount: number;
+  wineRackCount: number;
+  umbrellaStandCount: number;
+  chalkboardCount: number;
+  hostPodiumCount: number;
+  coatRackCount: number;
+  lanternCount: number;
+  koiAquariumCount: number;
+  dessertOrderBonus: number;
+  dessertSpoilageReduction: number;
+  hostSpeedMult: number;
+  hostVipBonus: number;
+  rainDirtNegated: boolean;
+  chalkboardEntryBonus: number;
+  drinkDessertSpeedMult: number;
+  drinkDessertTasteBonus: number;
+  brickOvenTasteBonus: number;
+  nightTrafficBonus: number;
 }
 
 export interface SurfaceTheme {
@@ -832,19 +880,44 @@ export type SynergyComboId =
   | 'jazz_lounge'
   | 'express_lane'
   | 'lucky_foyer'
-  | 'fresh_washroom';
+  | 'fresh_washroom'
+  | 'prep_workflow'
+  | 'artisan_cafe'
+  | 'hearth_bistro'
+  | 'sommelier_cellar'
+  | 'edomae_itamae'
+  | 'zen_private_suite'
+  | 'retro_diner_booth'
+  | 'hk_neon_noodle'
+  | 'parisian_terrace'
+  | 'warm_hospitality'
+  | 'vip_reception'
+  | 'aquatic_tranquility';
 
 export interface SynergyComboBonus {
   cookSpeedBonus?: number;
   atmosphereMult?: number;
+  atmosphereFlatBonus?: number;
   tipBonus?: number;
   luxuryBonus?: number;
+  trendinessBonus?: number;
   vipEvalBonus?: number;
   patienceSave?: number;
+  queuePatienceSave?: number;
   drinkOrderBonus?: number;
+  dessertOrderBonus?: number;
   checkoutServeSpeedBonus?: number;
   entryProbBonus?: number;
   restroomDirtReduction?: number;
+  kitchenCleanBonus?: number;
+  drinkDessertPriceTolBonus?: number;
+  fairPriceTolBonus?: number;
+  grillTasteBonus?: number;
+  jpTasteBonus?: number;
+  postMealHappyBonus?: number;
+  eveningTrafficBonus?: number;
+  turnoverSpeedBonus?: number;
+  hostSpeedBonus?: number;
 }
 
 export interface SynergyComboDef {
@@ -868,14 +941,27 @@ export interface ActiveSynergyCombo {
 export interface SynergyTotals {
   cookSpeedBonus: number;
   atmosphereMult: number;
+  atmosphereFlatBonus: number;
   tipBonus: number;
   luxuryBonus: number;
+  trendinessBonus: number;
   vipEvalBonus: number;
   patienceSave: number;
+  queuePatienceSave: number;
   drinkOrderBonus: number;
+  dessertOrderBonus: number;
   checkoutServeSpeedBonus: number;
   entryProbBonus: number;
   restroomDirtReduction: number;
+  kitchenCleanBonus: number;
+  drinkDessertPriceTolBonus: number;
+  fairPriceTolBonus: number;
+  grillTasteBonus: number;
+  jpTasteBonus: number;
+  postMealHappyBonus: number;
+  eveningTrafficBonus: number;
+  turnoverSpeedBonus: number;
+  hostSpeedBonus: number;
   synergyTableIds: Set<string>;
 }
 
@@ -1032,6 +1118,9 @@ export interface HudSnapshot {
   activeSynergies: ActiveSynergyCombo[];
   discoveredSynergyIds: SynergyComboId[];
   todayLivePoints: KairoPoints;
+  cryoPreserveDays: number;
+  viralReelDays: number;
+  guaranteedCriticNextDay: boolean;
   furniture: PlacedFurniture[];
   customers: CustomerParty[];
   kitchenOrders: KitchenOrder[];
@@ -1092,6 +1181,9 @@ export interface SerializedGameState {
   activeDayEvent?: ActiveDayEventState | null;
   storyMuted?: boolean;
   discoveredSynergyIds?: SynergyComboId[];
+  cryoPreserveDays?: number;
+  viralReelDays?: number;
+  guaranteedCriticNextDay?: boolean;
   surfaces: SurfaceTheme;
   operations: OperationsConfig;
   dishes: DishState[];

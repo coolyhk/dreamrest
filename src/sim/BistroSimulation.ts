@@ -254,6 +254,9 @@ export class BistroSimulation {
   synergyTotals: SynergyTotals = createEmptySynergyTotals();
   discoveredSynergyIds: SynergyComboId[] = [];
   todayLivePoints: KairoPoints = { culinary: 0, appeal: 0, craft: 0 };
+  cryoPreserveDays = 0;
+  viralReelDays = 0;
+  guaranteedCriticNextDay = false;
   private lastLivePopupMins: Record<'cp' | 'ap' | 'fp', number> = { cp: -99, ap: -99, fp: -99 };
   private rngState = 20261230;
   private hasCustomSeed = false;
@@ -341,6 +344,9 @@ export class BistroSimulation {
     this.activeEventBanner = null;
     this.activeEventDaysLeft = 0;
     this.vipCooldownDays = 1;
+    this.cryoPreserveDays = 0;
+    this.viralReelDays = 0;
+    this.guaranteedCriticNextDay = false;
 
     // Kairosoft points, Blind Box, Starter Gear & Cross-Stage Meta-Unlocks
     const meta = loadMetaUnlocks();
@@ -918,7 +924,11 @@ export class BistroSimulation {
           return acc * (def?.trafficMult ?? 1);
         }, 1);
         const eventTrafficMult = this.activeDayEvent?.trafficMult ?? 1.0;
-        const popTrafficMult = (1 + kitchenPop.totalPopularityBonus * 0.008) * traitMods.trafficMult;
+        const viralTrafficMult = this.viralReelDays > 0 ? 1.35 : 1.0;
+        const eveningSynergyMult =
+          hr >= 17 ? 1 + this.synergyTotals.eveningTrafficBonus + kitchenPop.nightTrafficBonus : 1.0;
+        const popTrafficMult =
+          (1 + kitchenPop.totalPopularityBonus * 0.008) * traitMods.trafficMult * viralTrafficMult * eveningSynergyMult;
         const partiesPerRealSec =
           (scenario.baseFootTraffic * hMult * dayMult * weatherMult * adTrafficMult * eventTrafficMult * popTrafficMult) / 140;
         const nextDelay = clamp((1.0 / Math.max(0.18, partiesPerRealSec)) * (0.7 + this.rng() * 0.6), 1.2, 5.5);
@@ -926,7 +936,10 @@ export class BistroSimulation {
 
         const streetCount = this.customers.filter((p) => p.state === 'PASS_BY').length;
         const hasActiveCritic = this.customers.some((p) => p.isVip && p.state !== 'LEAVING' && p.state !== 'LEAVE_ANGRY');
-        if (streetCount < 8 && this.customers.length < 24) {
+        if (this.guaranteedCriticNextDay && !hasActiveCritic && this.clockMinutes >= this.operations.openHour * 60 + 25) {
+          this.guaranteedCriticNextDay = false;
+          this.summonMysteryCritic();
+        } else if (streetCount < 8 && this.customers.length < 24) {
           const vipBoost =
             this.activeCampaigns.reduce(
               (a, c) => a + (MARKETING_CAMPAIGNS.find((m) => m.id === c.id)?.vipBoost ?? 0),
@@ -1162,7 +1175,7 @@ export class BistroSimulation {
   ): void {
     const walkSpeed = 1.95 * dtSimSec;
     const scenario = this.getScenario();
-    const decor = calcDecorMetrics(
+    const baseDecor = calcDecorMetrics(
       this.furniture,
       this.surfaces,
       this.operations,
@@ -1172,6 +1185,10 @@ export class BistroSimulation {
       scenario,
       this.synergyTotals
     );
+    const decor =
+      this.viralReelDays > 0
+        ? { ...baseDecor, trendiness: clamp(Math.round(baseDecor.trendiness * 1.12), 0, 100) }
+        : baseDecor;
     const kitchenCaps = calcKitchenCapabilities(this.furniture, this.unlockedAppealThemes);
     const mains = this.getInStockMainDishes();
     const weightedPrice =
@@ -1206,7 +1223,7 @@ export class BistroSimulation {
                     avgCustomerRating: this.getAverageEvaluation(),
                     adEntryBonus,
                     stageEntryBonus: scenario.gimmick.rules.repeatRegularEntryBonus ?? 0,
-                    synergyEntryBonus: this.synergyTotals.entryProbBonus,
+                    synergyEntryBonus: this.synergyTotals.entryProbBonus + kitchenCaps.chalkboardEntryBonus,
                     popularityBonus: kitchenCaps.totalPopularityBonus,
                     queueCapacityBonus: kitchenCaps.queueCapacityBonus,
                     decor,
@@ -1444,15 +1461,24 @@ export class BistroSimulation {
       ? this.furniture.find((f) => f.id === party.assignedTableId)
       : undefined;
     const tableSave =
-      seatedTable?.type === 'table_royal_6'
+      seatedTable?.type === 'table_royal_6' ||
+      seatedTable?.type === 'booth_sofa_4' ||
+      seatedTable?.type === 'shoji_private_booth'
         ? 0.78
         : seatedTable?.type === 'table_booth_4' || seatedTable?.type === 'table_tatami_4'
           ? 0.82
-          : seatedTable?.type === 'table_luxury' || seatedTable?.type === 'table_marble_2' || seatedTable?.type === 'table_teppan_4'
-            ? 0.86
-            : 1.0;
+          : seatedTable?.type === 'hinoki_sushi_counter'
+            ? 0.84
+            : seatedTable?.type === 'table_luxury' ||
+                seatedTable?.type === 'table_marble_2' ||
+                seatedTable?.type === 'marble_bistro_2' ||
+                seatedTable?.type === 'table_teppan_4'
+              ? 0.86
+              : 1.0;
     const isQueueing = party.state === 'WAIT_FOR_HOST' || party.state === 'WAIT_AT_REGISTER';
-    const queueSave = isQueueing ? kitchen.queuePatienceSaveMult : 1.0;
+    const queueSave = isQueueing
+      ? Math.max(0.45, kitchen.queuePatienceSaveMult * (1 - this.synergyTotals.queuePatienceSave))
+      : 1.0;
     const diffCfg = this.getDifficultyConfig();
     const stagePatienceMult = this.getScenario().gimmick.rules.patienceDrainMult ?? 1.0;
     const eventPatienceMult = this.activeDayEvent?.patienceDrainMult ?? 1.0;
@@ -1573,7 +1599,11 @@ export class BistroSimulation {
     let sumRatio = 0;
     for (const o of party.orders) {
       const d = this.dishes.find((item) => item.id === o.dishId);
-      if (d) sumRatio += o.pricePaid / Math.max(1, calcFairPrice(d, this.starRating, scenario, priceTolMult));
+      if (d) {
+        const isDrinkOrDessert = d.category === 'DRINK' || d.category === 'ALCOHOL' || d.category === 'DESSERT';
+        const dishTol = priceTolMult + (isDrinkOrDessert ? this.synergyTotals.drinkDessertPriceTolBonus : 0);
+        sumRatio += o.pricePaid / Math.max(1, calcFairPrice(d, this.starRating, scenario, dishTol));
+      }
     }
     const avgPriceRatio = party.orders.length > 0 ? sumRatio / party.orders.length : 1.0;
     const valueScore = clamp(78 - 85 * (avgPriceRatio - 1.0) + (avgPriceRatio < 0.9 ? 15 * (0.9 - avgPriceRatio) : 0), 10, 100);
@@ -1623,7 +1653,8 @@ export class BistroSimulation {
       }) +
         diffCfg.evalBonus +
         stageEvalDelta +
-        (party.isVip ? staffVipBonus + this.synergyTotals.vipEvalBonus : 0),
+        this.synergyTotals.postMealHappyBonus +
+        (party.isVip ? staffVipBonus + this.synergyTotals.vipEvalBonus + kitchen.hostVipBonus : 0),
       40,
       500
     );
@@ -1660,7 +1691,8 @@ export class BistroSimulation {
     }
 
     const dirtMult = 1 - kitchen.dirtReduction;
-    this.floorDirt = clamp(this.floorDirt + party.size * (this.weather === 'RAIN' ? 0.55 : 0.36) * dirtMult, 0, 100);
+    const rainDirtFactor = this.weather === 'RAIN' && !kitchen.rainDirtNegated ? 0.55 : 0.36;
+    this.floorDirt = clamp(this.floorDirt + party.size * rainDirtFactor * dirtMult, 0, 100);
     const artFameBonus = kitchen.artPopularityBonus * 0.008;
     this.fame = clamp(
       this.fame + ((evalScore >= 240 ? 0.35 : evalScore < 170 ? -0.35 : 0.08) + artFameBonus) * arch.ratingWeight,
@@ -1842,7 +1874,7 @@ export class BistroSimulation {
             dishId: alc.id,
             orderId: uid('drk'),
             pricePaid: alc.price,
-            tasteScore: 78,
+            tasteScore: 78 + kitchenCaps.drinkDessertTasteBonus,
             ready: true,
             served: true,
           });
@@ -1857,7 +1889,33 @@ export class BistroSimulation {
             dishId: drk.id,
             orderId: uid('drk'),
             pricePaid: drk.price,
-            tasteScore: 74,
+            tasteScore: 74 + kitchenCaps.drinkDessertTasteBonus,
+            ready: true,
+            served: true,
+          });
+          if (kitchenCaps.espressoMachineCount > 0 && this.rng() < 0.25) {
+            this.grantLiveKairoPoint('ap', party.x, party.z, 1);
+          }
+        }
+      }
+
+      // Dessert showcase & Artisan Cafe upsell!
+      const effDessertProb = clamp(
+        arch.dessertProb + kitchenCaps.dessertOrderBonus + this.synergyTotals.dessertOrderBonus,
+        0,
+        0.92
+      );
+      if (this.rng() < effDessertProb) {
+        const des = pickDish(['DESSERT']);
+        if (des) {
+          this.consumeDishStock(des);
+          bill += des.price;
+          this.todayFoodSales += des.price;
+          newOrders.push({
+            dishId: des.id,
+            orderId: uid('des'),
+            pricePaid: des.price,
+            tasteScore: 76 + kitchenCaps.drinkDessertTasteBonus,
             ready: true,
             served: true,
           });
@@ -1870,7 +1928,7 @@ export class BistroSimulation {
     party.bubbleDishId = newOrders[0]?.dishId ?? null;
     party.state = 'ORDERED_WAIT_FOOD';
     party.thoughtText = `點好了：${this.dishes.find((d) => d.id === newOrders[0]?.dishId)?.name ?? ''}`;
-    party.patience = Math.min(party.maxPatience, party.patience + 18); // Waiter attention calms guest!
+    party.patience = Math.min(party.maxPatience, party.patience + 18 + waiterMods.patienceRestoreBonus); // Waiter attention calms guest!
     this.grantStaffXp(waiter, 6);
     this.pendingEvents.push({ type: 'order_placed', x: party.x, z: party.z });
   }
@@ -1905,6 +1963,7 @@ export class BistroSimulation {
       (f) =>
         f.type === 'kitchen_stove' ||
         f.type === 'kitchen_oven' ||
+        f.type === 'brick_pizza_oven' ||
         f.type === 'decor_sushi_bar' ||
         f.type === 'table_teppan_4'
     );
@@ -1919,7 +1978,7 @@ export class BistroSimulation {
       ? this.customers.find((p) => p.isVip && p.state !== 'LEAVING' && p.state !== 'LEAVE_ANGRY')
       : undefined;
 
-    // Progress cooking orders (Prep Tables, Ovens, Chef Traits, Equipment Perks & Time-of-Day curve!)
+    // Progress cooking orders (Prep Tables, Ovens, Brick Ovens, Espresso Machine, Chef Traits, Equipment Perks & Time-of-Day curve!)
     for (const ord of this.kitchenOrders) {
       if (ord.status !== 'COOKING') continue;
       const chef = chefs.find((c) => c.id === ord.chefId) ?? chefs[0];
@@ -1928,17 +1987,22 @@ export class BistroSimulation {
       const todMult = getTimeOfDaySpeedMult(chefMods, this.clockMinutes);
       const dish = this.dishes.find((d) => d.id === ord.dishId);
       const isOvenDish = dish ? dish.category === 'GRILL_FRIED' || dish.category === 'DESSERT' || dish.category === 'DREAM' : false;
+      const isDrinkOrDessert = dish ? dish.category === 'DRINK' || dish.category === 'ALCOHOL' || dish.category === 'DESSERT' : false;
       const isHotOrGrill = dish
         ? dish.category === 'GRILL_FRIED' ||
           dish.category === 'PASTA_RICE' ||
           dish.category === 'SOUP_SALAD' ||
           dish.category === 'DREAM'
         : false;
+      const isJpDish = dish ? dish.category === 'JAPANESE' || dish.cuisine === 'japanese' : false;
       const isJpOrGrill = dish
-        ? dish.category === 'JAPANESE' || dish.category === 'GRILL_FRIED' || dish.cuisine === 'japanese'
+        ? isJpDish || dish.category === 'GRILL_FRIED'
         : false;
       const fatigue = chef.stamina < 25 ? 0.68 : 1.0;
       const ovenBoost = isOvenDish ? kitchen.ovenSpeedMult : 1.0;
+      const drinkDessertBoost = isDrinkOrDessert
+        ? kitchen.drinkDessertSpeedMult * (1 + chefMods.drinkDessertSpeedBonus)
+        : 1.0;
       const traitCookSpeedMult = Math.max(
         0.45,
         1 + chefMods.cookSpeedBonus + (isJpOrGrill ? chefMods.jpGrillCookSpeedBonus : 0)
@@ -1960,6 +2024,7 @@ export class BistroSimulation {
         kitchen.cookSpeedMult *
         (1 + this.synergyTotals.cookSpeedBonus) *
         ovenBoost *
+        drinkDessertBoost *
         traitCookSpeedMult *
         hotTimeBoost *
         quirkySpeedMult *
@@ -1974,11 +2039,16 @@ export class BistroSimulation {
         if (dish && party) {
           const ginzaHarmony =
             this.scenarioId === 'kyoto_jp' ? calcGinzaItamaeHarmony(this.furniture).tasteBonus : 0;
+          const synergyTaste =
+            (isHotOrGrill ? this.synergyTotals.grillTasteBonus : 0) +
+            (isJpDish ? this.synergyTotals.jpTasteBonus : 0);
           const equipTaste =
             kitchen.freshnessTasteBonus +
-            (isOvenDish ? kitchen.ovenTasteBonus : 0) +
+            (isOvenDish ? kitchen.ovenTasteBonus + kitchen.brickOvenTasteBonus : 0) +
+            (isDrinkOrDessert ? kitchen.drinkDessertTasteBonus : 0) +
             traitMods.tasteBonus +
             ginzaHarmony +
+            synergyTaste +
             (isVipFocus ? 5 : 0);
           ord.tasteScore = calcDishTasteScore(
             dish,
@@ -2001,6 +2071,9 @@ export class BistroSimulation {
           }
           if (ord.tasteScore >= 82 || (dish.dishLevel ?? 1) >= 3) {
             this.grantLiveKairoPoint('cp', chef.x, chef.z, 1);
+          }
+          if (chefMods.bonusApChance > 0 && this.rng() < chefMods.bonusApChance) {
+            this.grantLiveKairoPoint('ap', chef.x, chef.z, 1);
           }
         }
         this.grantStaffXp(chef, 10);
@@ -2258,7 +2331,7 @@ export class BistroSimulation {
       const tile = table ? findAdjacentWalkableTile(table, blocked, wTile) : null;
       if (table && tile) {
         orderParty.waiterAssignedId = w.id;
-        goTo(tile, `order:${orderParty.id}`, 2.2 / todMult, getFurnitureWorldCenter(table));
+        goTo(tile, `order:${orderParty.id}`, (2.2 * wMods.orderDurationMult) / todMult, getFurnitureWorldCenter(table));
         return;
       }
     }
@@ -2271,7 +2344,8 @@ export class BistroSimulation {
         waitingParty.waiterAssignedId = w.id;
         table.occupiedByPartyId = waitingParty.id;
         waitingParty.assignedTableId = table.id;
-        goTo(worldToTile(waitingParty.x, waitingParty.z), `seat:${waitingParty.id}`, 1.5 / todMult, {
+        const hostSpeed = kitchen.hostSpeedMult * (1 + this.synergyTotals.hostSpeedBonus);
+        goTo(worldToTile(waitingParty.x, waitingParty.z), `seat:${waitingParty.id}`, 1.5 / (todMult * hostSpeed), {
           x: waitingParty.x,
           z: waitingParty.z,
         });
@@ -2452,9 +2526,10 @@ export class BistroSimulation {
               this.grantLiveKairoPoint('fp', party.x, party.z, 1);
             }
             party.state = 'EATING';
-            party.stateTimer = arch.eatMin * eatMult * (0.85 + this.rng() * 0.35);
+            const turnoverMult = 1 / (1 + this.synergyTotals.turnoverSpeedBonus);
+            party.stateTimer = arch.eatMin * eatMult * turnoverMult * (0.85 + this.rng() * 0.35);
             party.thoughtText = '看起來好好吃，開動囉！';
-            party.patience = Math.min(party.maxPatience, party.patience + 30);
+            party.patience = Math.min(party.maxPatience, party.patience + 30 + wMods.patienceRestoreBonus);
           }
         }
         this.grantStaffXp(w, 6);
@@ -2630,16 +2705,24 @@ export class BistroSimulation {
         .filter((s) => s.hired && s.role === 'chef')
         .reduce((sum, c) => sum + getStaffTraitModifiers(c, this.ownedEquipment).wasteReduction, 0)
     );
-    const effectivePreservation = Math.min(0.92, kitchen.spoilageReduction + chefWasteReduction);
+    const cryoActive = this.cryoPreserveDays > 0;
+    const effectivePreservation = cryoActive
+      ? 1.0
+      : Math.min(0.92, kitchen.spoilageReduction + chefWasteReduction);
     const spoilageMult =
-      kitchen.fridgeCount === 0 ? (scenario.gimmick.rules.spoilagePenaltyMult ?? 1.0) : 1.0;
+      kitchen.fridgeCount === 0 && !cryoActive ? (scenario.gimmick.rules.spoilagePenaltyMult ?? 1.0) : 1.0;
     let wasteCost = 0;
     let savedByFridgeCount = 0;
     const soldMap: Record<string, number> = {};
     for (const d of this.dishes) {
       soldMap[d.id] = d.soldToday;
       if (d.perishable && d.remainingStock > 0) {
-        const preserved = Math.round(d.remainingStock * effectivePreservation);
+        const dishPreservation = cryoActive
+          ? 1.0
+          : d.category === 'DESSERT'
+            ? Math.min(0.95, effectivePreservation + kitchen.dessertSpoilageReduction)
+            : effectivePreservation;
+        const preserved = Math.round(d.remainingStock * dishPreservation);
         const spoiled = Math.max(0, d.remainingStock - preserved);
         savedByFridgeCount += preserved;
         wasteCost += Math.round(
@@ -2651,7 +2734,9 @@ export class BistroSimulation {
         d.remainingStock = preserved;
       }
     }
-    if (savedByFridgeCount > 0) {
+    if (cryoActive && savedByFridgeCount > 0) {
+      this.pushTicker('positive', `❄️ 極速鎖鮮劑生效：今晚 ${savedByFridgeCount} 份生鮮食材 0% 報廢全數保鮮！`);
+    } else if (savedByFridgeCount > 0) {
       this.pushTicker(
         'positive',
         `保鮮系統與和食職人成功保存 ${savedByFridgeCount} 份生鮮食材至明日（減損 ${Math.round(effectivePreservation * 100)}%）！`
@@ -2854,6 +2939,8 @@ export class BistroSimulation {
     this.weather = this.tomorrowWeather;
     this.tomorrowWeather = this.rollWeather();
     this.vipCooldownDays -= 1;
+    if (this.cryoPreserveDays > 0) this.cryoPreserveDays -= 1;
+    if (this.viralReelDays > 0) this.viralReelDays -= 1;
 
     // Campaign decay & daily fame
     this.activeCampaigns = this.activeCampaigns
@@ -3032,7 +3119,7 @@ export class BistroSimulation {
         ? rules.artDressPriceToleranceBonus
         : 0;
     const eventDelta = this.activeDayEvent?.priceToleranceDelta ?? 0;
-    return Math.max(0.6, 1 + parisBonus + eventDelta);
+    return Math.max(0.6, 1 + parisBonus + eventDelta + this.synergyTotals.fairPriceTolBonus);
   }
 
   getGimmickStatusText(): string | null {
@@ -3504,12 +3591,37 @@ export class BistroSimulation {
     return true;
   }
 
-  /** Use a Blind Box Consumable (Stat Boost Book or Team Energy Elixir). */
-  useConsumable(consumableId: string, staffId?: string): { ok: boolean; reason?: string } {
+  /** Craft a tactical consumable in the Workshop using Cash and/or Kairosoft points. */
+  craftConsumable(consumableId: string): { ok: boolean; reason?: string } {
+    const def = CONSUMABLE_BY_ID[consumableId];
+    if (!def || !def.craftCost) return { ok: false, reason: '此道具不可於工坊製作' };
+    const cost = def.craftCost;
+    if (this.gameMode !== 'sandbox') {
+      if (cost.cash && this.cash < cost.cash) return { ok: false, reason: `資金不足（需 $${cost.cash.toLocaleString()}）` };
+      if (cost.cp && this.kairoPoints.culinary < cost.cp) return { ok: false, reason: `廚研點不足（需 ${cost.cp} CP）` };
+      if (cost.ap && this.kairoPoints.appeal < cost.ap) return { ok: false, reason: `外觀點不足（需 ${cost.ap} AP）` };
+      if (cost.fp && this.kairoPoints.craft < cost.fp) return { ok: false, reason: `傢俬點不足（需 ${cost.fp} FP）` };
+      if (cost.cash) this.cash -= cost.cash;
+      if (cost.cp) this.kairoPoints.culinary -= cost.cp;
+      if (cost.ap) this.kairoPoints.appeal -= cost.ap;
+      if (cost.fp) this.kairoPoints.craft -= cost.fp;
+    }
+    this.ownedConsumables[consumableId] = (this.ownedConsumables[consumableId] ?? 0) + 1;
+    this.pushTicker('positive', `工坊製作完成：${def.icon}「${def.name}」×1！`);
+    return { ok: true };
+  }
+
+  /** Use a Blind Box / Workshop Consumable (Stat Books, Talent Scroll, Team Elixirs & Tactical Restaurant Buffs). */
+  useConsumable(consumableId: string, staffId?: string): { ok: boolean; reason?: string; message?: string } {
     const qty = this.ownedConsumables[consumableId] ?? 0;
     if (qty <= 0) return { ok: false, reason: '道具數量不足' };
     const def = CONSUMABLE_BY_ID[consumableId];
     if (!def) return { ok: false, reason: '未知道具' };
+
+    const consumeOne = () => {
+      this.ownedConsumables[consumableId] = qty - 1;
+      if (this.ownedConsumables[consumableId] <= 0) delete this.ownedConsumables[consumableId];
+    };
 
     if (def.target === 'all_staff') {
       for (const s of this.staff) {
@@ -3517,14 +3629,80 @@ export class BistroSimulation {
         if (def.staminaRestore) s.stamina = clamp(s.stamina + def.staminaRestore, 0, 100);
         if (def.moraleRestore) s.morale = clamp(s.morale + def.moraleRestore, 0, 100);
       }
-      this.ownedConsumables[consumableId] = qty - 1;
-      if (this.ownedConsumables[consumableId] <= 0) delete this.ownedConsumables[consumableId];
-      this.pushTicker('positive', `已使用 ${def.icon}「${def.name}」，全體員工活力滿格！`);
-      return { ok: true };
+      consumeOne();
+      const parts: string[] = [];
+      if (def.staminaRestore) parts.push(`體力 +${def.staminaRestore}`);
+      if (def.moraleRestore) parts.push(`士氣 +${def.moraleRestore}`);
+      const msg = `已使用 ${def.icon}「${def.name}」，全體在職員工 ${parts.join('、')}！`;
+      this.pushTicker('positive', msg);
+      return { ok: true, message: msg };
+    }
+
+    if (def.target === 'restaurant') {
+      if (def.cleanAll) {
+        this.floorDirt = 0;
+        this.restroomDirt = 0;
+        for (const f of this.furniture) {
+          if (f.isDirty) f.isDirty = false;
+        }
+        consumeOne();
+        const msg = `已使用 ${def.icon}「${def.name}」，全店地板、化妝室與餐桌清潔度瞬間 100%！`;
+        this.pushTicker('positive', msg);
+        return { ok: true, message: msg };
+      }
+
+      if (def.summonCritic) {
+        const hasActive = this.customers.some((p) => p.isVip && p.state !== 'LEAVING' && p.state !== 'LEAVE_ANGRY');
+        if (this.dayPhase === 'OPEN' && !hasActive) {
+          const summoned = this.summonMysteryCritic();
+          if (summoned.ok) {
+            consumeOne();
+            const msg = `已寄出 ${def.icon}「${def.name}」，${summoned.orgName} 神秘食客即刻現身！`;
+            return { ok: true, message: msg };
+          }
+        }
+        this.guaranteedCriticNextDay = true;
+        consumeOne();
+        const msg = `已寄出 ${def.icon}「${def.name}」，已預約神秘食客於下一個營業時段蒞臨暗訪！`;
+        this.pushTicker('vip', msg);
+        return { ok: true, message: msg };
+      }
+
+      if (def.cryoPreserveDays) {
+        this.cryoPreserveDays += def.cryoPreserveDays;
+        consumeOne();
+        const msg = `已啟動 ${def.icon}「${def.name}」，鎖鮮防護 ${this.cryoPreserveDays} 天（打烊報廢率 0%）！`;
+        this.pushTicker('positive', msg);
+        return { ok: true, message: msg };
+      }
+
+      if (def.viralReelDays) {
+        this.viralReelDays += def.viralReelDays;
+        consumeOne();
+        const msg = `已啟用 ${def.icon}「${def.name}」，客流 +35% 與流行度 +12%（剩餘 ${this.viralReelDays} 天）！`;
+        this.pushTicker('positive', msg);
+        return { ok: true, message: msg };
+      }
+
+      return { ok: false, reason: '無效的餐廳道具效果' };
     }
 
     const member = this.staff.find((s) => s.id === staffId && s.hired);
     if (!member) return { ok: false, reason: '請先選擇一名在職員工' };
+
+    if (def.talentCapDelta) {
+      if (member.stats.talent >= 99) {
+        return { ok: false, reason: `「${member.name}」的天賦上限已達滿級 99！` };
+      }
+      const before = member.stats.talent;
+      member.stats.talent = Math.min(99, member.stats.talent + def.talentCapDelta);
+      member.morale = clamp(member.morale + 8, 0, 100);
+      consumeOne();
+      const msg = `「${member.name}」領悟 ${def.icon}「${def.name}」，天賦上限由 ${before} 提升至 ${member.stats.talent}！`;
+      this.pushTicker('positive', msg);
+      return { ok: true, message: msg };
+    }
+
     if (def.statDelta) {
       for (const [k, delta] of Object.entries(def.statDelta)) {
         const key = k as keyof StaffStats;
@@ -3534,10 +3712,10 @@ export class BistroSimulation {
       }
     }
     member.morale = clamp(member.morale + 5, 0, 100);
-    this.ownedConsumables[consumableId] = qty - 1;
-    if (this.ownedConsumables[consumableId] <= 0) delete this.ownedConsumables[consumableId];
-    this.pushTicker('positive', `「${member.name}」研讀了 ${def.icon}「${def.name}」，屬性永久提升！`);
-    return { ok: true };
+    consumeOne();
+    const msg = `「${member.name}」研讀了 ${def.icon}「${def.name}」，屬性永久提升！`;
+    this.pushTicker('positive', msg);
+    return { ok: true, message: msg };
   }
 
   /** Open 1 Mystery Blind Box using a Blind Box Ticket (drops Equipment, Stat Books, Permanent Traits or Kairo Points)! */
@@ -4290,6 +4468,9 @@ export class BistroSimulation {
       activeSynergies: this.activeSynergies.map((c) => ({ ...c, memberFurnitureIds: [...c.memberFurnitureIds] })),
       discoveredSynergyIds: [...this.discoveredSynergyIds],
       todayLivePoints: { ...this.todayLivePoints },
+      cryoPreserveDays: this.cryoPreserveDays,
+      viralReelDays: this.viralReelDays,
+      guaranteedCriticNextDay: this.guaranteedCriticNextDay,
       furniture: this.furniture.map((f) => ({ ...f })),
       customers: this.customers,
       kitchenOrders: this.kitchenOrders,
@@ -4337,6 +4518,9 @@ export class BistroSimulation {
       activeDayEvent: this.activeDayEvent ? { ...this.activeDayEvent } : null,
       storyMuted: this.storyMuted,
       discoveredSynergyIds: [...this.discoveredSynergyIds],
+      cryoPreserveDays: this.cryoPreserveDays,
+      viralReelDays: this.viralReelDays,
+      guaranteedCriticNextDay: this.guaranteedCriticNextDay,
       mysteryCriticsPassed: this.mysteryCriticsPassed,
       surfaces: { ...this.surfaces },
       operations: { ...this.operations },
@@ -4475,6 +4659,9 @@ export class BistroSimulation {
     }));
     this.furniture = data.furniture;
     this.discoveredSynergyIds = Array.isArray(data.discoveredSynergyIds) ? [...data.discoveredSynergyIds] : [];
+    this.cryoPreserveDays = typeof data.cryoPreserveDays === 'number' ? Math.max(0, data.cryoPreserveDays) : 0;
+    this.viralReelDays = typeof data.viralReelDays === 'number' ? Math.max(0, data.viralReelDays) : 0;
+    this.guaranteedCriticNextDay = Boolean(data.guaranteedCriticNextDay);
     this.pendingPopups = [];
     this.todayLivePoints = { culinary: 0, appeal: 0, craft: 0 };
     this.lastLivePopupMins = { cp: -99, ap: -99, fp: -99 };

@@ -374,7 +374,7 @@ export function getSeatWorldPositions(item: PlacedFurniture): SeatAnchor[] {
   const { w, d } = getRotatedFootprint(item.width, item.depth, item.rotation);
   const seats: SeatAnchor[] = [];
 
-  if (item.type === 'table_2' || item.type === 'table_marble_2') {
+  if (item.type === 'table_2' || item.type === 'table_marble_2' || item.type === 'marble_bistro_2') {
     const chairOff = 0.68;
     const seatOff = 0.64;
     const seatY = 0.14;
@@ -495,7 +495,7 @@ export function getSeatWorldPositions(item: PlacedFurniture): SeatAnchor[] {
         });
       }
     }
-  } else if (item.type === 'table_booth_4') {
+  } else if (item.type === 'table_booth_4' || item.type === 'booth_sofa_4') {
     const chairOff = 0.56;
     const seatOff = 0.55;
     const along = 0.46;
@@ -625,7 +625,75 @@ export function getSeatWorldPositions(item: PlacedFurniture): SeatAnchor[] {
         });
       }
     }
-  } else if (item.type === 'table_tatami_4') {
+  } else if (item.type === 'hinoki_sushi_counter') {
+    const chairOff = 0.72;
+    const seatOff = 0.7;
+    const seatY = 0.24;
+    const dishY = 0.96;
+    const alongOffsets = [-0.96, -0.32, 0.32, 0.96];
+    // Guests sit along the front (+Z local) of the 3x1 hinoki sushi bar facing the counter
+    if (item.rotation === 0) {
+      for (const lx of alongOffsets) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z + seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z + chairOff,
+          faceX: 0,
+          faceZ: -1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'stool',
+        });
+      }
+    } else if (item.rotation === 1) {
+      for (const lz of alongOffsets) {
+        seats.push({
+          x: c.x + seatOff,
+          z: c.z + lz,
+          chairX: c.x + chairOff,
+          chairZ: c.z + lz,
+          faceX: -1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'stool',
+        });
+      }
+    } else if (item.rotation === 2) {
+      for (const lx of alongOffsets) {
+        seats.push({
+          x: c.x + lx,
+          z: c.z - seatOff,
+          chairX: c.x + lx,
+          chairZ: c.z - chairOff,
+          faceX: 0,
+          faceZ: 1,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'stool',
+        });
+      }
+    } else {
+      for (const lz of alongOffsets) {
+        seats.push({
+          x: c.x - seatOff,
+          z: c.z + lz,
+          chairX: c.x - chairOff,
+          chairZ: c.z + lz,
+          faceX: 1,
+          faceZ: 0,
+          seatY,
+          dishY,
+          outwardOffset: seatOff,
+          seatStyle: 'stool',
+        });
+      }
+    }
+  } else if (item.type === 'table_tatami_4' || item.type === 'shoji_private_booth') {
     const cushionOff = 0.72;
     const along = 0.4;
     const seatY = 0.04;
@@ -899,7 +967,9 @@ export function validateLayoutReachability(
   if (!register) return { ok: false, warning: '缺少收銀台，無法結帳！' };
   const pass = furniture.find((f) => f.type === 'kitchen_pass');
   if (!pass) return { ok: false, warning: '缺少出餐口，無法送餐！' };
-  const stove = furniture.find((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven');
+  const stove = furniture.find(
+    (f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven' || f.type === 'brick_pizza_oven'
+  );
   if (!stove) return { ok: false, warning: '缺少爐台或焗爐，無法烹飪！' };
 
   const regTile = findAdjacentWalkableTile(register, blocked, start);

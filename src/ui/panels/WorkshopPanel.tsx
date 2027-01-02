@@ -5,6 +5,7 @@ import { FURNITURE_CATALOG } from '../../sim/catalogs';
 import {
   APPEAL_THEMES_CATALOG,
   CONSUMABLE_BY_ID,
+  CONSUMABLE_CATALOG,
   EQUIPMENT_BY_ID,
   MYSTERY_ORG_LIST,
   TRAIT_CATALOG,
@@ -350,6 +351,98 @@ export const WorkshopPanel: React.FC = () => {
 
           {tab === 'vault' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(s.cryoPreserveDays > 0 || s.viralReelDays > 0 || s.guaranteedCriticNextDay) && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {s.cryoPreserveDays > 0 && (
+                    <span className="tag-pill tag-bargain">❄️ 極速鎖鮮剩 {s.cryoPreserveDays} 天（0% 報廢）</span>
+                  )}
+                  {s.viralReelDays > 0 && (
+                    <span className="tag-pill tag-vip">📲 短片爆紅剩 {s.viralReelDays} 天（客流+35%）</span>
+                  )}
+                  {s.guaranteedCriticNextDay && (
+                    <span className="tag-pill tag-high">💌 已預約神祕食客暗訪</span>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <h4 style={{ margin: '0 0 6px', fontSize: 12.5, color: '#4a382b' }}>
+                  🧪 工坊戰術道具製作（使用現金與開羅點數）
+                </h4>
+                <div className="card-grid-2">
+                  {CONSUMABLE_CATALOG.filter((c) => Boolean(c.craftCost)).map((def) => {
+                    const cost = def.craftCost!;
+                    const ownedQty = s.ownedConsumables[def.id] ?? 0;
+                    const affordable =
+                      s.gameMode === 'sandbox' ||
+                      ((!cost.cash || s.cash >= cost.cash) &&
+                        (!cost.cp || s.kairoPoints.culinary >= cost.cp) &&
+                        (!cost.ap || s.kairoPoints.appeal >= cost.ap) &&
+                        (!cost.fp || s.kairoPoints.craft >= cost.fp));
+                    const costParts: string[] = [];
+                    if (cost.cash) costParts.push(`$${cost.cash.toLocaleString()}`);
+                    if (cost.cp) costParts.push(`${cost.cp} CP`);
+                    if (cost.ap) costParts.push(`${cost.ap} AP`);
+                    if (cost.fp) costParts.push(`${cost.fp} FP`);
+                    return (
+                      <div key={def.id} className="parchment-card" style={{ padding: '8px 10px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <strong style={{ fontSize: 12.5 }}>
+                            [{def.rarity}] {def.icon} {def.name}
+                          </strong>
+                          {ownedQty > 0 && <span className="tag-pill tag-bargain">持有 ×{ownedQty}</span>}
+                        </div>
+                        <div style={{ fontSize: 11, color: '#4a382b' }}>{def.description}</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                          <span className="tabular" style={{ fontSize: 10.5, color: '#6b5440', fontWeight: 700 }}>
+                            {s.gameMode === 'sandbox' ? '沙盒免費' : costParts.join(' + ')}
+                          </span>
+                          <div style={{ display: 'flex', gap: 5 }}>
+                            {ownedQty > 0 && def.target !== 'staff' && (
+                              <button
+                                className="btn-brass"
+                                style={{ padding: '3px 8px', fontSize: 11 }}
+                                onClick={() => {
+                                  const res = simInstance.useConsumable(def.id);
+                                  if (res.ok) {
+                                    audioEngine.playSfx('star_upgrade');
+                                    syncSnapshot();
+                                    showToast(res.message ?? `已使用「${def.name}」！`);
+                                  } else {
+                                    audioEngine.playSfx('build_invalid');
+                                    showToast(res.reason ?? '無法使用');
+                                  }
+                                }}
+                              >
+                                立即使用
+                              </button>
+                            )}
+                            <button
+                              className="btn-parchment"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              disabled={!affordable}
+                              onClick={() => {
+                                const res = simInstance.craftConsumable(def.id);
+                                if (res.ok) {
+                                  audioEngine.playSfx('build_place');
+                                  syncSnapshot();
+                                  showToast(`已製作 ${def.icon}「${def.name}」×1！`);
+                                } else {
+                                  audioEngine.playSfx('build_invalid');
+                                  showToast(res.reason ?? '點數或資金不足');
+                                }
+                              }}
+                            >
+                              製作
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <h4 style={{ margin: '0 0 6px', fontSize: 12.5, color: '#4a382b' }}>
                   🏅 餐廳特性 ({s.activeTraitIds.length}/{TRAIT_CATALOG.length})
@@ -379,7 +472,7 @@ export const WorkshopPanel: React.FC = () => {
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <h4 style={{ margin: 0, fontSize: 12.5, color: '#4a382b' }}>
-                    🛡️ 裝備 ({s.ownedEquipment.length}) · 秘笈 ({consumableList.reduce((a, [, q]) => a + q, 0)})
+                    🛡️ 裝備 ({s.ownedEquipment.length}) · 持有道具 ({consumableList.reduce((a, [, q]) => a + q, 0)})
                   </h4>
                   <button className="btn-brass" style={{ padding: '3px 9px', fontSize: 11 }} onClick={() => openPanel('staff')}>
                     前往裝備
@@ -408,11 +501,40 @@ export const WorkshopPanel: React.FC = () => {
                     if (!def) return null;
                     return (
                       <div key={cid} className="parchment-card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                           <strong>[{def.rarity}] {def.icon} {def.name}</strong>
                           <span className="tag-pill tag-high">×{qty}</span>
                         </div>
                         <div style={{ fontSize: 11, color: '#4a382b' }}>{def.description}</div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                          {def.target === 'staff' ? (
+                            <button
+                              className="btn-parchment"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              onClick={() => openPanel('staff')}
+                            >
+                              前往員工使用 →
+                            </button>
+                          ) : (
+                            <button
+                              className="btn-brass"
+                              style={{ padding: '3px 9px', fontSize: 11 }}
+                              onClick={() => {
+                                const res = simInstance.useConsumable(cid);
+                                if (res.ok) {
+                                  audioEngine.playSfx('star_upgrade');
+                                  syncSnapshot();
+                                  showToast(res.message ?? `已使用「${def.name}」！`);
+                                } else {
+                                  audioEngine.playSfx('build_invalid');
+                                  showToast(res.reason ?? '無法使用');
+                                }
+                              }}
+                            >
+                              立即使用
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

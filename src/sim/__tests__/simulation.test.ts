@@ -5,6 +5,8 @@ import { BistroSimulation } from '../BistroSimulation';
 import { CUSTOMER_ARCHETYPES, FURNITURE_CATALOG, SCENARIO_LIST, SCENARIOS, STAFF_CATALOG, SYNERGY_COMBO_CATALOG } from '../catalogs';
 import {
   CHEF_AVATARS,
+  CONSUMABLE_CATALOG,
+  EQUIPMENT_CATALOG,
   STAFF_TRAIT_BY_ID,
   WAITER_AVATARS,
   generateRandomCandidatePool,
@@ -1399,8 +1401,8 @@ describe('Dream Bistro Simulation Core', () => {
     }
   });
 
-  it('activates and deactivates all 8 spatial synergy combos, boosts metrics, and persists one-time discovery bonus', () => {
-    expect(SYNERGY_COMBO_CATALOG.length).toBe(8);
+  it('activates and deactivates the 8 core spatial synergy combos, boosts metrics, and persists one-time discovery bonus', () => {
+    expect(SYNERGY_COMBO_CATALOG.length).toBe(20);
     const makeF = (id: string, type: FurnitureType, tileX: number, tileZ: number, w = 1, d = 1, seats = 0): PlacedFurniture => ({
       id,
       type,
@@ -1447,8 +1449,17 @@ describe('Dream Bistro Simulation Core', () => {
     ];
     const activeAll = evaluateSynergyCombos(fullLayout);
     const activeIds = new Set(activeAll.map((c) => c.id));
-    for (const def of SYNERGY_COMBO_CATALOG) {
-      expect(activeIds.has(def.id)).toBe(true);
+    for (const id of [
+      'golden_triangle',
+      'sakura_tatami',
+      'gallery_salon',
+      'window_date',
+      'jazz_lounge',
+      'express_lane',
+      'lucky_foyer',
+      'fresh_washroom',
+    ] as const) {
+      expect(activeIds.has(id)).toBe(true);
     }
 
     // End-to-end placement, discovery bonus (+5 AP / +5 FP once), save/load, move & sell
@@ -1841,6 +1852,214 @@ describe('Dream Bistro Simulation Core', () => {
       (globalThis as unknown as { document?: unknown }).document = prevDoc;
       (globalThis as unknown as { Image?: unknown }).Image = prevImage;
     }
+  });
+
+  it('registers all 16 new Phase 6C furniture pieces, supports place/sell, and exposes valid Phase 6A seat anchors', () => {
+    const requiredIds: FurnitureType[] = [
+      'booth_sofa_4',
+      'marble_bistro_2',
+      'hinoki_sushi_counter',
+      'shoji_private_booth',
+      'espresso_machine',
+      'brick_pizza_oven',
+      'pastry_showcase',
+      'wine_cellar_rack',
+      'waiting_bench',
+      'umbrella_stand',
+      'menu_chalkboard',
+      'host_podium',
+      'coat_rack_stand',
+      'vintage_jukebox',
+      'neon_hk_sign',
+      'paper_lantern_stand',
+      'koi_aquarium',
+    ];
+    const catalogTypes = new Set(FURNITURE_CATALOG.map((f) => f.type));
+    expect(FURNITURE_CATALOG.length).toBeGreaterThanOrEqual(65);
+    for (const id of requiredIds) {
+      expect(catalogTypes.has(id)).toBe(true);
+    }
+
+    const sim = new BistroSimulation('tokyo', 'Phase 6C Test', 'sandbox', false);
+    sim.unlockPlot('east_wing');
+
+    // Place & sell each of the 16 new furniture items cleanly on empty east wing tiles
+    for (const id of requiredIds) {
+      const placed = sim.placeFurniture(id, 15, 3, 0);
+      expect(placed.ok).toBe(true);
+      const item = sim.furniture[sim.furniture.length - 1];
+      expect(item.type).toBe(id);
+
+      if (item.seats > 0) {
+        const seats = getSeatWorldPositions(item);
+        const center = getFurnitureWorldCenter(item);
+        expect(seats.length).toBe(item.seats);
+        for (const s of seats) {
+          expect(Number.isFinite(s.seatY)).toBe(true);
+          expect(Number.isFinite(s.dishY)).toBe(true);
+          const dist = Math.abs(s.faceX !== 0 ? s.x - center.x : s.z - center.z);
+          expect(dist).toBeGreaterThan(0.45);
+        }
+      }
+
+      const sold = sim.sellFurniture(item.id);
+      expect(sold.ok).toBe(true);
+    }
+  });
+
+  it('expands equipment to 22 active-perk items and executes all 7 new tactical consumables + Workshop crafting', () => {
+    expect(EQUIPMENT_CATALOG.length).toBe(22);
+    expect(EQUIPMENT_CATALOG.filter((e) => e.slot === 'tool').length).toBe(12);
+    expect(EQUIPMENT_CATALOG.filter((e) => e.slot === 'attire').length).toBe(10);
+    expect(CONSUMABLE_CATALOG.length).toBe(12);
+
+    // Every single equipment item must carry an active perkEffect
+    for (const eq of EQUIPMENT_CATALOG) {
+      expect(eq.perkLabel).toBeTruthy();
+      expect(eq.perkEffect).toBeDefined();
+      expect(Object.keys(eq.perkEffect ?? {}).length).toBeGreaterThan(0);
+    }
+
+    const sim = new BistroSimulation('tokyo', 'Perks & Consumables', 'standard', false);
+    sim.cash = 100000;
+    sim.kairoPoints = { culinary: 80, appeal: 80, craft: 80 };
+
+    // Verify new equipment perks aggregate cleanly onto chef & waiter
+    const chef = sim.staff.find((s) => s.hired && s.role === 'chef')!;
+    const waiter = sim.staff.find((s) => s.hired && s.role === 'waiter')!;
+    sim.ownedEquipment.push(
+      { uid: 'eq_test_pda', defId: 'eq_wireless_pda', equippedByStaffId: null },
+      { uid: 'eq_test_butler', defId: 'eq_butler_tailcoat', equippedByStaffId: null },
+      { uid: 'eq_test_porta', defId: 'eq_gold_portafilter', equippedByStaffId: null },
+      { uid: 'eq_test_robe', defId: 'eq_michelin_chef_robe', equippedByStaffId: null }
+    );
+    expect(sim.equipItem(waiter.id, 'eq_test_pda').ok).toBe(true);
+    expect(sim.equipItem(waiter.id, 'eq_test_butler').ok).toBe(true);
+    expect(sim.equipItem(chef.id, 'eq_test_porta').ok).toBe(true);
+    expect(sim.equipItem(chef.id, 'eq_test_robe').ok).toBe(true);
+
+    const wMods = getStaffTraitModifiers(waiter, sim.ownedEquipment);
+    expect(wMods.orderDurationMult).toBeCloseTo(0.65, 2);
+    expect(wMods.patienceRestoreBonus).toBe(10);
+    expect(wMods.serviceScoreBonus).toBeGreaterThanOrEqual(15);
+
+    const cMods = getStaffTraitModifiers(chef, sim.ownedEquipment);
+    expect(cMods.drinkDessertSpeedBonus).toBeCloseTo(0.3, 2);
+    expect(cMods.bonusApChance).toBeGreaterThan(0);
+    expect(cMods.tasteBonus).toBeGreaterThanOrEqual(12);
+    expect(cMods.vipEvalBonus).toBeGreaterThanOrEqual(12);
+
+    // 1. cons_artisan_espresso (+50 stamina to all hired staff)
+    expect(sim.craftConsumable('cons_artisan_espresso').ok).toBe(true);
+    chef.stamina = 30;
+    waiter.stamina = 40;
+    expect(sim.useConsumable('cons_artisan_espresso').ok).toBe(true);
+    expect(chef.stamina).toBe(80);
+    expect(waiter.stamina).toBe(90);
+
+    // 2. cons_morale_feast (+25 morale to all hired staff)
+    expect(sim.craftConsumable('cons_morale_feast').ok).toBe(true);
+    chef.morale = 50;
+    waiter.morale = 60;
+    expect(sim.useConsumable('cons_morale_feast').ok).toBe(true);
+    expect(chef.morale).toBe(75);
+    expect(waiter.morale).toBe(85);
+
+    // 3. cons_deep_clean_kit (restores floor & restroom dirt to 0 and cleans dirty tables)
+    expect(sim.craftConsumable('cons_deep_clean_kit').ok).toBe(true);
+    sim.floorDirt = 65;
+    sim.restroomDirt = 80;
+    const anyTable = sim.furniture.find((f) => f.seats > 0)!;
+    anyTable.isDirty = true;
+    expect(sim.useConsumable('cons_deep_clean_kit').ok).toBe(true);
+    expect(sim.floorDirt).toBe(0);
+    expect(sim.restroomDirt).toBe(0);
+    expect(anyTable.isDirty).toBe(false);
+
+    // 4. cons_talent_scroll (+8 talent cap, max 99)
+    expect(sim.craftConsumable('cons_talent_scroll').ok).toBe(true);
+    chef.stats.talent = 76;
+    expect(sim.useConsumable('cons_talent_scroll', chef.id).ok).toBe(true);
+    expect(chef.stats.talent).toBe(84);
+
+    // 5. cons_cryo_pack (0% perishable spoilage tonight)
+    expect(sim.craftConsumable('cons_cryo_pack').ok).toBe(true);
+    expect(sim.useConsumable('cons_cryo_pack').ok).toBe(true);
+    expect(sim.cryoPreserveDays).toBe(1);
+    const perishableDish = sim.dishes.find((d) => d.perishable && d.enabled)!;
+    perishableDish.remainingStock = 15;
+    const ledger = sim.endDay();
+    expect(ledger.wasteCost).toBe(0);
+    expect(perishableDish.remainingStock).toBe(15);
+
+    // 6. cons_viral_reel (2 days traffic +35% & trendiness +12%)
+    sim.startNextDay();
+    expect(sim.cryoPreserveDays).toBe(0);
+    expect(sim.craftConsumable('cons_viral_reel').ok).toBe(true);
+    expect(sim.useConsumable('cons_viral_reel').ok).toBe(true);
+    expect(sim.viralReelDays).toBe(2);
+
+    // 7. cons_vip_invite (summons critic immediately while OPEN or queues guaranteedCriticNextDay)
+    expect(sim.craftConsumable('cons_vip_invite').ok).toBe(true);
+    expect(sim.useConsumable('cons_vip_invite').ok).toBe(true);
+    const hasVipOrQueued =
+      sim.customers.some((c) => c.isVip) || sim.guaranteedCriticNextDay;
+    expect(hasVipOrQueued).toBe(true);
+  });
+
+  it('expands spatial synergies to 20 combos, activates/deactivates newly added combos cleanly, and keeps legacy v4 saves compatible', () => {
+    expect(SYNERGY_COMBO_CATALOG.length).toBe(20);
+
+    const sim = new BistroSimulation('tokyo', 'Synergy 20 Test', 'sandbox', false);
+    sim.unlockPlot('east_wing');
+
+    // Combo A: artisan_cafe (espresso_machine + pastry_showcase)
+    expect(sim.placeFurniture('espresso_machine', 15, 2, 0).ok).toBe(true);
+    expect(sim.placeFurniture('pastry_showcase', 16, 2, 0).ok).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'artisan_cafe')).toBe(true);
+    expect(sim.synergyTotals.dessertOrderBonus).toBeGreaterThanOrEqual(0.15);
+    expect(sim.synergyTotals.drinkDessertPriceTolBonus).toBeGreaterThanOrEqual(0.12);
+
+    // Combo B: edomae_itamae (hinoki_sushi_counter + paper_lantern_stand)
+    expect(sim.placeFurniture('hinoki_sushi_counter', 15, 5, 0).ok).toBe(true);
+    expect(sim.placeFurniture('paper_lantern_stand', 18, 5, 0).ok).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'edomae_itamae')).toBe(true);
+    expect(sim.synergyTotals.jpTasteBonus).toBeGreaterThanOrEqual(12);
+
+    // Combo C: retro_diner_booth (booth_sofa_4 + vintage_jukebox) & hk_neon_noodle (+ neon_hk_sign)
+    expect(sim.placeFurniture('booth_sofa_4', 15, 8, 0).ok).toBe(true);
+    expect(sim.placeFurniture('vintage_jukebox', 17, 8, 0).ok).toBe(true);
+    expect(sim.placeFurniture('neon_hk_sign', 14, 8, 0).ok).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'retro_diner_booth')).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'hk_neon_noodle')).toBe(true);
+    expect(sim.synergyTotals.turnoverSpeedBonus).toBeGreaterThanOrEqual(0.12);
+
+    // Combo D: aquatic_tranquility (koi_aquarium near 2 dining tables)
+    expect(sim.placeFurniture('marble_bistro_2', 14, 10, 0).ok).toBe(true);
+    expect(sim.placeFurniture('marble_bistro_2', 18, 10, 0).ok).toBe(true);
+    expect(sim.placeFurniture('koi_aquarium', 15, 10, 0).ok).toBe(true);
+    const koiItem = sim.furniture[sim.furniture.length - 1];
+    expect(sim.activeSynergies.some((c) => c.id === 'aquatic_tranquility')).toBe(true);
+
+    // Removing koi_aquarium cleanly deactivates aquatic_tranquility
+    expect(sim.sellFurniture(koiItem.id).ok).toBe(true);
+    expect(sim.activeSynergies.some((c) => c.id === 'aquatic_tranquility')).toBe(false);
+
+    // Legacy v4 save payload without Phase 6C fields loads cleanly with zero errors
+    const legacySim = new BistroSimulation('paris', 'Legacy V4', 'standard', false);
+    const serialized = legacySim.serialize();
+    delete serialized.cryoPreserveDays;
+    delete serialized.viralReelDays;
+    delete serialized.guaranteedCriticNextDay;
+    expect(serialized.version).toBe(CURRENT_SAVE_VERSION);
+
+    const restored = new BistroSimulation('tokyo', 'Placeholder', 'standard', false);
+    restored.deserialize(serialized);
+    expect(restored.restaurantName).toBe('Legacy V4');
+    expect(restored.cryoPreserveDays).toBe(0);
+    expect(restored.viralReelDays).toBe(0);
+    expect(restored.guaranteedCriticNextDay).toBe(false);
+    expect(restored.furniture.length).toBeGreaterThan(0);
   });
 });
 

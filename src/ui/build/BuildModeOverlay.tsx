@@ -146,15 +146,47 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
     showToast('已更換全店桌布配色！');
   };
 
+  const totalSynergies = SYNERGY_COMBO_CATALOG.length;
+  const activeComboDefs = SYNERGY_COMBO_CATALOG.filter((c) => activeSynergyIdSet.has(c.id));
+  const discoveredInactiveDefs = SYNERGY_COMBO_CATALOG.filter(
+    (c) => !activeSynergyIdSet.has(c.id) && discoveredSet.has(c.id)
+  );
+  const undiscoveredDefs = SYNERGY_COMBO_CATALOG.filter(
+    (c) => !activeSynergyIdSet.has(c.id) && !discoveredSet.has(c.id)
+  );
+
+  const renderSynergyCard = (combo: (typeof SYNERGY_COMBO_CATALOG)[number], state: 'active' | 'discovered' | 'undiscovered') => {
+    const isFound = state !== 'undiscovered';
+    return (
+      <div
+        key={combo.id}
+        className={`synergy-item${state === 'active' ? ' active' : state === 'undiscovered' ? ' undiscovered' : ''}`}
+      >
+        <div className="synergy-item-head">
+          <span>
+            {isFound ? combo.icon : '❓'} {isFound ? combo.name : '???'}
+          </span>
+          <span className="synergy-item-tag">
+            {state === 'active' ? '生效中' : state === 'discovered' ? '已發現' : '未解鎖'}
+          </span>
+        </div>
+        <div className="synergy-item-effect">
+          {isFound ? combo.effectLabel : '達成擺放條件即可解鎖加成'}
+        </div>
+        <div className="synergy-item-hint">{combo.hint}</div>
+      </div>
+    );
+  };
+
   return (
     <div className="build-overlay-stack">
-      {/* Collapsible Synergy Combos Drawer (8 combos) */}
+      {/* Collapsible Synergy Combos Drawer (Dynamic 20 combos, grouped Active / Discovered / Undiscovered) */}
       {showSynergyDrawer && (
-        <div className="bistro-hud-panel synergy-drawer">
+        <div className="bistro-hud-panel synergy-drawer folio-scroll">
           <div className="synergy-drawer-head">
             <span>
               <Sparkles size={13} style={{ verticalAlign: -2, marginRight: 5, color: '#ffd563' }} />
-              空間相性組合（生效中 {activeSynergies.length} / 8 · 已發現 {discoveredSynergyIds.length} / 8）
+              空間相性組合（生效中 {activeSynergies.length} / {totalSynergies} · 已發現 {discoveredSynergyIds.length} / {totalSynergies}）
             </span>
             <button
               className="btn-walnut"
@@ -164,31 +196,33 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
               <X size={12} /> 收起
             </button>
           </div>
-          <div className="synergy-drawer-grid">
-            {SYNERGY_COMBO_CATALOG.map((combo) => {
-              const isActive = activeSynergyIdSet.has(combo.id);
-              const isFound = isActive || discoveredSet.has(combo.id);
-              return (
-                <div
-                  key={combo.id}
-                  className={`synergy-item${isActive ? ' active' : !isFound ? ' undiscovered' : ''}`}
-                >
-                  <div className="synergy-item-head">
-                    <span>
-                      {isFound ? combo.icon : '❓'} {isFound ? combo.name : '???'}
-                    </span>
-                    <span className="synergy-item-tag">
-                      {isActive ? '生效中' : isFound ? '已發現' : '未解鎖'}
-                    </span>
-                  </div>
-                  <div className="synergy-item-effect">
-                    {isFound ? combo.effectLabel : '達成擺放條件即可解鎖加成'}
-                  </div>
-                  <div className="synergy-item-hint">{combo.hint}</div>
-                </div>
-              );
-            })}
-          </div>
+
+          {activeComboDefs.length > 0 && (
+            <div className="synergy-group">
+              <div className="synergy-group-title active">✨ 生效中（{activeComboDefs.length}）</div>
+              <div className="synergy-drawer-grid">
+                {activeComboDefs.map((combo) => renderSynergyCard(combo, 'active'))}
+              </div>
+            </div>
+          )}
+
+          {discoveredInactiveDefs.length > 0 && (
+            <div className="synergy-group">
+              <div className="synergy-group-title">📖 已發現・未啟用（{discoveredInactiveDefs.length}）</div>
+              <div className="synergy-drawer-grid">
+                {discoveredInactiveDefs.map((combo) => renderSynergyCard(combo, 'discovered'))}
+              </div>
+            </div>
+          )}
+
+          {undiscoveredDefs.length > 0 && (
+            <div className="synergy-group">
+              <div className="synergy-group-title muted">🔒 未解鎖提示（{undiscoveredDefs.length}）</div>
+              <div className="synergy-drawer-grid">
+                {undiscoveredDefs.map((combo) => renderSynergyCard(combo, 'undiscovered'))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -276,7 +310,7 @@ export const BuildModeOverlay: React.FC<BuildModeOverlayProps> = ({ onFocusPlot 
               setShowSynergyDrawer((prev) => !prev);
             }}
           >
-            <Sparkles size={11} /> 相性加成 ({activeSynergies.length}/8)
+            <Sparkles size={11} /> 相性加成 ({activeSynergies.length}/{totalSynergies})
           </button>
         </div>
       )}

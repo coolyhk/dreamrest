@@ -314,7 +314,10 @@ export const StaffPanel: React.FC = () => {
                 if (res.ok) {
                   audioEngine.playSfx('star_upgrade');
                   syncSnapshot();
-                  showToast(`${m.name} 使用「${def.name}」屬性提升！`);
+                  showToast(res.message ?? `${m.name} 使用「${def.name}」成功！`);
+                } else {
+                  audioEngine.playSfx('build_invalid');
+                  showToast(res.reason ?? '無法使用此道具');
                 }
               }}
             >
@@ -326,7 +329,7 @@ export const StaffPanel: React.FC = () => {
     );
   };
 
-  const teamElixirQty = s.ownedConsumables.elixir_team_energy ?? 0;
+  const teamConsumables = consumableEntries.filter(([cid]) => CONSUMABLE_BY_ID[cid]?.target === 'all_staff');
 
   return (
     <div className="folio-backdrop" onClick={() => openPanel(null)}>
@@ -361,29 +364,38 @@ export const StaffPanel: React.FC = () => {
               <span style={{ fontSize: 11, color: '#634f42' }}>
                 裝備庫 <strong>{s.ownedEquipment.length}</strong> 件 · 盲盒券 <strong>{s.blindBoxTickets}</strong>
               </span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                {teamElixirQty > 0 && (
-                  <button
-                    className="btn-brass"
-                    style={{ padding: '3px 9px', fontSize: 11 }}
-                    onClick={() => {
-                      const res = simInstance.useConsumable('elixir_team_energy');
-                      if (res.ok) {
-                        audioEngine.playSfx('star_upgrade');
-                        syncSnapshot();
-                        showToast('全體體力 100% 恢復！');
-                      }
-                    }}
-                  >
-                    ⚡ 全體提神 ×{teamElixirQty}
-                  </button>
-                )}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {teamConsumables.map(([cid, qty]) => {
+                  const def = CONSUMABLE_BY_ID[cid];
+                  if (!def) return null;
+                  return (
+                    <button
+                      key={cid}
+                      className="btn-brass"
+                      style={{ padding: '3px 9px', fontSize: 11 }}
+                      title={def.description}
+                      onClick={() => {
+                        const res = simInstance.useConsumable(cid);
+                        if (res.ok) {
+                          audioEngine.playSfx('star_upgrade');
+                          syncSnapshot();
+                          showToast(res.message ?? `已使用「${def.name}」！`);
+                        } else {
+                          audioEngine.playSfx('build_invalid');
+                          showToast(res.reason ?? '無法使用');
+                        }
+                      }}
+                    >
+                      {def.icon} {def.name} ×{qty}
+                    </button>
+                  );
+                })}
                 <button
                   className="btn-parchment"
                   style={{ padding: '3px 9px', fontSize: 11 }}
                   onClick={() => openPanel('workshop')}
                 >
-                  🎁 抽盲盒裝備
+                  🎁 盲盒 / 製作道具
                 </button>
               </div>
             </div>

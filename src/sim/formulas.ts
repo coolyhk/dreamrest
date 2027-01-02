@@ -98,6 +98,11 @@ export interface AggregatedStaffModifiers {
   slowStarterEarlyDelta: number;
   slowStarterDinnerHour: number;
   slowStarterDinnerDelta: number;
+  orderDurationMult: number;
+  drinkDessertSpeedBonus: number;
+  bonusApChance: number;
+  patienceRestoreBonus: number;
+  grillStabilityBonus: number;
 }
 
 function mergeTraitEffect(acc: AggregatedStaffModifiers, eff: StaffTraitEffects): void {
@@ -150,6 +155,11 @@ function mergeTraitEffect(acc: AggregatedStaffModifiers, eff: StaffTraitEffects)
     acc.slowStarterDinnerHour = acc.slowStarterDinnerHour === 0 ? eff.slowStarterDinnerHour : Math.min(acc.slowStarterDinnerHour, eff.slowStarterDinnerHour);
   }
   if (eff.slowStarterDinnerDelta) acc.slowStarterDinnerDelta += eff.slowStarterDinnerDelta;
+  if (eff.orderDurationMult) acc.orderDurationMult *= eff.orderDurationMult;
+  if (eff.drinkDessertSpeedBonus) acc.drinkDessertSpeedBonus += eff.drinkDessertSpeedBonus;
+  if (eff.bonusApChance) acc.bonusApChance = Math.min(0.85, acc.bonusApChance + eff.bonusApChance);
+  if (eff.patienceRestoreBonus) acc.patienceRestoreBonus += eff.patienceRestoreBonus;
+  if (eff.grillStabilityBonus) acc.grillStabilityBonus += eff.grillStabilityBonus;
 }
 
 export function getStaffTraitModifiers(
@@ -192,6 +202,11 @@ export function getStaffTraitModifiers(
     slowStarterEarlyDelta: 0,
     slowStarterDinnerHour: 0,
     slowStarterDinnerDelta: 0,
+    orderDurationMult: 1,
+    drinkDessertSpeedBonus: 0,
+    bonusApChance: 0,
+    patienceRestoreBonus: 0,
+    grillStabilityBonus: 0,
   };
 
   for (const rawId of staff.traits ?? []) {
@@ -315,6 +330,19 @@ export function calcKitchenCapabilities(
   let aquariumCount = 0;
   let jukeboxCount = 0;
 
+  // Phase 6C specialty counters
+  let espressoMachineCount = 0;
+  let brickOvenCount = 0;
+  let pastryShowcaseCount = 0;
+  let wineRackCount = 0;
+  let umbrellaStandCount = 0;
+  let chalkboardCount = 0;
+  let hostPodiumCount = 0;
+  let coatRackCount = 0;
+  let lanternCount = 0;
+  let koiAquariumCount = 0;
+  let neonHkCount = 0;
+
   // High-tier luxury & Kairosoft decor accumulators
   let extraPop = 0;
   let extraTip = 0;
@@ -346,7 +374,57 @@ export function calcKitchenCapabilities(
     else if (f.type === 'dessert_vending') vendingCount += 1;
     else if (f.type === 'aquarium_display') aquariumCount += 1;
     else if (f.type === 'jukebox') jukeboxCount += 1;
-    else if (f.type === 'decor_sakura_tree') {
+    else if (f.type === 'vintage_jukebox') {
+      jukeboxCount += 1;
+      extraPop += 7;
+    } else if (f.type === 'espresso_machine') {
+      espressoMachineCount += 1;
+      extraPop += 4;
+    } else if (f.type === 'brick_pizza_oven') {
+      brickOvenCount += 1;
+      extraPop += 6;
+    } else if (f.type === 'pastry_showcase') {
+      pastryShowcaseCount += 1;
+      extraPop += 5;
+    } else if (f.type === 'wine_cellar_rack') {
+      wineRackCount += 1;
+      extraPop += 4;
+      extraDrinkOrder += 0.2;
+    } else if (f.type === 'umbrella_stand') {
+      umbrellaStandCount += 1;
+      extraPop += 2;
+    } else if (f.type === 'menu_chalkboard') {
+      chalkboardCount += 1;
+      extraPop += 4;
+    } else if (f.type === 'host_podium') {
+      hostPodiumCount += 1;
+      extraPop += 5;
+      extraVip += 0.05;
+    } else if (f.type === 'coat_rack_stand') {
+      coatRackCount += 1;
+      extraPop += 2;
+      extraPatienceSave += 0.05;
+    } else if (f.type === 'neon_hk_sign') {
+      neonHkCount += 1;
+      extraPop += 8;
+    } else if (f.type === 'paper_lantern_stand') {
+      lanternCount += 1;
+      extraPop += 4;
+    } else if (f.type === 'koi_aquarium') {
+      koiAquariumCount += 1;
+      aquariumCount += 1;
+      extraPop += 10;
+    } else if (f.type === 'booth_sofa_4') {
+      extraPop += 4;
+    } else if (f.type === 'marble_bistro_2') {
+      extraPop += 3;
+    } else if (f.type === 'hinoki_sushi_counter') {
+      extraPop += 9;
+      extraTaste += 4;
+    } else if (f.type === 'shoji_private_booth') {
+      extraPop += 10;
+      extraVip += 0.06;
+    } else if (f.type === 'decor_sakura_tree') {
       extraPop += 9;
       extraPatienceSave += 0.06;
     } else if (f.type === 'decor_golden_cat') {
@@ -404,20 +482,26 @@ export function calcKitchenCapabilities(
     Math.min(18, aquariumCount * 10) +
     Math.min(10, jukeboxCount * 5) +
     Math.min(6, vendingCount * 3) +
-    Math.min(45, extraPop) +
+    Math.min(50, extraPop) +
     appealThemePop;
-  const totalPopularityBonus = Math.min(120, artPopularityBonus + otherPop);
+  const totalPopularityBonus = Math.min(125, artPopularityBonus + otherPop);
 
   const patienceSaveMult = Math.max(
     0.5,
     1 - barCount * 0.18 - aquariumCount * 0.12 - jukeboxCount * 0.08 - vendingCount * 0.05 - extraPatienceSave
   );
 
+  const totalOvenUnits = ovenCount + brickOvenCount;
+  const ovenSpeedMult =
+    totalOvenUnits > 0
+      ? Math.min(1.45, 1 + ovenCount * 0.2 + brickOvenCount * 0.18 - Math.max(0, totalOvenUnits - 1) * 0.08)
+      : 1.0;
+
   return {
     burnerSlots,
     ovenCount,
     ovenTasteBonus: ovenCount > 0 ? Math.min(18, 10 + (ovenCount - 1) * 4) : 0,
-    ovenSpeedMult: ovenCount > 0 ? Math.min(1.4, 1 + 0.2 + (ovenCount - 1) * 0.08) : 1.0,
+    ovenSpeedMult,
     fridgeCount,
     spoilageReduction: Math.min(0.85, fridgeCount * 0.35),
     freshnessTasteBonus: Math.min(18, fridgeCount * 4 + extraTaste),
@@ -430,7 +514,7 @@ export function calcKitchenCapabilities(
     cookSpeedMult: Math.min(1.35, 1 + prepTableCount * 0.15),
     staminaSaveMult: Math.max(0.55, 1 - prepTableCount * 0.12 - coffeeMachineCount * 0.15 - acTowerCount * 0.06),
     barCount,
-    drinkOrderBonus: Math.min(0.42, barCount * 0.18 + extraDrinkOrder),
+    drinkOrderBonus: Math.min(0.45, barCount * 0.18 + extraDrinkOrder),
     tipMult: Math.min(1.7, 1 + barCount * 0.15 + Math.min(0.12, uniquePaintingCount * 0.025) + extraTip),
     patienceSaveMult,
     passCount,
@@ -453,6 +537,26 @@ export function calcKitchenCapabilities(
     aquariumCount,
     jukeboxCount,
     totalPopularityBonus,
+    espressoMachineCount,
+    brickOvenCount,
+    pastryShowcaseCount,
+    wineRackCount,
+    umbrellaStandCount,
+    chalkboardCount,
+    hostPodiumCount,
+    coatRackCount,
+    lanternCount,
+    koiAquariumCount,
+    dessertOrderBonus: Math.min(0.36, pastryShowcaseCount * 0.18),
+    dessertSpoilageReduction: Math.min(0.85, pastryShowcaseCount * 0.55),
+    hostSpeedMult: Math.min(1.5, 1 + hostPodiumCount * 0.25),
+    hostVipBonus: Math.min(12, hostPodiumCount * 6),
+    rainDirtNegated: umbrellaStandCount > 0,
+    chalkboardEntryBonus: Math.min(0.12, chalkboardCount * 0.06 + (umbrellaStandCount > 0 ? 0.03 : 0)),
+    drinkDessertSpeedMult: Math.min(1.44, 1 + espressoMachineCount * 0.22),
+    drinkDessertTasteBonus: Math.min(14, espressoMachineCount * 8),
+    brickOvenTasteBonus: brickOvenCount > 0 ? Math.min(16, 10 + (brickOvenCount - 1) * 4) : 0,
+    nightTrafficBonus: Math.min(0.16, neonHkCount * 0.08),
   };
 }
 
@@ -482,7 +586,14 @@ export function calcGinzaItamaeHarmony(furniture: PlacedFurniture[]): GinzaHarmo
   let jpCount = 0;
   let westernClashCount = 0;
   for (const f of furniture) {
-    if (f.type === 'table_tatami_4' || f.type === 'table_teppan_4' || f.type === 'decor_sushi_bar') {
+    if (
+      f.type === 'table_tatami_4' ||
+      f.type === 'table_teppan_4' ||
+      f.type === 'decor_sushi_bar' ||
+      f.type === 'hinoki_sushi_counter' ||
+      f.type === 'shoji_private_booth' ||
+      f.type === 'paper_lantern_stand'
+    ) {
       jpCount += 1;
     } else if (
       f.type === 'table_6' ||
@@ -556,36 +667,71 @@ export function createEmptySynergyTotals(): SynergyTotals {
   return {
     cookSpeedBonus: 0,
     atmosphereMult: 0,
+    atmosphereFlatBonus: 0,
     tipBonus: 0,
     luxuryBonus: 0,
+    trendinessBonus: 0,
     vipEvalBonus: 0,
     patienceSave: 0,
+    queuePatienceSave: 0,
     drinkOrderBonus: 0,
+    dessertOrderBonus: 0,
     checkoutServeSpeedBonus: 0,
     entryProbBonus: 0,
     restroomDirtReduction: 0,
+    kitchenCleanBonus: 0,
+    drinkDessertPriceTolBonus: 0,
+    fairPriceTolBonus: 0,
+    grillTasteBonus: 0,
+    jpTasteBonus: 0,
+    postMealHappyBonus: 0,
+    eveningTrafficBonus: 0,
+    turnoverSpeedBonus: 0,
+    hostSpeedBonus: 0,
     synergyTableIds: new Set<string>(),
   };
 }
 
-const SYNERGY_JP_SEATS = new Set(['table_tatami_4', 'table_teppan_4', 'decor_sushi_bar']);
-const SYNERGY_JP_NATURE = new Set(['decor_sakura_tree', 'decor_koi_pond']);
-const SYNERGY_LUXURY_TABLES = new Set(['table_luxury', 'table_royal_6', 'table_marble_2', 'table_booth_4']);
-const SYNERGY_DATE_TABLES = new Set(['table_2', 'table_marble_2']);
+const SYNERGY_JP_SEATS = new Set([
+  'table_tatami_4',
+  'table_teppan_4',
+  'decor_sushi_bar',
+  'hinoki_sushi_counter',
+  'shoji_private_booth',
+]);
+const SYNERGY_JP_NATURE = new Set(['decor_sakura_tree', 'decor_koi_pond', 'koi_aquarium', 'paper_lantern_stand']);
+const SYNERGY_LUXURY_TABLES = new Set([
+  'table_luxury',
+  'table_royal_6',
+  'table_marble_2',
+  'table_booth_4',
+  'marble_bistro_2',
+  'shoji_private_booth',
+]);
+const SYNERGY_DATE_TABLES = new Set(['table_2', 'table_marble_2', 'marble_bistro_2']);
 const SYNERGY_DATE_PROPS = new Set([
   'lamp_floor',
   'plant_boxwood',
   'decor_sakura_tree',
   'chandelier',
   'decor_imperial_chandelier',
+  'paper_lantern_stand',
 ]);
-const SYNERGY_JAZZ_SOURCES = new Set(['decor_grand_piano', 'jukebox', 'wine_bar', 'decor_wine_cellar']);
+const SYNERGY_JAZZ_SOURCES = new Set([
+  'decor_grand_piano',
+  'jukebox',
+  'vintage_jukebox',
+  'wine_bar',
+  'decor_wine_cellar',
+  'wine_cellar_rack',
+]);
 const SYNERGY_FOYER_LUCKY = new Set([
   'decor_golden_cat',
   'plant_boxwood',
   'decor_sakura_tree',
   'decor_fountain',
   'decor_hk_neon_sign',
+  'neon_hk_sign',
 ]);
 const SYNERGY_FRESH_PROPS = new Set([
   'plant_boxwood',
@@ -593,6 +739,21 @@ const SYNERGY_FRESH_PROPS = new Set([
   'decor_fountain',
   'trash_bin',
   'ac_tower',
+]);
+const SYNERGY_ZEN_PROPS = new Set([
+  'koi_aquarium',
+  'decor_koi_pond',
+  'decor_sakura_tree',
+  'paper_lantern_stand',
+  'plant_boxwood',
+]);
+const SYNERGY_HOSPITALITY_PROPS = new Set(['umbrella_stand', 'menu_chalkboard', 'coat_rack_stand']);
+const SYNERGY_RECEPTION_ACCENTS = new Set([
+  'plant_boxwood',
+  'decor_sakura_tree',
+  'decor_fountain',
+  'statue_antique',
+  ...Array.from(PAINTING_TYPES),
 ]);
 
 export function evaluateSynergyCombos(
@@ -614,8 +775,10 @@ export function evaluateSynergyCombos(
     });
   };
 
-  // 1. golden_triangle: stove/oven within <= 2 of BOTH fridge AND pass
-  const cookers = furniture.filter((f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven');
+  // 1. golden_triangle: stove/oven/brick_pizza_oven within <= 2 of BOTH fridge AND pass
+  const cookers = furniture.filter(
+    (f) => f.type === 'kitchen_stove' || f.type === 'kitchen_oven' || f.type === 'brick_pizza_oven'
+  );
   const fridges = furniture.filter((f) => f.type === 'kitchen_fridge');
   const passes = furniture.filter((f) => f.type === 'kitchen_pass');
   if (cookers.length > 0 && fridges.length > 0 && passes.length > 0) {
@@ -660,7 +823,7 @@ export function evaluateSynergyCombos(
     if (members.length > 0) pushCombo('gallery_salon', members);
   }
 
-  // 4. window_date: table_2/table_marble_2 touching exterior wall AND within <= 2 of lamp/plant
+  // 4. window_date: table_2/table_marble_2/marble_bistro_2 touching exterior wall AND within <= 2 of lamp/plant
   const dateTables = furniture.filter((f) => SYNERGY_DATE_TABLES.has(f.type));
   const dateProps = furniture.filter((f) => SYNERGY_DATE_PROPS.has(f.type));
   if (dateTables.length > 0 && dateProps.length > 0) {
@@ -723,6 +886,172 @@ export function evaluateSynergyCombos(
     if (members.length > 0) pushCombo('fresh_washroom', members);
   }
 
+  // --- Phase 6C: 12 New Spatial Synergy Combos (Total 20) ---
+
+  // 9. prep_workflow: kitchen_prep_table within <= 2 of stove/brick_oven AND kitchen_sink
+  const preps = furniture.filter((f) => f.type === 'kitchen_prep_table');
+  const sinks = furniture.filter((f) => f.type === 'kitchen_sink' || f.type === 'kitchen_dishwasher');
+  if (preps.length > 0 && cookers.length > 0 && sinks.length > 0) {
+    const members: string[] = [];
+    for (const pr of preps) {
+      const nearCook = cookers.find((c) => footprintManhattanDist(pr, c) <= 2);
+      const nearSink = sinks.find((sk) => footprintManhattanDist(pr, sk) <= 2);
+      if (nearCook && nearSink) {
+        members.push(pr.id, nearCook.id, nearSink.id);
+      }
+    }
+    if (members.length > 0) pushCombo('prep_workflow', members);
+  }
+
+  // 10. artisan_cafe: espresso_machine within <= 2 of pastry_showcase
+  const espressos = furniture.filter((f) => f.type === 'espresso_machine');
+  const pastries = furniture.filter((f) => f.type === 'pastry_showcase');
+  if (espressos.length > 0 && pastries.length > 0) {
+    const members: string[] = [];
+    for (const es of espressos) {
+      for (const ps of pastries) {
+        if (footprintManhattanDist(es, ps) <= 2) members.push(es.id, ps.id);
+      }
+    }
+    if (members.length > 0) pushCombo('artisan_cafe', members);
+  }
+
+  // 11. hearth_bistro: brick_pizza_oven within <= 3 of dining tables
+  const brickOvens = furniture.filter((f) => f.type === 'brick_pizza_oven');
+  if (brickOvens.length > 0 && diningTables.length > 0) {
+    const members: string[] = [];
+    for (const bo of brickOvens) {
+      const nearTables = diningTables.filter((t) => footprintManhattanDist(bo, t) <= 3);
+      if (nearTables.length > 0) {
+        members.push(bo.id, ...nearTables.map((t) => t.id));
+      }
+    }
+    if (members.length > 0) pushCombo('hearth_bistro', members);
+  }
+
+  // 12. sommelier_cellar: wine_cellar_rack within <= 2 of table_luxury or marble_bistro_2 (or table_marble_2)
+  const wineRacks = furniture.filter((f) => f.type === 'wine_cellar_rack');
+  const sommelierTables = furniture.filter(
+    (f) => f.type === 'table_luxury' || f.type === 'marble_bistro_2' || f.type === 'table_marble_2'
+  );
+  if (wineRacks.length > 0 && sommelierTables.length > 0) {
+    const members: string[] = [];
+    for (const wr of wineRacks) {
+      for (const t of sommelierTables) {
+        if (footprintManhattanDist(wr, t) <= 2) members.push(wr.id, t.id);
+      }
+    }
+    if (members.length > 0) pushCombo('sommelier_cellar', members);
+  }
+
+  // 13. edomae_itamae: hinoki_sushi_counter within <= 2 of paper_lantern_stand or decor_sakura_tree
+  const sushiCounters = furniture.filter((f) => f.type === 'hinoki_sushi_counter');
+  const edomaeProps = furniture.filter(
+    (f) => f.type === 'paper_lantern_stand' || f.type === 'decor_sakura_tree'
+  );
+  if (sushiCounters.length > 0 && edomaeProps.length > 0) {
+    const members: string[] = [];
+    for (const sc of sushiCounters) {
+      for (const ep of edomaeProps) {
+        if (footprintManhattanDist(sc, ep) <= 2) members.push(sc.id, ep.id);
+      }
+    }
+    if (members.length > 0) pushCombo('edomae_itamae', members);
+  }
+
+  // 14. zen_private_suite: shoji_private_booth within <= 2 of koi_aquarium / koi_pond / lantern / sakura / plant
+  const shojiBooths = furniture.filter((f) => f.type === 'shoji_private_booth');
+  const zenProps = furniture.filter((f) => SYNERGY_ZEN_PROPS.has(f.type));
+  if (shojiBooths.length > 0 && zenProps.length > 0) {
+    const members: string[] = [];
+    for (const sb of shojiBooths) {
+      for (const zp of zenProps) {
+        if (footprintManhattanDist(sb, zp) <= 2) members.push(sb.id, zp.id);
+      }
+    }
+    if (members.length > 0) pushCombo('zen_private_suite', members);
+  }
+
+  // 15. retro_diner_booth: booth_sofa_4 within <= 2 of vintage_jukebox (or jukebox)
+  const retroBooths = furniture.filter((f) => f.type === 'booth_sofa_4');
+  const retroJukes = furniture.filter((f) => f.type === 'vintage_jukebox' || f.type === 'jukebox');
+  if (retroBooths.length > 0 && retroJukes.length > 0) {
+    const members: string[] = [];
+    for (const rb of retroBooths) {
+      for (const rj of retroJukes) {
+        if (footprintManhattanDist(rb, rj) <= 2) members.push(rb.id, rj.id);
+      }
+    }
+    if (members.length > 0) pushCombo('retro_diner_booth', members);
+  }
+
+  // 16. hk_neon_noodle: neon_hk_sign (or decor_hk_neon_sign) within <= 2 of booth_sofa_4 or table_4
+  const hkNeons = furniture.filter((f) => f.type === 'neon_hk_sign' || f.type === 'decor_hk_neon_sign');
+  const hkTables = furniture.filter((f) => f.type === 'booth_sofa_4' || f.type === 'table_4');
+  if (hkNeons.length > 0 && hkTables.length > 0) {
+    const members: string[] = [];
+    for (const hn of hkNeons) {
+      for (const ht of hkTables) {
+        if (footprintManhattanDist(hn, ht) <= 2) members.push(hn.id, ht.id);
+      }
+    }
+    if (members.length > 0) pushCombo('hk_neon_noodle', members);
+  }
+
+  // 17. parisian_terrace: marble_bistro_2 touching exterior window wall AND within <= 2 of painting or lamp
+  const marbleBistros = furniture.filter((f) => f.type === 'marble_bistro_2');
+  const parisProps = furniture.filter(
+    (f) => PAINTING_TYPES.has(f.type) || f.type === 'lamp_floor' || f.type === 'chandelier'
+  );
+  if (marbleBistros.length > 0 && parisProps.length > 0) {
+    const members: string[] = [];
+    for (const mb of marbleBistros) {
+      if (!isAdjacentToWindowWall(mb, unlockedPlots)) continue;
+      const nearProp = parisProps.find((p) => footprintManhattanDist(mb, p) <= 2);
+      if (nearProp) members.push(mb.id, nearProp.id);
+    }
+    if (members.length > 0) pushCombo('parisian_terrace', members);
+  }
+
+  // 18. warm_hospitality: waiting_bench near entrance (<= 4) AND within <= 2 of umbrella_stand / menu_chalkboard / coat_rack_stand
+  const benches = furniture.filter((f) => f.type === 'waiting_bench');
+  const hospProps = furniture.filter((f) => SYNERGY_HOSPITALITY_PROPS.has(f.type));
+  if (benches.length > 0 && hospProps.length > 0) {
+    const members: string[] = [];
+    for (const wb of benches) {
+      if (footprintDistToDoor(wb) > 4) continue;
+      const nearProp = hospProps.find((hp) => footprintManhattanDist(wb, hp) <= 2);
+      if (nearProp) members.push(wb.id, nearProp.id);
+    }
+    if (members.length > 0) pushCombo('warm_hospitality', members);
+  }
+
+  // 19. vip_reception: host_podium within <= 2 of register AND plant/art
+  const podiums = furniture.filter((f) => f.type === 'host_podium');
+  const recAccents = furniture.filter((f) => SYNERGY_RECEPTION_ACCENTS.has(f.type));
+  if (podiums.length > 0 && registers.length > 0 && recAccents.length > 0) {
+    const members: string[] = [];
+    for (const pd of podiums) {
+      const nearReg = registers.find((r) => footprintManhattanDist(pd, r) <= 2);
+      const nearAcc = recAccents.find((a) => footprintManhattanDist(pd, a) <= 2);
+      if (nearReg && nearAcc) members.push(pd.id, nearReg.id, nearAcc.id);
+    }
+    if (members.length > 0) pushCombo('vip_reception', members);
+  }
+
+  // 20. aquatic_tranquility: koi_aquarium within <= 2 of at least 2 dining tables
+  const koiTanks = furniture.filter((f) => f.type === 'koi_aquarium');
+  if (koiTanks.length > 0 && diningTables.length >= 2) {
+    const members: string[] = [];
+    for (const kt of koiTanks) {
+      const nearTables = diningTables.filter((t) => footprintManhattanDist(kt, t) <= 2);
+      if (nearTables.length >= 2) {
+        members.push(kt.id, ...nearTables.map((t) => t.id));
+      }
+    }
+    if (members.length > 0) pushCombo('aquatic_tranquility', members);
+  }
+
   return active;
 }
 
@@ -736,20 +1065,55 @@ export function aggregateSynergyTotals(
     const b = combo.bonus;
     totals.cookSpeedBonus += b.cookSpeedBonus ?? 0;
     totals.atmosphereMult += b.atmosphereMult ?? 0;
+    totals.atmosphereFlatBonus += b.atmosphereFlatBonus ?? 0;
     totals.tipBonus += b.tipBonus ?? 0;
     totals.luxuryBonus += b.luxuryBonus ?? 0;
+    totals.trendinessBonus += b.trendinessBonus ?? 0;
     totals.vipEvalBonus += b.vipEvalBonus ?? 0;
     totals.patienceSave += b.patienceSave ?? 0;
+    totals.queuePatienceSave += b.queuePatienceSave ?? 0;
     totals.drinkOrderBonus += b.drinkOrderBonus ?? 0;
+    totals.dessertOrderBonus += b.dessertOrderBonus ?? 0;
     totals.checkoutServeSpeedBonus += b.checkoutServeSpeedBonus ?? 0;
     totals.entryProbBonus += b.entryProbBonus ?? 0;
     totals.restroomDirtReduction += b.restroomDirtReduction ?? 0;
+    totals.kitchenCleanBonus += b.kitchenCleanBonus ?? 0;
+    totals.drinkDessertPriceTolBonus += b.drinkDessertPriceTolBonus ?? 0;
+    totals.fairPriceTolBonus += b.fairPriceTolBonus ?? 0;
+    totals.grillTasteBonus += b.grillTasteBonus ?? 0;
+    totals.jpTasteBonus += b.jpTasteBonus ?? 0;
+    totals.postMealHappyBonus += b.postMealHappyBonus ?? 0;
+    totals.eveningTrafficBonus += b.eveningTrafficBonus ?? 0;
+    totals.turnoverSpeedBonus += b.turnoverSpeedBonus ?? 0;
+    totals.hostSpeedBonus += b.hostSpeedBonus ?? 0;
     for (const fid of combo.memberFurnitureIds) {
       if (tableIdSet.has(fid)) totals.synergyTableIds.add(fid);
     }
   }
-  totals.patienceSave = Math.min(0.45, totals.patienceSave);
-  totals.restroomDirtReduction = Math.min(0.5, totals.restroomDirtReduction);
+  // Balanced synergy caps so smart layout shines without trivializing 5-star endgame
+  totals.cookSpeedBonus = Math.min(0.32, totals.cookSpeedBonus);
+  totals.atmosphereMult = Math.min(0.35, totals.atmosphereMult);
+  totals.atmosphereFlatBonus = Math.min(32, totals.atmosphereFlatBonus);
+  totals.tipBonus = Math.min(0.3, totals.tipBonus);
+  totals.luxuryBonus = Math.min(36, totals.luxuryBonus);
+  totals.trendinessBonus = Math.min(28, totals.trendinessBonus);
+  totals.vipEvalBonus = Math.min(22, totals.vipEvalBonus);
+  totals.patienceSave = Math.min(0.42, totals.patienceSave);
+  totals.queuePatienceSave = Math.min(0.35, totals.queuePatienceSave);
+  totals.drinkOrderBonus = Math.min(0.38, totals.drinkOrderBonus);
+  totals.dessertOrderBonus = Math.min(0.25, totals.dessertOrderBonus);
+  totals.checkoutServeSpeedBonus = Math.min(0.22, totals.checkoutServeSpeedBonus);
+  totals.entryProbBonus = Math.min(0.14, totals.entryProbBonus);
+  totals.restroomDirtReduction = Math.min(0.45, totals.restroomDirtReduction);
+  totals.kitchenCleanBonus = Math.min(18, totals.kitchenCleanBonus);
+  totals.drinkDessertPriceTolBonus = Math.min(0.16, totals.drinkDessertPriceTolBonus);
+  totals.fairPriceTolBonus = Math.min(0.14, totals.fairPriceTolBonus);
+  totals.grillTasteBonus = Math.min(12, totals.grillTasteBonus);
+  totals.jpTasteBonus = Math.min(14, totals.jpTasteBonus);
+  totals.postMealHappyBonus = Math.min(14, totals.postMealHappyBonus);
+  totals.eveningTrafficBonus = Math.min(0.14, totals.eveningTrafficBonus);
+  totals.turnoverSpeedBonus = Math.min(0.18, totals.turnoverSpeedBonus);
+  totals.hostSpeedBonus = Math.min(0.3, totals.hostSpeedBonus);
   return totals;
 }
 
@@ -854,12 +1218,28 @@ export function calcDecorMetrics(
     100
   );
   const trendiness = clamp(
-    Math.round((floorBase.trend + wallBase.trend) * 0.5 + clothBase.trend + sumTrend * 0.24 + uniformBonus.trend),
+    Math.round(
+      (floorBase.trend + wallBase.trend) * 0.5 +
+        clothBase.trend +
+        sumTrend * 0.24 +
+        uniformBonus.trend +
+        (synergyTotals?.trendinessBonus ?? 0)
+    ),
     0,
     100
   );
   let atmosphere = clamp(
-    Math.round(floorBase.atmo + wallBase.atmo + clothBase.atmo + sumAtmo * 0.24 + uniformBonus.atmo + acBonus + bgmBonus + themeAtmo),
+    Math.round(
+      floorBase.atmo +
+        wallBase.atmo +
+        clothBase.atmo +
+        sumAtmo * 0.24 +
+        uniformBonus.atmo +
+        acBonus +
+        bgmBonus +
+        themeAtmo +
+        (synergyTotals?.atmosphereFlatBonus ?? 0)
+    ),
     0,
     100
   );
@@ -875,7 +1255,13 @@ export function calcDecorMetrics(
 
   const dirtyTableCount = furniture.filter((f) => f.seats > 0 && f.isDirty).length;
   const cleanliness = clamp(
-    Math.round(100 + kitchen.hygieneBonus * 0.45 - floorDirt * 0.65 - restroomDirt * 0.25 - dirtyTableCount * 6),
+    Math.round(
+      100 +
+        (kitchen.hygieneBonus + (synergyTotals?.kitchenCleanBonus ?? 0)) * 0.45 -
+        floorDirt * 0.65 -
+        restroomDirt * 0.25 -
+        dirtyTableCount * 6
+    ),
     0,
     100
   );
@@ -983,7 +1369,15 @@ export function calcDishTasteScore(
   const tech = effStats ? effStats.technique : 45;
   const passion = effStats ? effStats.passion : 45;
   const flair = effStats ? effStats.flair : 40;
-  const stability = effStats ? clamp(effStats.stability + (mods?.stabilityBonus ?? 0), 1, 100) : 55;
+  const isGrillOrHotForStab =
+    dish.category === 'GRILL_FRIED' || dish.category === 'PASTA_RICE' || dish.category === 'DREAM';
+  const stability = effStats
+    ? clamp(
+        effStats.stability + (mods?.stabilityBonus ?? 0) + (isGrillOrHotForStab ? (mods?.grillStabilityBonus ?? 0) : 0),
+        1,
+        100
+      )
+    : 55;
   const exhaustionPenalty = chef && chef.stamina < 25 ? -10 : 0;
 
   const specMod = chef
